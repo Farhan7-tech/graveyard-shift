@@ -29,6 +29,26 @@
       "bytes": 22499
     },
     {
+      "id": "wikitext-iso-3166-1-alpha-2",
+      "url": "https://en.wikipedia.org/w/index.php?title=ISO_3166-1_alpha-2&oldid=1389478937",
+      "revision": "1389478937",
+      "retrievedAt": "2026-12-17T19:40:52.090Z",
+      "sha256": "e430bcf871152606287188ee99a03d64ac0c5d1a96ec043fb643f8d7f72ede44",
+      "license": "CC BY-SA 4.0",
+      "bytes": 53717,
+      "format": "wikitext"
+    },
+    {
+      "id": "wikitext-iban-formats",
+      "url": "https://en.wikipedia.org/w/index.php?title=International_Bank_Account_Number&oldid=1383718960",
+      "revision": "1383718960",
+      "retrievedAt": "2026-12-17T19:40:53.301Z",
+      "sha256": "981ee39662c0252444b2de32cd9457f2ceb0bebc7e0db97035323135835a7e09",
+      "license": "CC BY-SA 4.0",
+      "bytes": 45571,
+      "format": "wikitext"
+    },
+    {
       "id": "wiki-issn",
       "url": "https://en.wikipedia.org/w/index.php?title=ISSN&oldid=1372580803",
       "revision": "1372580803",
