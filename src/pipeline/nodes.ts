@@ -26,6 +26,7 @@ import { isNewTestName } from "../verify/verifier.js";
 import { loadStepOutput, runStep, type ItemContext } from "../workflow/step-runner.js";
 import type { ClusterPayload, CrewDeps, Terminal } from "./context.js";
 import { extractMethodSource } from "./method-source.js";
+import { nonKillingTests } from "./minimal-tests.js";
 import { showFile } from "./git.js";
 import type { ItemDisposition } from "./outcomes.js";
 import { testClassFqn } from "../verify/candidate-policy.js";
@@ -213,7 +214,10 @@ export function buildAuditorInput(candidateContent: string, docs: readonly Sourc
   };
 }
 
-function logVerdict(ctx: ItemContext, deps: CrewDeps, round: number, verdict: VerifyVerdict): void {
+/** Logs the verdict and returns the new test methods that killed nothing new (only a passing verdict has any). */
+function logVerdict(ctx: ItemContext, deps: CrewDeps, round: number, verdict: VerifyVerdict, candidate: Candidate): string[] {
+  const testClass = testClassFqn(candidate.testPath) ?? candidate.testClassName;
+  const nonKilling = verdict.passed ? nonKillingTests(candidate, verdict, testClass) : [];
   for (const r of verificationRules(verdict)) {
     ctx.log.append("verify.rule", { rule: r.rule, passed: r.passed, detail: r.detail }, ctx.item.id);
   }
@@ -233,7 +237,12 @@ function logVerdict(ctx: ItemContext, deps: CrewDeps, round: number, verdict: Ve
       ctx.item.id,
     );
   }
-  ctx.log.append("verify.verdict", { round, passed: verdict.passed, stage: verdict.stage, reasons: verdict.reasons.map((r) => r.slice(0, 300)) }, ctx.item.id);
+  ctx.log.append(
+    "verify.verdict",
+    { round, passed: verdict.passed, stage: verdict.stage, reasons: verdict.reasons.map((r) => r.slice(0, 300)), nonKillingTests: nonKilling },
+    ctx.item.id,
+  );
+  return nonKilling;
 }
 
 interface AuditPreparation {
@@ -290,7 +299,7 @@ export async function writeVerifyNode(ctx: ItemContext, deps: CrewDeps): Promise
         failInfrastructure(ctx, deps, cluster, `verification ${verified.stage}: ${verified.reason}: ${verified.message}`, round);
       }
       const verdict = verified.verdict;
-      logVerdict(ctx, deps, round, verdict);
+      const nonKilling = logVerdict(ctx, deps, round, verdict, w.candidate);
       if (!verdict.passed) {
         lastReasons = verdict.reasons.map((r) => `round ${round} (${verdict.stage}): ${r}`);
         feedback = [...verdict.reasons];
@@ -303,6 +312,7 @@ export async function writeVerifyNode(ctx: ItemContext, deps: CrewDeps): Promise
         rounds: round,
         candidate: w.candidate,
         verdict,
+        nonKillingTests: nonKilling,
         auditPrompt: audit.prompt ?? "",
         writerCosts,
         writerModel: w.cost?.configuredModel ?? "unknown",
@@ -436,6 +446,9 @@ function acceptedRecord(ctx: ItemContext, deps: CrewDeps, cluster: Cluster, wv: 
     testPath: candidate.testPath,
     contentSha256: candidate.contentSha256,
   });
+  const nonKilling = wv["nonKillingTests"];
+  const nonKillingList = Array.isArray(nonKilling) ? nonKilling.filter((t): t is string => typeof t === "string") : [];
+  if (nonKillingList.length > 0) deps.store.recordNonKillingTests(ctx.item.campaignId, ctx.item.id, nonKillingList);
   recordDisposition(ctx, deps, cluster, "accepted", [`${killed.length} mutation(s) newly killed and counted for this item`], rounds, commit);
   return toJson({ disposition: "accepted", reasons: [], commit, killed });
 }

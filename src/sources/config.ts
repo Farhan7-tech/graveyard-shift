@@ -13,6 +13,10 @@ export class SourcesConfigError extends Error {
 export const SOURCE_TYPES = ["wikipedia", "rfc"] as const;
 export type SourceType = (typeof SOURCE_TYPES)[number];
 
+/** "plain": the API's plain-text extract (no tables). "wikitext": the fixed revision's wikitext as readable text, one table row per line. */
+export const SOURCE_FORMATS = ["plain", "wikitext"] as const;
+export type SourceFormat = (typeof SOURCE_FORMATS)[number];
+
 export interface SourceSpec {
   readonly id: string;
   readonly title: string;
@@ -22,6 +26,8 @@ export interface SourceSpec {
   /** Plain-text URL (type rfc). */
   readonly url: string | null;
   readonly license: string;
+  /** Wikipedia sources only; absent means "plain". */
+  readonly format?: SourceFormat;
   /** Simple or fully qualified target class names, or "*" for all. */
   readonly appliesTo: readonly string[];
 }
@@ -41,6 +47,8 @@ export interface LockEntry {
   readonly sha256: string;
   readonly license: string;
   readonly bytes: number;
+  /** How the stored text was made; absent in locks written before the field existed (plain). */
+  readonly format?: SourceFormat;
 }
 
 export interface SourcesLock {
@@ -59,11 +67,11 @@ function fail(path: string, message: string): never {
   throw new SourcesConfigError(`${path}: ${message}`);
 }
 
-function object(value: unknown, path: string, keys: readonly string[]): Record<string, unknown> {
+function object(value: unknown, path: string, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   if (!isRecord(value)) return fail(path, "expected an object");
   const missing = keys.filter((k) => !Object.hasOwn(value, k));
   if (missing.length > 0) fail(path, `missing field(s) ${missing.join(", ")}`);
-  const extra = Object.keys(value).filter((k) => !keys.includes(k));
+  const extra = Object.keys(value).filter((k) => !keys.includes(k) && !optional.includes(k));
   if (extra.length > 0) fail(path, `unexpected field(s) ${extra.join(", ")}`);
   return value;
 }
@@ -84,8 +92,16 @@ function stringList(value: unknown, path: string): string[] {
   return value.map((v, i) => text(v, `${path}[${i}]`));
 }
 
+function readFormat(value: unknown, path: string): SourceFormat {
+  if (typeof value !== "string" || !(SOURCE_FORMATS as readonly string[]).includes(value)) {
+    return fail(path, `expected one of ${SOURCE_FORMATS.join(", ")}`);
+  }
+  return value as SourceFormat;
+}
+
 function readSpec(value: unknown, path: string): SourceSpec {
-  const o = object(value, path, ["id", "title", "type", "page", "url", "license", "appliesTo"]);
+  const o = object(value, path, ["id", "title", "type", "page", "url", "license", "appliesTo"], ["format"]);
+  const format = Object.hasOwn(o, "format") ? readFormat(o["format"], `${path}.format`) : "plain";
   const id = text(o["id"], `${path}.id`);
   if (!ID_PATTERN.test(id)) fail(`${path}.id`, "must be lowercase letters, digits and dashes");
   const type = o["type"];
@@ -99,6 +115,7 @@ function readSpec(value: unknown, path: string): SourceSpec {
     if (url === null || page !== null) fail(path, "an rfc source needs url and no page");
     if (!url.startsWith(RFC_HOST_PREFIX)) fail(`${path}.url`, `must start with ${RFC_HOST_PREFIX}`);
   }
+  if (format !== "plain" && type !== "wikipedia") fail(`${path}.format`, `${format} is only available for a wikipedia source`);
   return {
     id,
     title: text(o["title"], `${path}.title`),
@@ -106,6 +123,7 @@ function readSpec(value: unknown, path: string): SourceSpec {
     page,
     url,
     license: text(o["license"], `${path}.license`),
+    format,
     appliesTo: stringList(o["appliesTo"], `${path}.appliesTo`),
   };
 }
@@ -129,7 +147,7 @@ export function parseSourcesConfig(input: unknown): SourcesConfig {
 }
 
 function readLockEntry(value: unknown, path: string): LockEntry {
-  const o = object(value, path, ["id", "url", "revision", "retrievedAt", "sha256", "license", "bytes"]);
+  const o = object(value, path, ["id", "url", "revision", "retrievedAt", "sha256", "license", "bytes"], ["format"]);
   const sha = text(o["sha256"], `${path}.sha256`);
   if (!/^[0-9a-f]{64}$/.test(sha)) fail(`${path}.sha256`, "expected 64 lowercase hex characters");
   const bytes = o["bytes"];
@@ -142,6 +160,7 @@ function readLockEntry(value: unknown, path: string): LockEntry {
     sha256: sha,
     license: text(o["license"], `${path}.license`),
     bytes: bytes as number,
+    ...(Object.hasOwn(o, "format") ? { format: readFormat(o["format"], `${path}.format`) } : {}),
   };
 }
 

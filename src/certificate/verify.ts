@@ -250,6 +250,7 @@ function checkQuotes(ctx: IntegrityContext): void {
   if (audit.assertions.length === 0) fail(ctx, "audit: no assertion is covered");
   for (const assertion of audit.assertions) {
     if (assertion.disposition !== "SUPPORTED") fail(ctx, `audit: assertion ${assertion.assertionId} is ${assertion.disposition}`);
+    if ((assertion.unsourcedFacts ?? []).length > 0) fail(ctx, `audit: assertion ${assertion.assertionId} depends on facts no source states`);
     if (assertion.quotes.length === 0) fail(ctx, `audit: assertion ${assertion.assertionId} cites no source`);
     for (const q of assertion.quotes) {
       checked += 1;
@@ -276,8 +277,8 @@ function checkAuditFile(ctx: IntegrityContext): void {
     parsed.model === audit.model &&
     parsed.candidateSha256 === audit.candidateSha256 &&
     parsed.overall === audit.overall &&
-    canonicalize(parsed.assertions.map((a) => [a.assertionId, a.disposition, a.expected, a.code])) ===
-      canonicalize(audit.assertions.map((a) => [a.assertionId, a.disposition, a.expected, a.code]));
+    canonicalize(parsed.assertions.map((a) => [a.assertionId, a.disposition, a.expected, a.code, a.unsourcedFacts])) ===
+      canonicalize(audit.assertions.map((a) => [a.assertionId, a.disposition, a.expected, a.code, a.unsourcedFacts ?? []]));
   if (!same) fail(ctx, "audit.json differs from the audit recorded in the body");
 }
 
@@ -296,17 +297,26 @@ function sameStrings(a: readonly string[], b: readonly string[]): boolean {
   return left.length === right.length && left.every((v, i) => v === right[i]);
 }
 
+/** Every mutation the body states: claimed, remaining and (in later certificates) the additional kills. */
+function allMutations(body: CertificateFile["body"]): CertificateMutation[] {
+  return [...body.claimed, ...body.remaining, ...(body.additionalKills ?? [])];
+}
+
 function checkMutationClaims(ctx: IntegrityContext): void {
   const { body } = ctx.doc;
-  const all = [...body.claimed, ...body.remaining];
+  const all = allMutations(body);
   if (body.claimed.length === 0) fail(ctx, "no mutation is claimed");
   if (new Set(all.map((m) => m.key)).size !== all.length) fail(ctx, "a mutation key appears twice");
-  for (const m of all) {
+  for (const m of [...body.claimed, ...body.remaining]) {
     if (m.className !== body.cluster.className || m.method !== body.cluster.method || m.descriptor !== body.cluster.descriptor) {
       fail(ctx, `mutation ${m.displayId}: does not belong to the certificate's cluster`);
     }
   }
-  for (const m of body.claimed) {
+  for (const m of body.additionalKills ?? []) {
+    if (m.className !== body.cluster.className) fail(ctx, `additional kill ${m.displayId}: is not a mutation of ${body.cluster.className}`);
+    if (m.before !== "SURVIVED" && m.before !== "NO_COVERAGE") fail(ctx, `additional kill ${m.displayId}: was ${m.before} before, not a survivor`);
+  }
+  for (const m of [...body.claimed, ...(body.additionalKills ?? [])]) {
     if (m.after !== "KILLED") fail(ctx, `mutation ${m.displayId}: claimed but its final status is ${m.after}`);
     if (!m.killingTests.some((t) => t.includes(body.test.className))) {
       fail(ctx, `mutation ${m.displayId}: no killing test belongs to ${body.test.className}`);
@@ -323,7 +333,7 @@ function checkPitArchive(ctx: IntegrityContext): void {
     const incomplete = pitReportProblem(report);
     if (incomplete !== null) fail(ctx, `verification PIT report is unusable: ${incomplete}`);
     const byKey = new Map(report.mutations.map((m) => [m.key, m]));
-    for (const m of [...body.claimed, ...body.remaining]) {
+    for (const m of allMutations(body)) {
       const found = byKey.get(m.key);
       if (found === undefined) fail(ctx, `verification PIT report lacks mutation ${m.displayId}`);
       else if (found.status !== m.after || !sameStrings(found.killingTests, m.killingTests)) {
@@ -349,7 +359,7 @@ function checkBaselineArchive(ctx: IntegrityContext): void {
     for (const e of entries as unknown[]) {
       if (isRecord(e)) status.set(String(e["key"]), e["status"]);
     }
-    for (const m of [...ctx.doc.body.claimed, ...ctx.doc.body.remaining]) {
+    for (const m of allMutations(ctx.doc.body)) {
       if (status.get(m.key) !== m.before) fail(ctx, `baseline-class.json does not show mutation ${m.displayId} as ${m.before}`);
     }
   } catch (error) {
@@ -457,12 +467,14 @@ function comparePit(doc: CertificateFile, obs: ReproduceObservation): string[] {
   const without = indexObserved(obs.pitWithoutTest);
   const withTest = indexObserved(obs.pitWithTest);
   const problems: string[] = [];
-  for (const m of [...body.claimed, ...body.remaining]) {
+  for (const m of allMutations(body)) {
     const before = without.get(m.key);
     if (before === undefined) problems.push(`mutation ${m.displayId} is missing from the PIT run without the test`);
     else if (before.status !== m.before) problems.push(`mutation ${m.displayId} is ${before.status} without the test, the certificate says ${m.before}`);
   }
-  for (const m of body.claimed) problems.push(...compareClaimed(m, body.test.className, withTest.get(m.key)));
+  for (const m of [...body.claimed, ...(body.additionalKills ?? [])]) {
+    problems.push(...compareClaimed(m, body.test.className, withTest.get(m.key)));
+  }
   for (const m of body.remaining) {
     const after = withTest.get(m.key);
     if (after === undefined) problems.push(`mutation ${m.displayId} is missing from the PIT run with the test`);
@@ -494,7 +506,7 @@ function buildRequest(certDir: string, doc: CertificateFile, options: VerifyOpti
     },
     mutators: body.verifier.mutators,
     commands: body.verifier.commands,
-    mutations: [...body.claimed, ...body.remaining].map((m) => ({
+    mutations: allMutations(body).map((m) => ({
       key: m.key,
       className: m.className,
       method: m.method,
@@ -522,7 +534,7 @@ async function verifyReproduced(certDir: string, doc: CertificateFile, options: 
       lines: [
         `production tree ${observation.productionTreeHash} unchanged by the patch; only ${doc.body.test.path} changed`,
         `original phase passed: ${observation.original.testsRun} test(s), no failure, error or skip`,
-        `${doc.body.claimed.length} claimed mutation(s) KILLED by the new test; ${doc.body.cluster.className} baseline statuses reproduced`,
+        `${doc.body.claimed.length} claimed and ${(doc.body.additionalKills ?? []).length} additional mutation(s) KILLED by the new test; ${doc.body.cluster.className} baseline statuses reproduced`,
         observation.imageRebuilt ? "verifier image was rebuilt from the archived Dockerfile (its id may differ from the recorded one)" : `verifier image ${observation.imageId} reused`,
       ],
     };

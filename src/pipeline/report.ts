@@ -8,7 +8,7 @@
  *    (known costs plus the full reservation of every unknown call) divided by the count;
  *  - a division by zero is reported as the text "undefined", never as 0.
  */
-import type { AcceptedTest, AgentCosts, ItemRecord, MutationRecord } from "./outcomes.js";
+import type { AcceptedTest, AgentCosts, ItemRecord, MutationRecord, NonKillingRecord } from "./outcomes.js";
 
 export type Quotient = number | "undefined";
 
@@ -17,6 +17,8 @@ export interface ReportInput {
   readonly items: readonly ItemRecord[];
   readonly mutations: readonly MutationRecord[];
   readonly acceptedTests: readonly AcceptedTest[];
+  /** New test methods that killed nothing new, by accepted item. */
+  readonly nonKillingTests?: readonly NonKillingRecord[];
   readonly costsByAgent: Readonly<Record<string, AgentCosts>>;
   readonly stageTotals: Readonly<Record<string, number>>;
   readonly openClusters: number;
@@ -44,6 +46,8 @@ export interface Report {
     readonly open: number;
   };
   readonly testsAccepted: number;
+  /** Information only: test methods that passed but are named by no newly killed mutation. */
+  readonly nonKillingTests: readonly NonKillingRecord[];
   readonly seconds: { readonly mean: Quotient; readonly median: Quotient };
   readonly cost: {
     readonly totalChargedUsd: number;
@@ -125,6 +129,7 @@ export function computeReport(input: ReportInput): Report {
       open: input.mutations.filter((m) => m.state === "open").length,
     },
     testsAccepted: input.acceptedTests.length,
+    nonKillingTests: (input.nonKillingTests ?? []).map((r) => ({ itemId: r.itemId, tests: [...r.tests] })),
     seconds: { mean: mean(seconds), median: median(seconds) },
     cost: {
       totalChargedUsd: totals.charged,
@@ -168,6 +173,8 @@ export function renderMarkdown(report: Report): string {
     `- unresolved: ${report.mutations.unresolved}`,
     `- open: ${report.mutations.open}`,
     `- tests accepted: ${report.testsAccepted}`,
+    `- new test methods that killed nothing new (information, not a rejection): ${report.nonKillingTests.reduce((n, r) => n + r.tests.length, 0)}`,
+    ...report.nonKillingTests.map((r) => `  - ${r.itemId}: ${r.tests.join(", ")}`),
     "",
     "## Time",
     "",

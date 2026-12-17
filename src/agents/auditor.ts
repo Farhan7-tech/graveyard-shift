@@ -28,6 +28,7 @@ import { isRecord } from "../json.js";
 import { explainLiteral } from "../oracle/check-digits.js";
 import { extractJavaStringLiterals } from "../oracle/java-literals.js";
 import { sha256Hex } from "../sources/config.js";
+import { excerptText, relevanceTerms, type Excerpt } from "../sources/excerpt.js";
 import { verifyQuote } from "../sources/quote.js";
 import { AgentRunError, MAX_AGENT_MODEL_CALLS, parseJsonAnswer, runAgentOnce } from "./run-agent.js";
 
@@ -118,8 +119,10 @@ export const AUDITOR_INSTRUCTIONS = [
   "- expected: state in one sentence what the assertion expects.",
   "- quotes: copy verbatim, from the sources given, the text that supports or contradicts the expectation. Each quote needs the id of the source it came from, the exact text (at least 12 characters, copied character for character), and where it is (section, method or line).",
   "- explanation: say how the quoted text leads to the expected value, and use the check-digit facts when the input contains a checksum.",
-  "- disposition: SUPPORTED when documentation (Javadoc), a specification, or an established test states or directly implies the expected result. UNSUPPORTED when nothing independent supports it, for example when only the implementation or its comments show the behavior. CONTRADICTS when a source says the expected value is wrong. UNCERTAIN when you cannot tell.",
+  "- unsourcedFacts: list every fact the expected result depends on that none of the sources given states, for example a country code assignment, a length or a name you know only from general knowledge. The check-digit facts in the input are computed by independent algorithms and count as a source. A conclusion from absence (for example: a code is not valid because it is not in a list) is allowed only when the quoted source presents itself as the complete list; an excerpt, a partial table or a list of examples is not complete, and then the missing entry is an unsourced fact. Use an empty array only when every fact the result needs is stated by a source you quote.",
+  "- disposition: SUPPORTED when documentation (Javadoc), a specification, or an established test states or directly implies the expected result and unsourcedFacts is empty. UNSUPPORTED when nothing independent supports it, for example when only the implementation or its comments show the behavior. CONTRADICTS when a source says the expected value is wrong. UNCERTAIN when you cannot tell, or when the result depends on an unsourced fact. The program downgrades SUPPORTED to UNCERTAIN whenever unsourcedFacts is not empty.",
   "",
+  "A long reference text may be shown as an excerpt: only the lines that match the test's literals or the class's terms, each starting with its line number and a bar; gaps are marked. Quote only the text after the bar, never the number. Quotes are checked against the full text, but an excerpt tells you nothing about what the gaps contain.",
   "Rules: the implementation is not proof that behavior is right. Never invent or paraphrase a quote. If an input is rejected only because its check digit is wrong while the test claims another reason, say so. Return one entry per assertion, using the assertion ids given, each exactly once.",
   `You have at most ${MAX_AGENT_MODEL_CALLS} model turns and no tools: answer in one turn with the JSON object in the required schema.`,
 ].join("\n");
@@ -147,9 +150,10 @@ export const AUDITOR_FINAL_SCHEMA: JsonObject = {
             },
           },
           explanation: STRING,
+          unsourcedFacts: { type: "array", items: STRING },
           disposition: { type: "string", enum: [...DISPOSITIONS] },
         },
-        required: ["assertionId", "expected", "quotes", "explanation", "disposition"],
+        required: ["assertionId", "expected", "quotes", "explanation", "unsourcedFacts", "disposition"],
         additionalProperties: false,
       },
     },
@@ -237,15 +241,38 @@ export function checkDigitFacts(candidate: string): string[] {
   });
 }
 
-function renderDoc(doc: SourceDoc): string {
-  const header = `[source id=${doc.id} kind=${doc.kind} title=${JSON.stringify(doc.title)} location=${doc.location} revision=${doc.revision}]`;
-  return `${header}\n${doc.text}\n[end source ${doc.id}]`;
+/** Most characters of one reference text the Auditor is shown, and the most it is shown of all references together. */
+export const MAX_REFERENCE_CHARS = 16_000;
+export const MAX_REFERENCES_CHARS = 48_000;
+
+function referenceBudget(count: number): number {
+  return count === 0 ? MAX_REFERENCE_CHARS : Math.min(MAX_REFERENCE_CHARS, Math.floor(MAX_REFERENCES_CHARS / count));
+}
+
+function simpleClassName(classSource: SourceDoc): string {
+  const base = classSource.location.slice(classSource.location.lastIndexOf("/") + 1);
+  return base.endsWith(".java") ? base.slice(0, -".java".length) : base;
+}
+
+function renderDoc(doc: SourceDoc, excerpt: Excerpt | null = null): string {
+  const note = excerpt?.partial === true ? ` excerpt="${excerpt.shownLines} of ${excerpt.totalLines} lines shown"` : "";
+  const header = `[source id=${doc.id} kind=${doc.kind} title=${JSON.stringify(doc.title)} location=${doc.location} revision=${doc.revision}${note}]`;
+  return `${header}\n${excerpt?.text ?? doc.text}\n[end source ${doc.id}]`;
+}
+
+/** The sources as the model sees them: references longer than the budget are cut to their relevant lines. */
+function renderSources(input: AuditorInput): string[] {
+  const terms = relevanceTerms(input.candidateContent, simpleClassName(input.classSource));
+  const budget = referenceBudget(input.references.length);
+  const whole = [input.classSource, input.javadoc, input.sourceComments].filter((d): d is SourceDoc => d !== null);
+  return [
+    ...whole.map((d) => renderDoc(d)),
+    ...input.references.map((d) => renderDoc(d, excerptText(d.text, terms, budget))),
+    ...input.existingTests.map((d) => renderDoc(d)),
+  ];
 }
 
 export function renderAuditorInput(input: AuditorInput, sha: string): string {
-  const docs = [input.classSource, input.javadoc, input.sourceComments, ...input.references, ...input.existingTests].filter(
-    (d): d is SourceDoc => d !== null,
-  );
   return [
     "Audit every assertion below. Answer with one JSON entry per assertion id.",
     "",
@@ -259,7 +286,7 @@ export function renderAuditorInput(input: AuditorInput, sha: string): string {
     ...checkDigitFacts(input.candidateContent),
     "",
     "=== SOURCES ===",
-    ...docs.map(renderDoc),
+    ...renderSources(input),
   ].join("\n");
 }
 
@@ -278,6 +305,7 @@ interface ModelAssertion {
   readonly expected: string;
   readonly quotes: readonly ModelQuote[];
   readonly explanation: string;
+  readonly unsourcedFacts: readonly string[];
   readonly disposition: Disposition;
 }
 
@@ -308,7 +336,7 @@ function readModelQuote(value: unknown, what: string): ModelQuote {
 
 function readModelAssertion(value: unknown, index: number): ModelAssertion {
   const what = `assertions[${index}]`;
-  const o = exactKeys(value, ["assertionId", "expected", "quotes", "explanation", "disposition"], what);
+  const o = exactKeys(value, ["assertionId", "expected", "quotes", "explanation", "unsourcedFacts", "disposition"], what);
   const disposition = o["disposition"];
   if (typeof disposition !== "string" || !(DISPOSITIONS as readonly string[]).includes(disposition)) {
     throw new OutputError(`${what}.disposition is not one of ${DISPOSITIONS.join(", ")}`);
@@ -321,8 +349,14 @@ function readModelAssertion(value: unknown, index: number): ModelAssertion {
     expected: o["expected"],
     quotes: quotes.map((q, i) => readModelQuote(q, `${what}.quotes[${i}]`)),
     explanation: nonEmpty(o["explanation"], `${what}.explanation`),
+    unsourcedFacts: readUnsourcedFacts(o["unsourcedFacts"], `${what}.unsourcedFacts`),
     disposition: disposition as Disposition,
   };
+}
+
+function readUnsourcedFacts(value: unknown, what: string): string[] {
+  if (!Array.isArray(value)) throw new OutputError(`${what} is not an array`);
+  return value.map((fact: unknown, i) => nonEmpty(fact, `${what}[${i}]`).trim());
 }
 
 /** Strictly reads the model's answer. Throws OutputError (internal) on any deviation. */
@@ -374,12 +408,21 @@ export function applyQuoteRules(claimed: Disposition, quotes: readonly AuditQuot
   return { disposition: "UNSUPPORTED", note: `Downgraded: ${why}.` };
 }
 
+/** SUPPORTED needs every fact the result depends on to be sourced: unsourced facts make it UNCERTAIN. */
+export function applyUnsourcedRule(current: Downgrade, unsourcedFacts: readonly string[]): Downgrade {
+  if (current.disposition !== "SUPPORTED" || unsourcedFacts.length === 0) return current;
+  return {
+    disposition: "UNCERTAIN",
+    note: `Downgraded: ${unsourcedFacts.length} fact(s) the expected result depends on are not stated by any provided source (${unsourcedFacts.join("; ")}).`,
+  };
+}
+
 function auditOne(given: ExtractedAssertion, answer: ModelAssertion | undefined, docs: ReadonlyMap<string, SourceDoc>): AssertionAudit {
   if (answer === undefined) {
-    return { assertionId: given.assertionId, line: given.line, code: given.code, expected: "", quotes: [], explanation: "Not audited: the Auditor returned no entry for this assertion.", disposition: "UNCERTAIN" };
+    return { assertionId: given.assertionId, line: given.line, code: given.code, expected: "", quotes: [], explanation: "Not audited: the Auditor returned no entry for this assertion.", disposition: "UNCERTAIN", unsourcedFacts: [] };
   }
   const { quotes, failed } = checkQuotes(answer.quotes, docs);
-  const rule = applyQuoteRules(answer.disposition, quotes, failed);
+  const rule = applyUnsourcedRule(applyQuoteRules(answer.disposition, quotes, failed), answer.unsourcedFacts);
   return {
     assertionId: given.assertionId,
     line: given.line,
@@ -388,6 +431,7 @@ function auditOne(given: ExtractedAssertion, answer: ModelAssertion | undefined,
     quotes,
     explanation: rule.note === null ? answer.explanation : `${answer.explanation} [program check: ${rule.note}]`,
     disposition: rule.disposition,
+    unsourcedFacts: [...answer.unsourcedFacts],
   };
 }
 

@@ -66,7 +66,10 @@ export function describeEvent(event: string, f: Record<string, unknown>): string
     case "verify.rule":
       return [`${f["passed"] === true ? "[PASS]" : "[FAIL]"} ${str(f["rule"])}${f["detail"] === "" || f["detail"] === undefined ? "" : `: ${str(f["detail"])}`}`];
     case "verify.verdict":
-      return [`verify     round ${str(f["round"])} ${f["passed"] === true ? "passed" : `rejected at stage ${str(f["stage"])}`}`];
+      return [
+        `verify     round ${str(f["round"])} ${f["passed"] === true ? "passed" : `rejected at stage ${str(f["stage"])}`}`,
+        ...(list(f["nonKillingTests"]).length === 0 ? [] : [`           new test method(s) that kill nothing new (information only): ${list(f["nonKillingTests"]).map(str).join(", ")}`]),
+      ];
     case "mutation.result":
       return [
         `mutation   ${str(f["key"])} ${str(f["class"])} line ${str(f["line"])} ${str(f["mutator"])}: ${str(f["before"])} -> ${str(f["after"])}${f["killed_by_new_test"] === true ? " (killed by the new test)" : ""}`,
@@ -126,8 +129,24 @@ export class CrewLog extends JsonlLog {
   }
 }
 
-/** The code a Writer round produced, framed for the live view. */
+/**
+ * Index of the first line after a leading license header (a block comment that mentions a license, and the blank
+ * lines behind it), or 0 when the file does not start with one.
+ */
+export function afterLicenseHeader(lines: readonly string[]): number {
+  const first = lines.findIndex((l) => l.trim() !== "");
+  if (first < 0 || !(lines[first] ?? "").trimStart().startsWith("/*")) return 0;
+  const close = lines.findIndex((l, i) => i >= first && l.includes("*/"));
+  if (close < 0 || !lines.slice(first, close + 1).some((l) => /licen[sc]e/i.test(l))) return 0;
+  let next = close + 1;
+  while (next < lines.length && (lines[next] ?? "").trim() === "") next += 1;
+  return next;
+}
+
+/** The code a Writer round produced, framed for the live view: without the license header, with the file's real line numbers. */
 export function codeBlock(title: string, code: string): string[] {
-  const body = code.replace(/\r\n/g, "\n").trimEnd().split("\n");
-  return [`----- ${title} -----`, ...body.map((l, i) => `${String(i + 1).padStart(4)} | ${l}`), "----- end -----"];
+  const all = code.replace(/\r\n/g, "\n").trimEnd().split("\n");
+  const start = afterLicenseHeader(all);
+  const body = all.slice(start);
+  return [`----- ${title} -----`, ...body.map((l, i) => `${String(start + i + 1).padStart(4)} | ${l}`), "----- end -----"];
 }

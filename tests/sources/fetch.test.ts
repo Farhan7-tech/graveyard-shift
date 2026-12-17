@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -9,7 +9,16 @@ import {
   sha256Hex,
   type SourcesConfig,
 } from "../../src/sources/config.js";
-import { SourceFetchError, fetchText, lockEntryFor, parseWikipediaResponse, wikipediaApiUrl, type HttpGet } from "../../src/sources/fetch.js";
+import {
+  SourceFetchError,
+  fetchText,
+  lockEntryFor,
+  parseWikipediaResponse,
+  wikipediaApiUrl,
+  wikipediaRevisionUrl,
+  wikipediaWikitextUrl,
+  type HttpGet,
+} from "../../src/sources/fetch.js";
 import { fetchAllSources } from "../../src/sources/fetch-all.js";
 import { makeTempDir, removeDir } from "../helpers/fixture.js";
 
@@ -45,6 +54,15 @@ describe("config/sources.json", () => {
     ]) {
       expect(pages).toContain(required);
     }
+  });
+
+  it("has wikitext entries for the ISO 3166-1 alpha-2 tables and the IBAN formats table", () => {
+    const byId = new Map(config.sources.map((s) => [s.id, s]));
+    for (const [id, page] of [["wikitext-iso-3166-1-alpha-2", "ISO 3166-1 alpha-2"], ["wikitext-iban-formats", "International Bank Account Number"]] as const) {
+      expect(byId.get(id)).toMatchObject({ type: "wikipedia", format: "wikitext", page, license: "CC BY-SA 4.0" });
+    }
+    expect(appliesToClass(byId.get("wikitext-iso-3166-1-alpha-2")?.appliesTo ?? [], "org.apache.commons.validator.routines.ISINValidator")).toBe(true);
+    expect(appliesToClass(byId.get("wikitext-iban-formats")?.appliesTo ?? [], "org.apache.commons.validator.routines.IBANValidator")).toBe(true);
   });
 
   it("uses a generic user agent without personal data", () => {
@@ -184,6 +202,91 @@ describe("fetchAllSources", () => {
     expect(calls).toBe(1);
     const refreshed = await fetchAllSources({ config, existingLock: first, workRoot: root, httpGet: get, refresh: true });
     expect(refreshed.sources[0]?.revision).toBe("102");
+  });
+
+  describe("the wikitext format", () => {
+    const wikitextConfig = parseSourcesConfig({
+      version: 1,
+      userAgent: "agent/1",
+      sources: [{ id: "wikitext-iso", title: "ISO", type: "wikipedia", format: "wikitext", page: "ISO 3166-1 alpha-2", url: null, license: "CC BY-SA 4.0", appliesTo: ["*"] }],
+    });
+    const TABLE = '{|\n|-\n! Code !! Name\n|-\n| id="AD" | {{mono|AD}} || [[Andorra]]\n|}';
+    const revisionBody = (revid: number): string => JSON.stringify({ query: { pages: [{ pageid: 1, title: "ISO 3166-1 alpha-2", revisions: [{ revid, timestamp: "2025-01-01T00:00:00Z" }] }] } });
+    const parseBody = (revid: number, wikitext = TABLE): string => JSON.stringify({ parse: { title: "ISO 3166-1 alpha-2", pageid: 1, revid, wikitext } });
+
+    /** Answers like the API: the revisions query names `current`; a parse call returns the revision it is asked for. */
+    function api(current: number, seen: string[] = []): HttpGet {
+      return async (url) => {
+        seen.push(url);
+        const params = new URL(url).searchParams;
+        if (params.get("action") === "query") return { status: 200, body: revisionBody(current) };
+        return { status: 200, body: parseBody(Number(params.get("oldid"))) };
+      };
+    }
+
+    it("asks for the current revision first and then for the wikitext of exactly that revision", async () => {
+      const seen: string[] = [];
+      const fetched = await fetchText(wikitextConfig.sources[0]!, api(555, seen), "agent/1");
+      expect(seen).toHaveLength(2);
+      expect(wikipediaRevisionUrl("ISO 3166-1 alpha-2")).toBe(seen[0]);
+      const parse = new URL(seen[1] ?? "").searchParams;
+      expect([parse.get("action"), parse.get("prop"), parse.get("oldid")]).toEqual(["parse", "wikitext", "555"]);
+      expect(fetched.revision).toBe("555");
+      expect(fetched.url).toBe("https://en.wikipedia.org/w/index.php?title=ISO_3166-1_alpha-2&oldid=555");
+      expect(fetched.text.split("\n")).toEqual(["[header] Code | Name", "AD | Andorra", ""]);
+    });
+
+    it("records the licence, revision and format in the lock", async () => {
+      const spec = wikitextConfig.sources[0]!;
+      const entry = lockEntryFor(spec, await fetchText(spec, api(9), "agent/1"), new Date("2025-02-03T04:05:06.000Z"));
+      expect(entry).toMatchObject({ id: "wikitext-iso", revision: "9", license: "CC BY-SA 4.0", format: "wikitext" });
+      expect(entry.sha256).toBe(sha256Hex("[header] Code | Name\nAD | Andorra\n"));
+      expect(parseSourcesLock({ version: 1, sources: [entry] }).sources[0]?.format).toBe("wikitext");
+    });
+
+    it("fetches a pinned revision directly and refuses an answer for another revision", async () => {
+      const seen: string[] = [];
+      const pinned = await fetchText(wikitextConfig.sources[0]!, api(999, seen), "agent/1", "42");
+      expect(pinned.revision).toBe("42");
+      expect(seen).toHaveLength(1);
+      const wrong: HttpGet = async () => ({ status: 200, body: parseBody(43) });
+      await expect(fetchText(wikitextConfig.sources[0]!, wrong, "agent/1", "42")).rejects.toThrow(/not the fixed revision 42/);
+    });
+
+    it.each([
+      ["no parse section", JSON.stringify({ error: {} })],
+      ["empty wikitext", parseBody(5, "  ")],
+      ["not JSON", "nope"],
+    ])("fails closed on %s", async (_name, body) => {
+      const get: HttpGet = async (url) => (new URL(url).searchParams.get("action") === "query" ? { status: 200, body: revisionBody(5) } : { status: 200, body });
+      await expect(fetchText(wikitextConfig.sources[0]!, get, "agent/1")).rejects.toThrow(SourceFetchError);
+    });
+
+    it("fails when the revision query finds no page or no revision", async () => {
+      const missing: HttpGet = async () => ({ status: 200, body: JSON.stringify({ query: { pages: [{ title: "X", missing: true }] } }) });
+      await expect(fetchText(wikitextConfig.sources[0]!, missing, "agent/1")).rejects.toThrow(/not found/);
+      const none: HttpGet = async () => ({ status: 200, body: JSON.stringify({ query: { pages: [{ title: "X", revisions: [] }] } }) });
+      await expect(fetchText(wikitextConfig.sources[0]!, none, "agent/1")).rejects.toThrow(/no revision id/);
+      expect(wikipediaWikitextUrl("7")).toContain("oldid=7");
+    });
+
+    it("keeps the locked revision when the stored text is gone, and moves on only on refresh", async () => {
+      const first = await fetchAllSources({ config: wikitextConfig, existingLock: null, workRoot: root, httpGet: api(100) });
+      expect(first.sources[0]?.revision).toBe("100");
+      rmSync(join(root, "sources", "wikitext-iso.txt"));
+      const again = await fetchAllSources({ config: wikitextConfig, existingLock: first, workRoot: root, httpGet: api(200) });
+      expect(again.sources[0]?.revision).toBe("100");
+      expect(again.sources[0]?.sha256).toBe(first.sources[0]?.sha256);
+      const refreshed = await fetchAllSources({ config: wikitextConfig, existingLock: first, workRoot: root, httpGet: api(200), refresh: true });
+      expect(refreshed.sources[0]?.revision).toBe("200");
+    });
+
+    it("is only allowed for Wikipedia sources and with a known name", () => {
+      const base = { id: "a", title: "A", type: "rfc", page: null, url: "https://www.rfc-editor.org/rfc/rfc1.txt", license: "L", appliesTo: ["X"] };
+      expect(() => parseSourcesConfig({ version: 1, userAgent: "a/1", sources: [{ ...base, format: "wikitext" }] })).toThrow(SourcesConfigError);
+      expect(() => parseSourcesConfig({ version: 1, userAgent: "a/1", sources: [{ ...base, type: "wikipedia", page: "A", url: null, format: "html" }] })).toThrow(SourcesConfigError);
+      expect(parseSourcesConfig({ version: 1, userAgent: "a/1", sources: [{ ...base, type: "wikipedia", page: "A", url: null }] }).sources[0]?.format).toBe("plain");
+    });
   });
 
   it("refetches when the stored text no longer matches the lock", async () => {

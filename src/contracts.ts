@@ -231,6 +231,11 @@ export interface AssertionAudit {
   readonly quotes: readonly AuditQuote[];
   readonly explanation: string;
   readonly disposition: Disposition;
+  /**
+   * Facts the expected result depends on that no provided source states (empty when none). A SUPPORTED assertion
+   * never has any; audits written before this field existed read as empty.
+   */
+  readonly unsourcedFacts: readonly string[];
 }
 
 export interface AuditVerdict {
@@ -469,16 +474,17 @@ function readAuditQuote(value: unknown, path: string): AuditQuote {
   };
 }
 
+const ASSERTION_AUDIT_KEYS = ["assertionId", "line", "code", "expected", "quotes", "explanation", "disposition"] as const;
+
 function readAssertionAudit(value: unknown, path: string): AssertionAudit {
-  const o = readObject(value, path, [
-    "assertionId",
-    "line",
-    "code",
-    "expected",
-    "quotes",
-    "explanation",
-    "disposition",
-  ]);
+  // `unsourcedFacts` is optional on input so that audits archived before the field existed still read.
+  const withFacts = isRecord(value) && Object.hasOwn(value, "unsourcedFacts");
+  const o = readObject(value, path, withFacts ? [...ASSERTION_AUDIT_KEYS, "unsourcedFacts"] : ASSERTION_AUDIT_KEYS);
+  const disposition = readEnum(o["disposition"], `${path}.disposition`, DISPOSITIONS);
+  const unsourcedFacts = withFacts ? readArray(o["unsourcedFacts"], `${path}.unsourcedFacts`, (v, p) => readString(v, p, true)) : [];
+  if (disposition === "SUPPORTED" && unsourcedFacts.length > 0) {
+    fail(`${path}.disposition`, "an assertion with unsourced facts cannot be SUPPORTED");
+  }
   return {
     assertionId: readString(o["assertionId"], `${path}.assertionId`, true),
     line: readInt(o["line"], `${path}.line`),
@@ -486,7 +492,8 @@ function readAssertionAudit(value: unknown, path: string): AssertionAudit {
     expected: readString(o["expected"], `${path}.expected`),
     quotes: readArray(o["quotes"], `${path}.quotes`, readAuditQuote),
     explanation: readString(o["explanation"], `${path}.explanation`, true),
-    disposition: readEnum(o["disposition"], `${path}.disposition`, DISPOSITIONS),
+    disposition,
+    unsourcedFacts,
   };
 }
 

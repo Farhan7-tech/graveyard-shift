@@ -35,7 +35,8 @@ export async function fetchAllSources(options: FetchAllOptions): Promise<Sources
       entries.push(existing);
       continue;
     }
-    const fetched = await fetchText(spec, options.httpGet, options.config.userAgent);
+    const pinned = options.refresh !== true && spec.format === "wikitext" ? existing?.revision : undefined;
+    const fetched = await fetchText(spec, options.httpGet, options.config.userAgent, pinned);
     writeFileAtomic(path, fetched.text);
     const entry = lockEntryFor(spec, fetched, now());
     log(`fetched ${spec.id} (revision ${entry.revision}, ${entry.bytes} bytes)`);

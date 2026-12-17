@@ -4,7 +4,10 @@ import {
   AuditorInputError,
   AuditorModelConflictError,
   DEFAULT_AUDITOR_MODEL,
+  MAX_REFERENCES_CHARS,
+  MAX_REFERENCE_CHARS,
   applyQuoteRules,
+  applyUnsourcedRule,
   assertModelSeparation,
   auditorModel,
   auditorSpec,
@@ -19,6 +22,7 @@ import {
 import { createClaudeCliProvider, type CliRunner } from "../../src/agents/claude-cli-provider.js";
 import { parseAuditVerdict, type AuditQuote, type CostRecord } from "../../src/contracts.js";
 import { sha256Hex } from "../../src/sources/config.js";
+import { classWords, excerptText, relevanceTerms } from "../../src/sources/excerpt.js";
 import { ScriptedProvider, finalTurn, makeDoc, makeDocs } from "../helpers/agent-fixtures.js";
 
 const AUDITOR = "claude-opus-5-5";
@@ -57,7 +61,7 @@ const COMMENT_QUOTE = { sourceId: "comments-ISBNValidator", quote: "strip hyphen
 const TEST_QUOTE = { sourceId: "test-ISBNValidatorTest", quote: 'assertTrue(validator.isValid("0306406152"))', location: "line 1" };
 const REF_QUOTE = { sourceId: "reference-wiki-isbn", quote: "divisible by eleven", location: "ISBN-10" };
 
-type Entry = { assertionId: string; expected?: string; quotes?: unknown[]; explanation?: string; disposition?: string };
+type Entry = { assertionId: string; expected?: string; quotes?: unknown[]; explanation?: string; disposition?: string; unsourcedFacts?: unknown };
 
 function answer(entries: Entry[]): { assertions: unknown[] } {
   return {
@@ -66,6 +70,7 @@ function answer(entries: Entry[]): { assertions: unknown[] } {
       expected: e.expected ?? "the code is rejected",
       quotes: e.quotes ?? [JAVADOC_QUOTE],
       explanation: e.explanation ?? "The Javadoc states it.",
+      unsourcedFacts: e.unsourcedFacts ?? [],
       disposition: e.disposition ?? "SUPPORTED",
     })),
   };
@@ -250,6 +255,113 @@ describe("runAuditor program checks", () => {
     expect(applyQuoteRules("SUPPORTED", [q("implementation", true)], 0).disposition).toBe("UNSUPPORTED");
     expect(applyQuoteRules("SUPPORTED", [q("javadoc", true), q("javadoc", false)], 1).disposition).toBe("UNCERTAIN");
     expect(applyQuoteRules("UNSUPPORTED", [], 0)).toEqual({ disposition: "UNSUPPORTED", note: null });
+  });
+});
+
+describe("unsourced facts", () => {
+  const ANDORRA = "AD is the officially assigned code for Andorra, but no provided source quotes the code table.";
+
+  it("downgrades SUPPORTED to UNCERTAIN when the result depends on a fact no source states", async () => {
+    const verdict = await verdictOf(answer([{ assertionId: "A1", unsourcedFacts: [ANDORRA] }, { assertionId: "A2" }]));
+    expect(verdict.assertions[0]).toMatchObject({ disposition: "UNCERTAIN", unsourcedFacts: [ANDORRA] });
+    expect(verdict.assertions[0]?.explanation).toMatch(/program check: Downgraded: 1 fact\(s\)/);
+    expect(verdict.assertions[1]).toMatchObject({ disposition: "SUPPORTED", unsourcedFacts: [] });
+    expect(verdict.overall).toBe("UNCERTAIN");
+    expect(parseAuditVerdict(verdict).ok).toBe(true);
+  });
+
+  it("keeps the other dispositions and records the facts", async () => {
+    const verdict = await verdictOf(
+      answer([{ assertionId: "A1", disposition: "UNSUPPORTED", quotes: [], unsourcedFacts: [ANDORRA] }, { assertionId: "A2", disposition: "UNCERTAIN", unsourcedFacts: [ANDORRA] }]),
+    );
+    expect(verdict.assertions.map((a) => a.disposition)).toEqual(["UNSUPPORTED", "UNCERTAIN"]);
+    expect(verdict.assertions.map((a) => a.unsourcedFacts)).toEqual([[ANDORRA], [ANDORRA]]);
+  });
+
+  it("applyUnsourcedRule only touches SUPPORTED with facts", () => {
+    expect(applyUnsourcedRule({ disposition: "SUPPORTED", note: null }, []).disposition).toBe("SUPPORTED");
+    expect(applyUnsourcedRule({ disposition: "SUPPORTED", note: null }, ["x"]).disposition).toBe("UNCERTAIN");
+    expect(applyUnsourcedRule({ disposition: "UNSUPPORTED", note: "n" }, ["x"])).toEqual({ disposition: "UNSUPPORTED", note: "n" });
+  });
+
+  it.each([
+    ["a missing unsourcedFacts field", { assertions: [{ assertionId: "A1", expected: "e", quotes: [JAVADOC_QUOTE], explanation: "x", disposition: "SUPPORTED" }, { assertionId: "A2", expected: "e", quotes: [JAVADOC_QUOTE], explanation: "x", disposition: "SUPPORTED" }] }],
+    ["unsourcedFacts that is not an array", answer([{ assertionId: "A1", unsourcedFacts: "none" }, { assertionId: "A2" }])],
+    ["an empty fact", answer([{ assertionId: "A1", unsourcedFacts: [" "] }, { assertionId: "A2" }])],
+  ])("fails closed on %s", async (_name, entries) => {
+    const verdict = await verdictOf(entries);
+    expect(verdict.overall).toBe("UNCERTAIN");
+    expect(verdict.failClosedReason).toMatch(/Invalid Auditor output/);
+  });
+
+  it("asks for the field in the schema and the instructions, including the complete-list rule", () => {
+    const items = (AUDITOR_FINAL_SCHEMA["properties"] as { assertions: { items: { required: string[] } } }).assertions.items;
+    expect(items.required).toContain("unsourcedFacts");
+    expect(auditorSpec(AUDITOR).instructions).toMatch(/unsourcedFacts/);
+    expect(auditorSpec(AUDITOR).instructions).toMatch(/complete list/);
+    expect(auditorSpec(AUDITOR).instructions).toMatch(/check-digit facts .* count as a source/);
+  });
+});
+
+describe("long references", () => {
+  const rows = Array.from({ length: 900 }, (_, i) => {
+    const code = `${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + (Math.floor(i / 26) % 26))}`;
+    return `${code} | Country number ${i} | ${1974 + (i % 40)} | .${code.toLowerCase()}`;
+  });
+  const TABLE = ["== Officially assigned code elements ==", "[header] Code | Country name | Year | ccTLD", ...rows, ""].join("\n");
+  const BIG = makeDoc("reference-wikitext-iso", "specification", TABLE);
+  const ISIN_CANDIDATE = ['  assertTrue(validator.isValid("AD0000000000"));', '  assertFalse(validator.isValid("QQ0000000000"));'].join("\n");
+
+  it("sends only the matching rows, with line numbers, when the reference is large", () => {
+    expect(TABLE.length).toBeGreaterThan(MAX_REFERENCE_CHARS);
+    const rendered = renderAuditorInput(makeInput({ candidateContent: ISIN_CANDIDATE, references: [BIG] }), "abc");
+    const start = rendered.indexOf("[source id=reference-wikitext-iso");
+    const section = rendered.slice(start, rendered.indexOf("[end source reference-wikitext-iso]"));
+    expect(section.length).toBeLessThanOrEqual(MAX_REFERENCE_CHARS + 400);
+    expect(section).toMatch(/excerpt="\d+ of 903 lines shown"/);
+    const line = TABLE.split("\n").findIndex((l) => l.startsWith("AD |")) + 1;
+    expect(section).toContain(`${String(line).padStart(5)}| AD | Country number`);
+    expect(section).toContain("[header] Code | Country name");
+    expect(section).toMatch(/\(lines \d+-\d+ not shown\)/);
+  });
+
+  it("sends a short reference whole", () => {
+    const rendered = renderAuditorInput(makeInput(), "abc");
+    expect(rendered).not.toContain("excerpt=");
+    expect(rendered).toContain("The letter X stands for ten.");
+  });
+
+  it("still verifies a quote against the full text, also one outside the excerpt", async () => {
+    const outside = TABLE.split("\n").find((l) => l.startsWith("ZZ |")) ?? "";
+    expect(outside).not.toBe("");
+    const quote = { sourceId: BIG.id, quote: outside, location: "table" };
+    const verdict = await verdictOf(answer([{ assertionId: "A1", quotes: [quote] }, { assertionId: "A2", quotes: [quote] }]), makeInput({ references: [BIG] }));
+    expect(verdict.assertions.every((a) => a.quotes[0]?.verified === true)).toBe(true);
+    expect(verdict.overall).toBe("SUPPORTED");
+  });
+
+  it("keeps the budget for several references together", () => {
+    const many = ["a", "b", "c", "d", "e"].map((x) => makeDoc(`reference-${x}`, "specification", TABLE));
+    const rendered = renderAuditorInput(makeInput({ candidateContent: ISIN_CANDIDATE, references: many }), "abc");
+    expect(rendered.length).toBeLessThan(MAX_REFERENCES_CHARS + 20_000);
+  });
+});
+
+describe("excerptText", () => {
+  it("returns short text unchanged and falls back to the opening when nothing matches", () => {
+    expect(excerptText("short\ntext", [], 100)).toMatchObject({ text: "short\ntext", partial: false });
+    const long = Array.from({ length: 100 }, (_, i) => `line ${i} of filler text`).join("\n");
+    const cut = excerptText(long, [{ text: "absent", weight: 3 }], 300);
+    expect(cut.partial).toBe(true);
+    expect(cut.text).toContain("    1| line 0 of filler text");
+    expect(cut.text.length).toBeLessThan(500);
+  });
+
+  it("derives terms from the test's literals and the class name", () => {
+    const terms = relevanceTerms('x("AD0000000000"); y("DE89370400440532013000");', "ISINCheckDigit").map((t) => t.text);
+    expect(terms).toEqual(expect.arrayContaining(["AD0000000000", "AD", "DE", "ISIN"]));
+    expect(terms).not.toContain("Check");
+    expect(classWords("ISINValidator")).toEqual(["ISIN"]);
   });
 });
 

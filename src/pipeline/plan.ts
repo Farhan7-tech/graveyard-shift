@@ -45,7 +45,8 @@ function simpleNames(className: string): string[] {
   return [last, outer];
 }
 
-function toRef(m: PitMutation): MutationRef {
+/** The reference of a baseline survivor; any other baseline status is an error. */
+export function toRef(m: PitMutation): MutationRef {
   if (m.status !== "SURVIVED" && m.status !== "NO_COVERAGE") {
     throw new PlanError(`mutation ${shortId(m.key)} has status ${m.status}, which is not a candidate`);
   }

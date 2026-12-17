@@ -238,6 +238,7 @@ function auditAnswer(prompt: string, disposition: HarnessConfig["audit"]): strin
       expected: "the documented result",
       quotes: [{ sourceId: "javadoc-ISBNValidator", quote: QUOTE, location: "isValid Javadoc" }],
       explanation: "The Javadoc states this result.",
+      unsourcedFacts: [],
       disposition,
     })),
   });

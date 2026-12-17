@@ -27,11 +27,15 @@ const USAGE = `Usage:
   crew run --campaign <id> --state <name> --target <name> --baseline <name|fresh> --limit-usd <n>
            [--opening-usd <n>] [--class <SimpleName>]... [--cluster <id>] [--limit <n>] [--max-rounds <1-3>]
            [--baseline-tests <n>] [--allow-missing-references] [--hold <step>:<point>[:<cluster id>]]
+           [--triage-call-usd <n>] [--audit-call-usd <n>] [--writer-round-usd <n>]
   crew status --state <name>
   crew report --state <name> [--format json|markdown|both]
 
 --state, --target and --baseline are names inside the work root (GRAVEYARD_WORK_ROOT, or .work). --baseline names a
 PIT mutations.xml (or a directory holding mutations.xml or pit/mutations.xml), or "fresh" to run the container baseline phase.
+--triage-call-usd (default 0.25) and --audit-call-usd (default 0.75) are the hard cap of one Triager call and of the Auditor's
+call; --writer-round-usd (default 0.75) is the cap of one Writer round. The worst case of one item is computed from them. A call
+that reaches its cap is an error, and its real cost is recorded.
 --hold exists only for recovery drills: the process stops at that point and waits to be killed. Steps: baseline,
 writer, verify, certify; points: before-effect, after-effect.`;
 
@@ -63,6 +67,9 @@ async function runCommand(values: Record<string, string | string[] | boolean | u
   const limit = number(text("limit"), "--limit", true);
   const openingUsd = number(text("opening-usd"), "--opening-usd");
   const baselineTests = number(text("baseline-tests"), "--baseline-tests", true);
+  const triageCallUsd = number(text("triage-call-usd"), "--triage-call-usd");
+  const auditCallUsd = number(text("audit-call-usd"), "--audit-call-usd");
+  const writerRoundUsd = number(text("writer-round-usd"), "--writer-round-usd");
   const result = await runCrew({
     campaign,
     stateDir: resolveInWorkspace(root, state),
@@ -75,6 +82,9 @@ async function runCommand(values: Record<string, string | string[] | boolean | u
     limitUsd,
     ...(openingUsd === undefined ? {} : { openingUsd }),
     ...(maxRounds === undefined ? {} : { maxRounds }),
+    ...(triageCallUsd === undefined ? {} : { triageCallUsd }),
+    ...(auditCallUsd === undefined ? {} : { auditCallUsd }),
+    ...(writerRoundUsd === undefined ? {} : { writerRoundUsd }),
     baselineTests,
     allowMissingReferences: values["allow-missing-references"] === true,
     hold: text("hold"),
@@ -158,6 +168,9 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
         "opening-usd": { type: "string" },
         "max-rounds": { type: "string" },
         "baseline-tests": { type: "string" },
+        "triage-call-usd": { type: "string" },
+        "audit-call-usd": { type: "string" },
+        "writer-round-usd": { type: "string" },
         "allow-missing-references": { type: "boolean" },
         hold: { type: "string" },
         format: { type: "string" },

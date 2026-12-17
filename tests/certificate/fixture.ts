@@ -76,6 +76,26 @@ function mutationRef(index: number, indexes: number, mutator: string, baselineSt
   };
 }
 
+/** A survivor of the same class in another method: killed by the same test, but outside the cluster. */
+export const OTHER_METHOD = "isNegative";
+export const ADDITIONAL_MUTATION: MutationRef = (() => {
+  const mutator = NEGATE;
+  const indexes = [3];
+  const key = mutationKey({ mutatedClass: CLASS_NAME, mutatedMethod: OTHER_METHOD, methodDescription: DESCRIPTOR, indexes, mutator });
+  return {
+    key,
+    displayId: key.slice(0, 10),
+    className: CLASS_NAME,
+    method: OTHER_METHOD,
+    descriptor: DESCRIPTOR,
+    indexes,
+    mutator,
+    line: 30,
+    description: "negated conditional in the other method",
+    baselineStatus: "SURVIVED" as const,
+  };
+})();
+
 export const CLAIMED_MUTATION = mutationRef(1, 5, BOUNDARY, "SURVIVED");
 export const REMAINING_MUTATION = mutationRef(2, 9, NEGATE, "NO_COVERAGE");
 
@@ -127,6 +147,7 @@ export function makeAudit(candidateSha: string): AuditVerdict {
         quotes: [{ sourceId: "src-1", quote: QUOTE, location: "line 1", verified: true, sourceKind: "javadoc" }],
         explanation: "The Javadoc says ten itself is included.",
         disposition: "SUPPORTED",
+        unsourcedFacts: [],
       },
     ],
     overall: "SUPPORTED",
@@ -155,7 +176,11 @@ export function makeVerdict(): VerifyVerdict {
   };
 }
 
-export function makePitXml(): string {
+export function makeAdditionalOutcome(): VerifyVerdict["mutations"][number] {
+  return { key: ADDITIONAL_MUTATION.key, before: "SURVIVED", after: "KILLED", killingTests: [NEW_KILLER], killedByNewTest: true };
+}
+
+export function makePitXml(withAdditional = false): string {
   const claimed = mutationXml({
     status: "KILLED",
     mutatedClass: CLASS_NAME,
@@ -176,7 +201,16 @@ export function makePitXml(): string {
     indexes: ["9"],
     killingTests: "",
   });
-  return reportXml([claimed, remaining], " partial='true'");
+  const additional = mutationXml({
+    status: "KILLED",
+    mutatedClass: CLASS_NAME,
+    mutatedMethod: OTHER_METHOD,
+    methodDescription: DESCRIPTOR,
+    mutator: NEGATE,
+    indexes: ["3"],
+    killingTests: NEW_KILLER,
+  });
+  return reportXml(withAdditional ? [claimed, remaining, additional] : [claimed, remaining], " partial='true'");
 }
 
 function baselineEntry(m: MutationRef): BaselineEntry {
@@ -202,6 +236,17 @@ export function makeCosts(): CostRecord[] {
     { ...base, callId: "c1", agent: "writer", costUsd: 0.25, costSource: "local_estimate" },
     { ...base, callId: "c2", agent: "auditor", provider: "claude-cli", costUsd: null, costSource: "unknown" },
   ];
+}
+
+/** The input of a test that also kills a survivor outside its cluster, and has one method that kills nothing new. */
+export function makeInputWithAdditional(overrides: Partial<CertificateInput> = {}): CertificateInput {
+  return makeInput({
+    pitXml: makePitXml(true),
+    baselineEntries: [...CLUSTER.mutations, ADDITIONAL_MUTATION].map(baselineEntry),
+    additionalKills: [{ ref: ADDITIONAL_MUTATION, outcome: makeAdditionalOutcome() }],
+    nonKillingTests: ["extraCase"],
+    ...overrides,
+  });
 }
 
 export function makeInput(overrides: Partial<CertificateInput> = {}): CertificateInput {

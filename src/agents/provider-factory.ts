@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { AnthropicMessagesProvider, type JsonObject, type ModelProvider, type ModelRequest, type ModelResponse } from "@future-agi/omega-core";
 import { AGENTS, type Agent, type CallOutcome, type CostRecord } from "../contracts.js";
-import { ClaudeCliError, createClaudeCliProvider, type CliRunner } from "./claude-cli-provider.js";
+import { callBudgetUsd, ClaudeCliError, createClaudeCliProvider, type CliRunner } from "./claude-cli-provider.js";
 
 export const PROVIDER_VARIABLE = "GRAVEYARD_MODEL_PROVIDER";
 export const API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
@@ -23,6 +23,8 @@ export interface AgentProviderOptions {
   readonly finalSchemas: Readonly<Record<string, JsonObject>>;
   /** Worst-case cost of one call: the CLI's per-call budget and the amount reserved. */
   readonly maxBudgetUsd: number;
+  /** A different worst-case cost per call for some agents. */
+  readonly agentBudgetsUsd?: Readonly<Partial<Record<Agent, number>>>;
   readonly onCost: (record: CostRecord) => void;
   readonly reserve?: (callId: string, worstCaseUsd: number) => void;
   readonly item?: string;
@@ -80,9 +82,9 @@ export function recordedApiProvider(inner: ModelProvider, options: AgentProvider
   return Object.create(inner, {
     generate: {
       value: async (request: ModelRequest): Promise<ModelResponse> => {
-        asAgent(request.agent.id);
+        const agent = asAgent(request.agent.id);
         const callId = randomUUID();
-        options.reserve?.(callId, options.maxBudgetUsd);
+        options.reserve?.(callId, callBudgetUsd(options, agent));
         const startedAt = new Date().toISOString();
         let response: ModelResponse | null = null;
         let outcome: CallOutcome = "error";
@@ -106,6 +108,7 @@ export function createAgentProvider(options: AgentProviderOptions): ModelProvide
       model: options.model,
       finalSchemas: options.finalSchemas,
       maxBudgetUsd: options.maxBudgetUsd,
+      ...(options.agentBudgetsUsd === undefined ? {} : { agentBudgetsUsd: options.agentBudgetsUsd }),
       onCost: options.onCost,
       env,
       ...(options.reserve === undefined ? {} : { reserve: options.reserve }),

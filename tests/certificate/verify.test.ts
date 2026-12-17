@@ -20,6 +20,7 @@ import { findCertificateDir, formatReport, verifyCertificate, verifyIntegrity, l
 import { WorkspacePathError } from "../../src/fs/workspace.js";
 import { makeTempDir, removeDir } from "../helpers/fixture.js";
 import {
+  ADDITIONAL_MUTATION,
   CLAIMED_MUTATION,
   FINAL_COMMIT,
   NEW_KILLER,
@@ -28,6 +29,7 @@ import {
   TEST_CONTENT,
   TEST_PATH,
   makeInput,
+  makeInputWithAdditional,
   newFilePatch,
 } from "./fixture.js";
 
@@ -169,12 +171,92 @@ describe("INTEGRITY", () => {
   });
 });
 
+function useCertificate(input: ReturnType<typeof makeInput>): void {
+  rmSync(certDir, { recursive: true, force: true });
+  writeCertificate(certDir, buildCertificate(input));
+}
+
+describe("INTEGRITY of additional kills and unsourced facts", () => {
+  beforeEach(() => useCertificate(makeInputWithAdditional()));
+
+  it("passes and checks the additional kill like a claimed one", () => {
+    expect(readDoc().body.additionalKills).toHaveLength(1);
+    expect(integrity().status).toBe("PASS");
+  });
+
+  it("detects an additional kill the archived PIT report does not show", () => {
+    const xml = readFileSync(join(certDir, "artifacts", "verification-pit.xml"), "utf8").replace("<killingTests>" + NEW_KILLER + "</killingTests>", "<killingTests></killingTests>");
+    forgeArtifact("artifacts/verification-pit.xml", xml);
+    expect(integrity().lines.join("\n")).toContain("PIT report disagrees");
+  });
+
+  it("detects an additional kill whose killers are not the new test, or whose state is not KILLED", () => {
+    forgeBody((body) => ({ ...body, additionalKills: (body.additionalKills ?? []).map((m) => ({ ...m, killingTests: [OLD_KILLER] })) }));
+    expect(integrity().lines.join("\n")).toContain("no killing test belongs to");
+    forgeBody((body) => ({ ...body, additionalKills: (body.additionalKills ?? []).map((m) => ({ ...m, after: "SURVIVED" })) }));
+    expect(integrity().lines.join("\n")).toContain("claimed but its final status is SURVIVED");
+  });
+
+  it("detects an additional kill of another class, a repeated key and a mutation that was no survivor", () => {
+    forgeBody((body) => ({ ...body, additionalKills: (body.additionalKills ?? []).map((m) => ({ ...m, className: "org.example.Other" })) }));
+    expect(integrity().lines.join("\n")).toContain("is not a mutation of");
+    forgeBody((body) => ({ ...body, additionalKills: (body.additionalKills ?? []).map((m) => ({ ...m, className: body.cluster.className, before: "KILLED" })) }));
+    expect(integrity().lines.join("\n")).toContain("not a survivor");
+    forgeBody((body) => ({ ...body, additionalKills: [...(body.additionalKills ?? []), ...body.claimed] }));
+    expect(integrity().lines.join("\n")).toContain("a mutation key appears twice");
+  });
+
+  it("detects an additional kill that the archived baseline shows with another status", () => {
+    const baseline = readFileSync(join(certDir, "artifacts", "baseline-class.json"), "utf8");
+    const edited = (JSON.parse(baseline) as { entries: { key: string; status: string }[] });
+    for (const e of edited.entries) if (e.key === ADDITIONAL_MUTATION.key) e.status = "KILLED";
+    forgeArtifact("artifacts/baseline-class.json", JSON.stringify(edited));
+    expect(integrity().lines.join("\n")).toContain("baseline-class.json does not show mutation");
+  });
+
+  it("detects a SUPPORTED assertion with unsourced facts, even with the id recomputed", () => {
+    forgeBody((body) => ({
+      ...body,
+      audit: { ...body.audit, assertions: body.audit.assertions.map((a) => ({ ...a, unsourcedFacts: ["AD is the code of Andorra"] })) },
+    }));
+    const text = integrity().lines.join("\n");
+    expect(text).toContain("depends on facts no source states");
+    expect(text).toContain("audit.json differs from the audit recorded in the body");
+  });
+});
+
+describe("certificates made before the new fields existed", () => {
+  beforeEach(() => {
+    // Strip the fields from the body, the archived audit and the id, as an old certificate has them.
+    const audit = JSON.parse(readFileSync(join(certDir, "artifacts", "audit.json"), "utf8")) as { assertions: Record<string, unknown>[] };
+    for (const a of audit.assertions) delete a["unsourcedFacts"];
+    forgeArtifact("artifacts/audit.json", `${JSON.stringify(audit, null, 2)}\n`);
+    forgeBody((body) => {
+      const { additionalKills: _a, nonKillingTests: _n, ...rest } = body;
+      return { ...rest, audit: { ...rest.audit, assertions: rest.audit.assertions.map(({ unsourcedFacts: _u, ...a }) => a) } };
+    });
+  });
+
+  it("still pass INTEGRITY", () => {
+    const doc = readDoc();
+    expect(Object.keys(doc.body)).not.toContain("additionalKills");
+    expect(integrity().status).toBe("PASS");
+  });
+
+  it("still pass REPRODUCED", async () => {
+    const report = await run(port(() => observation()));
+    expect(report.integrity.status).toBe("PASS");
+    expect(report.reproduced.status).toBe("PASS");
+    expect(report.exitCode).toBe(0);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 
 function observation(overrides: Partial<ReproduceObservation> = {}): ReproduceObservation {
   const doc = readDoc();
   const status = (m: { key: string; after: string; killingTests: readonly string[] }): ObservedMutation => ({ key: m.key, status: m.after, killingTests: m.killingTests });
-  const all = [...doc.body.claimed, ...doc.body.remaining];
+  const all = [...doc.body.claimed, ...doc.body.remaining, ...(doc.body.additionalKills ?? [])];
   return {
     productionTreeHash: doc.body.target.productionTreeHash,
     changedFiles: [doc.body.test.path],
@@ -323,6 +405,35 @@ describe("REPRODUCED", () => {
   it("--integrity-only still fails on a corrupted copy", async () => {
     writeFileSync(join(certDir, "artifacts", "candidate.patch"), "garbage");
     expect((await run(null, true)).exitCode).toBe(1);
+  });
+});
+
+describe("REPRODUCED additional kills", () => {
+  beforeEach(() => useCertificate(makeInputWithAdditional()));
+
+  it("passes when the additional kill is reproduced, and hands it to the port", async () => {
+    const seen: ReproduceRequest[] = [];
+    const report = await run(port(() => observation(), seen));
+    expect(report.reproduced.status).toBe("PASS");
+    expect(report.reproduced.lines.join("\n")).toContain("1 claimed and 1 additional");
+    expect(seen[0]?.mutations.map((m) => m.key)).toContain(ADDITIONAL_MUTATION.key);
+  });
+
+  it("fails when the additional kill does not reproduce", async () => {
+    const obs = observation();
+    const survived = obs.pitWithTest.map((m) => (m.key === ADDITIONAL_MUTATION.key ? { ...m, status: "SURVIVED", killingTests: [] } : m));
+    const report = await run(port(() => ({ ...obs, pitWithTest: survived })));
+    expect(report.reproduced.status).toBe("FAIL");
+    expect(report.reproduced.lines.join("\n")).toContain("SURVIVED with the test, not KILLED");
+    const unnamed = obs.pitWithTest.map((m) => (m.key === ADDITIONAL_MUTATION.key ? { ...m, killingTests: [OLD_KILLER] } : m));
+    const second = await run(port(() => ({ ...obs, pitWithTest: unnamed })));
+    expect(second.reproduced.lines.join("\n")).toContain("the new test is not among its killing tests");
+  });
+
+  it("fails when the additional kill is missing from the run without the test", async () => {
+    const obs = observation();
+    const report = await run(port(() => ({ ...obs, pitWithoutTest: obs.pitWithoutTest.filter((m) => m.key !== ADDITIONAL_MUTATION.key) })));
+    expect(report.reproduced.lines.join("\n")).toContain("missing from the PIT run without the test");
   });
 });
 

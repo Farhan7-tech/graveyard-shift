@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { worstCaseItemUsd } from "../../src/pipeline/crew.js";
 import { OutcomesStore } from "../../src/pipeline/outcomes.js";
 import { buildPlan } from "../../src/pipeline/plan.js";
 import { workItemId } from "../../src/store/ids.js";
@@ -67,6 +68,11 @@ describe("the full accept path", () => {
       expect(cert.provisional).toBe(true);
       expect(cert.external.state).toBe("unavailable");
       expect(cert.body.target.finalCandidateCommit).toBe(commit);
+      // The other survivor of the class that the same test killed is stated in the certificate too.
+      const body = (cert as unknown as { body: { claimed: { key: string }[]; additionalKills: { key: string; after: string }[]; nonKillingTests: string[] } }).body;
+      expect(body.claimed.map((m) => m.key)).toEqual([keyOfIndex(5)]);
+      expect(body.additionalKills.map((m) => [m.key, m.after])).toEqual([[keyOfIndex(1), "KILLED"]]);
+      expect(Array.isArray(body.nonKillingTests)).toBe(true);
       expect(existsSync(join(certDir, "certificate.md"))).toBe(true);
     } finally {
       s.close();
@@ -96,6 +102,10 @@ describe("the full accept path", () => {
     const view = h.printed.join("\n");
     expect(view).toMatch(/^\d\d:\d\d:\d\d\.\d{3}Z {2}scout/m);
     expect(view).toContain("class ISBNValidatorGraveyardTest");
+    // The Writer's file is shown once, without the license header, with its real line numbers.
+    expect(view.match(/class ISBNValidatorGraveyardTest/g)).toHaveLength(1);
+    expect(view).not.toMatch(/Licensed to the Apache Software Foundation/);
+    expect(h.printed.filter((l) => l.startsWith("-----") && l.includes("ISBNValidatorGraveyardTest.java"))).toHaveLength(1);
     expect(h.printed.filter((l) => l.startsWith("[PASS]")).length).toBeGreaterThanOrEqual(5);
     expect(h.printed.some((l) => l.startsWith("[FAIL]"))).toBe(false);
   });
@@ -277,7 +287,9 @@ describe("infrastructure errors are not rejections", () => {
 describe("the budget", () => {
   it("takes no new item when the remaining budget is below the worst case of one item", async () => {
     setup();
-    const run = await h.run({ limitUsd: 5 });
+    // Worst case of one item with the default caps: 8 * 0.25 + 0.75 + 3 * 0.75 = 5 USD.
+    expect(worstCaseItemUsd({ triageCallUsd: 0.25, auditCallUsd: 0.75, writerRoundUsd: 0.75, maxRounds: 3 })).toBe(5);
+    const run = await h.run({ limitUsd: 4.9 });
     expect(run.summary.outcomes).toHaveLength(0);
     expect(eventNames()).toContain("campaign.stopped");
     expect(h.calls).toMatchObject({ triager: 0, writer: 0, auditor: 0 });
@@ -285,11 +297,24 @@ describe("the budget", () => {
   });
 
   it("stops after the item that used the budget down", async () => {
-    // Worst case of one item: 9 * 0.75 + 3 * 2 = 12.75 USD; one item leaves less than that.
+    // Worst case of one item is 5 USD; the item costs 0.32 USD, which leaves less than that.
     setup();
-    const run = await h.run({ limitUsd: 13 });
+    const run = await h.run({ limitUsd: 5.2 });
     expect(run.summary.outcomes).toHaveLength(1);
     expect(h.events().filter((e) => e.event === "campaign.stopped")).toHaveLength(1);
     expect(run.report.cost.totalChargedUsd).toBeGreaterThan(0);
+  });
+
+  it("computes the worst case from the separate caps and rejects a cap that is not positive", async () => {
+    expect(worstCaseItemUsd({ triageCallUsd: 0.5, auditCallUsd: 1, writerRoundUsd: 2, maxRounds: 2 })).toBe(8 * 0.5 + 1 + 2 * 2);
+    setup();
+    await expect(h.run({ triageCallUsd: 0 })).rejects.toThrow(/--triage-call-usd must be a positive number/);
+    await expect(h.run({ auditCallUsd: -1 })).rejects.toThrow(/--audit-call-usd/);
+    await expect(h.run({ writerRoundUsd: Number.NaN })).rejects.toThrow(/--writer-round-usd/);
+    // Larger caps raise the worst case: 8 * 1 + 1 + 3 * 1 = 12 USD does not fit in 11.
+    const run = await h.run({ limitUsd: 11, triageCallUsd: 1, auditCallUsd: 1, writerRoundUsd: 1 });
+    expect(run.summary.outcomes).toHaveLength(0);
+    const planned = h.events().find((e) => e.event === "plan.built");
+    expect(planned?.worst_case_item_usd).toBe(12);
   });
 });

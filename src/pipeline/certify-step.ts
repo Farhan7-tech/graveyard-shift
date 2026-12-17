@@ -13,6 +13,7 @@ import {
   buildCertificate,
   CertificateBuildError,
   writeCertificate,
+  type AdditionalKillInput,
   type BaselineEntry,
   type CertificateInput,
 } from "../certificate/certificate.js";
@@ -24,12 +25,27 @@ import { loadStepOutput, runStep, type ItemContext } from "../workflow/step-runn
 import type { CrewDeps } from "./context.js";
 import { acceptedRefName, changedPaths, createTestCommit, patchBetween } from "./git.js";
 import { toJson } from "./nodes.js";
+import { toRef } from "./plan.js";
 import { readPhaseFile } from "./verify-step.js";
 
 function baselineEntries(deps: CrewDeps, className: string): BaselineEntry[] {
   return deps.baselineMutations
     .filter((m) => m.mutatedClass === className)
     .map((m) => ({ key: m.key, status: m.status, className: m.mutatedClass, method: m.mutatedMethod, descriptor: m.methodDescription, mutator: m.mutator, line: m.lineNumber }));
+}
+
+/** Other survivors of the class (outside the cluster) that the new test killed, with their outcomes. */
+function additionalKillsOf(deps: CrewDeps, verdict: VerifyVerdict, cluster: Cluster, alreadyKilled: ReadonlySet<string>): AdditionalKillInput[] {
+  const clusterKeys = new Set(cluster.mutations.map((m) => m.key));
+  const kills: AdditionalKillInput[] = [];
+  for (const outcome of verdict.mutations) {
+    // A mutation an earlier accepted test of the campaign killed is that test's, not this one's.
+    if (!outcome.killedByNewTest || clusterKeys.has(outcome.key) || alreadyKilled.has(outcome.key)) continue;
+    const baseline = deps.baselineMutations.find((m) => m.key === outcome.key);
+    if (baseline === undefined || baseline.mutatedClass !== cluster.className) continue;
+    kills.push({ ref: toRef(baseline), outcome });
+  }
+  return kills;
 }
 
 /** The verdict as the certificate states it: the cluster's own mutations only (other kills are recorded by the store). */
@@ -123,6 +139,8 @@ export async function certifyNode(ctx: ItemContext, deps: CrewDeps): Promise<Jso
       surefire: surefireSummaries(verdict),
       tirionServedModels: accepted === undefined ? [] : [...accepted.servedModels],
       costs: [...deps.store.callCosts(ctx.item.id), ...writerCosts],
+      additionalKills: additionalKillsOf(deps, verdict, cluster, deps.store.killedKeys(ctx.item.campaignId)),
+      nonKillingTests: Array.isArray(wv["nonKillingTests"]) ? (wv["nonKillingTests"] as unknown[]).filter((t): t is string => typeof t === "string") : [],
       external: { state: "unavailable", reason: "SonarQube has not analysed this commit yet; the certificate is provisional" },
     };
     let built;

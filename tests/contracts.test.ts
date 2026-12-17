@@ -287,6 +287,25 @@ describe("parseAuditVerdict", () => {
     expect(parseAuditVerdict(a).ok).toBe(false);
   });
 
+  it("reads unsourcedFacts when present, reads an older audit without it as empty, and refuses facts on SUPPORTED", () => {
+    const old = parseAuditVerdict(auditInput());
+    expect(old.ok && old.value.assertions.map((x) => x.unsourcedFacts)).toEqual([[], []]);
+    const a = auditInput();
+    a["assertions"] = [{ ...assertion("a1", "UNCERTAIN"), unsourcedFacts: ["AD is Andorra"] }];
+    a["overall"] = "UNCERTAIN";
+    a["failClosedReason"] = "unsure";
+    const held = parseAuditVerdict(a);
+    expect(held.ok && held.value.assertions[0]?.unsourcedFacts).toEqual(["AD is Andorra"]);
+    a["assertions"] = [{ ...assertion("a1", "SUPPORTED"), unsourcedFacts: ["AD is Andorra"] }];
+    a["overall"] = "SUPPORTED";
+    a["failClosedReason"] = null;
+    expect(errorOf(parseAuditVerdict(a))).toContain("unsourced facts cannot be SUPPORTED");
+    a["assertions"] = [{ ...assertion("a1", "SUPPORTED"), unsourcedFacts: "none" }];
+    expect(parseAuditVerdict(a).ok).toBe(false);
+    a["assertions"] = [{ ...assertion("a1", "UNCERTAIN"), unsourcedFacts: [" "] }];
+    expect(parseAuditVerdict(a).ok).toBe(false);
+  });
+
   it("rejects duplicate assertion ids", () => {
     const a = auditInput();
     a["assertions"] = [assertion("a1", "SUPPORTED"), assertion("a1", "SUPPORTED")];

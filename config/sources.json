@@ -30,6 +30,26 @@
       "appliesTo": ["IBANValidator", "IBANCheckDigit", "CodeValidator"]
     },
     {
+      "id": "wikitext-iso-3166-1-alpha-2",
+      "title": "ISO 3166-1 alpha-2 code tables: officially assigned, user-assigned, reserved and deleted codes (Wikipedia wikitext)",
+      "type": "wikipedia",
+      "format": "wikitext",
+      "page": "ISO 3166-1 alpha-2",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ISINValidator", "IBANValidator", "CodeValidator"]
+    },
+    {
+      "id": "wikitext-iban-formats",
+      "title": "International Bank Account Number: IBAN formats by country and adoption tables (Wikipedia wikitext)",
+      "type": "wikipedia",
+      "format": "wikitext",
+      "page": "International Bank Account Number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["IBANValidator", "IBANCheckDigit", "CodeValidator"]
+    },
+    {
       "id": "wiki-issn",
       "title": "ISSN (Wikipedia)",
       "type": "wikipedia",

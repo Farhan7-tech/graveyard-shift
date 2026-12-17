@@ -41,8 +41,10 @@ export interface CrewSettings {
   readonly maxRounds: number;
   readonly triagerModel: string;
   readonly auditorModel: string;
-  /** Worst-case cost of one model call of the Triager or the Auditor. */
-  readonly callBudgetUsd: number;
+  /** Hard cap and reservation of one Triager call. */
+  readonly triageCallUsd: number;
+  /** Hard cap and reservation of the Auditor's call. */
+  readonly auditCallUsd: number;
   /** Amount reserved for one Writer round. */
   readonly writerRoundUsd: number;
   readonly writerTimeoutSeconds: number;

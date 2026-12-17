@@ -202,11 +202,9 @@ function writerInput(
     ...(deps.tirionPath === undefined ? {} : { tirionPath: deps.tirionPath }),
     ...(deps.userSettingsPath === undefined ? {} : { userSettingsPath: deps.userSettingsPath }),
     ...(deps.env === undefined ? {} : { env: deps.env }),
+    // The file itself is shown once, when the round completes (logCompleted); a tool event only logs which tool ran.
     onEvent: (event) => {
       ctx.log.append("writer.tool", { tool: event.tool, path: event.path }, ctx.item.id);
-      if (event.code !== null && ctx.log instanceof CrewLog) {
-        ctx.log.display(codeBlock(`${event.tool} ${event.path ?? ""}`.trimEnd(), event.code));
-      }
     },
   };
 }

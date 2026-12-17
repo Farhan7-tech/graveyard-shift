@@ -82,6 +82,12 @@ export interface AcceptedTest {
   readonly seq: number;
 }
 
+/** New test methods of one accepted item that kill no newly killed mutation. */
+export interface NonKillingRecord {
+  readonly itemId: string;
+  readonly tests: readonly string[];
+}
+
 export interface CostRow {
   readonly callId: string;
   readonly itemId: string;
@@ -139,6 +145,12 @@ CREATE TABLE IF NOT EXISTS gs_accepted_tests (
   test_path TEXT NOT NULL,
   content_sha256 TEXT NOT NULL,
   UNIQUE (campaign_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS gs_non_killing_tests (
+  campaign_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  tests TEXT NOT NULL,
+  PRIMARY KEY (campaign_id, item_id)
 );
 CREATE TABLE IF NOT EXISTS gs_model_calls (
   row_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -495,6 +507,22 @@ export class OutcomesStore implements ModelCallStore {
 
   acceptedTests(campaignId: string): AcceptedTest[] {
     return this.#all("SELECT * FROM gs_accepted_tests WHERE campaign_id = ? ORDER BY seq", campaignId).map(toAccepted);
+  }
+
+  /** Remembers the new test methods of an accepted item that killed nothing new. Repeating it changes nothing. */
+  recordNonKillingTests(campaignId: string, itemId: string, tests: readonly string[]): void {
+    this.#write(() => {
+      this.#run("INSERT OR REPLACE INTO gs_non_killing_tests (campaign_id, item_id, tests) VALUES (?, ?, ?)", campaignId, itemId, JSON.stringify(tests));
+    });
+  }
+
+  /** Items with at least one such method. A state file from before the table existed has none. */
+  nonKillingTests(campaignId: string): NonKillingRecord[] {
+    const table = this.#get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'gs_non_killing_tests'");
+    if (table === undefined) return [];
+    return this.#all("SELECT item_id, tests FROM gs_non_killing_tests WHERE campaign_id = ? ORDER BY item_id", campaignId)
+      .map((row) => ({ itemId: text(row, "item_id"), tests: JSON.parse(text(row, "tests")) as string[] }))
+      .filter((r) => r.tests.length > 0);
   }
 
   // ---- costs ----

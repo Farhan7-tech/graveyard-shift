@@ -51,8 +51,9 @@ export interface CrewOptions {
   /** Test seam: simulate a crash at the hold point by throwing. */
   readonly holdAction?: HoldAction | undefined;
   readonly out?: (line: string) => void;
-  /** Worst-case cost of one Triager or Auditor call, and of one Writer round. */
-  readonly callBudgetUsd?: number;
+  /** Hard cap of one Triager call, of the Auditor's call, and of one Writer round (USD). */
+  readonly triageCallUsd?: number;
+  readonly auditCallUsd?: number;
   readonly writerRoundUsd?: number;
   readonly writerTimeoutSeconds?: number;
   readonly leaseTtlMs?: number;
@@ -88,21 +89,31 @@ function isAlive(pid: number): boolean {
   }
 }
 
-/** Worst case of one item: the Triager and the Auditor at the call ceiling, plus every Writer round. */
-export function worstCaseItemUsd(s: Pick<CrewSettings, "callBudgetUsd" | "writerRoundUsd" | "maxRounds">): number {
-  return (MAX_AGENT_MODEL_CALLS + 1) * s.callBudgetUsd + s.maxRounds * s.writerRoundUsd;
+export const DEFAULT_TRIAGE_CALL_USD = 0.25;
+export const DEFAULT_AUDIT_CALL_USD = 0.75;
+export const DEFAULT_WRITER_ROUND_USD = 0.75;
+
+/**
+ * Worst case of one item: every Triager call up to the call ceiling at its own cap, the Auditor's one call at its cap,
+ * and every Writer round at its cap.
+ */
+export function worstCaseItemUsd(s: Pick<CrewSettings, "triageCallUsd" | "auditCallUsd" | "writerRoundUsd" | "maxRounds">): number {
+  return MAX_AGENT_MODEL_CALLS * s.triageCallUsd + s.auditCallUsd + s.maxRounds * s.writerRoundUsd;
 }
 
 function defaultProviders(itemId: string, env: ProviderEnv, extraEnv: NodeJS.ProcessEnv | undefined): ProviderPair {
   const s = env.settings;
   const schemas = { [TRIAGER_AGENT_ID]: TRIAGER_FINAL_SCHEMA, [AUDITOR_AGENT_ID]: AUDITOR_FINAL_SCHEMA };
+  // One provider may serve both agents (same model): the cap is chosen per call by the agent it serves.
+  const agentBudgetsUsd = { triager: s.triageCallUsd, auditor: s.auditCallUsd } as const;
   const make = (model: string): ReturnType<typeof createDurableProvider> =>
     createDurableProvider({
       createInner: (hooks) =>
         createAgentProvider({
           model,
           finalSchemas: schemas,
-          maxBudgetUsd: s.callBudgetUsd,
+          maxBudgetUsd: Math.max(s.triageCallUsd, s.auditCallUsd),
+          agentBudgetsUsd,
           onCost: hooks.onCost,
           reserve: hooks.reserve,
           item: itemId,
@@ -116,6 +127,11 @@ function defaultProviders(itemId: string, env: ProviderEnv, extraEnv: NodeJS.Pro
     });
   const triager = make(s.triagerModel);
   return { triager, auditor: s.auditorModel === s.triagerModel ? triager : make(s.auditorModel) };
+}
+
+function positiveUsd(value: number, flag: string): number {
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`${flag} must be a positive number`);
+  return value;
 }
 
 function resolveSettings(options: CrewOptions, fixed: FixedInputs): CrewSettings {
@@ -132,8 +148,9 @@ function resolveSettings(options: CrewOptions, fixed: FixedInputs): CrewSettings
     maxRounds,
     triagerModel: configuredTriagerModel(options.env ?? process.env),
     auditorModel: configuredAuditorModel(options.env ?? process.env),
-    callBudgetUsd: options.callBudgetUsd ?? 0.75,
-    writerRoundUsd: options.writerRoundUsd ?? 2,
+    triageCallUsd: positiveUsd(options.triageCallUsd ?? DEFAULT_TRIAGE_CALL_USD, "--triage-call-usd"),
+    auditCallUsd: positiveUsd(options.auditCallUsd ?? DEFAULT_AUDIT_CALL_USD, "--audit-call-usd"),
+    writerRoundUsd: positiveUsd(options.writerRoundUsd ?? DEFAULT_WRITER_ROUND_USD, "--writer-round-usd"),
     writerTimeoutSeconds: options.writerTimeoutSeconds ?? 600,
   };
 }
@@ -205,6 +222,9 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
       limitUsd: options.limitUsd,
       openingUsd: options.openingUsd ?? 0,
       maxRounds: settings.maxRounds,
+      triageCallUsd: settings.triageCallUsd,
+      auditCallUsd: settings.auditCallUsd,
+      writerRoundUsd: settings.writerRoundUsd,
       triagerModel: settings.triagerModel,
       auditorModel: settings.auditorModel,
     });
@@ -255,6 +275,7 @@ export function reportOf(store: OutcomesStore, campaign: string, costLedger: Cos
     items: store.items(campaign),
     mutations: store.mutations(campaign),
     acceptedTests: store.acceptedTests(campaign),
+    nonKillingTests: store.nonKillingTests(campaign),
     costsByAgent: store.costsByAgent(),
     stageTotals: store.stageTotals(campaign),
     openClusters: store.openClusterCount(campaign),

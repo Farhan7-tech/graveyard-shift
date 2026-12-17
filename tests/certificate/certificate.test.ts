@@ -15,14 +15,20 @@ import { canonicalize } from "../../src/certificate/jcs.js";
 import type { CostRecord } from "../../src/contracts.js";
 import { createHash } from "node:crypto";
 import {
+  ADDITIONAL_MUTATION,
   CLAIMED_MUTATION,
   FINAL_COMMIT,
+  makeAdditionalOutcome,
   makeAudit,
   makeCandidate,
   makeCosts,
   makeInput,
+  makeInputWithAdditional,
+  makePitXml,
   makeVerdict,
   newFilePatch,
+  NEW_KILLER,
+  OLD_KILLER,
   TEST_CONTENT,
   TEST_PATH,
 } from "./fixture.js";
@@ -198,6 +204,105 @@ describe("a certificate is refused when evidence is missing or inconsistent", ()
   it("rejects a candidate whose hash does not match its content", () => {
     const candidate = { ...makeCandidate(), contentSha256: "0".repeat(64) };
     expect(problemsOf(() => buildCertificate(makeInput({ candidate })))).toContain("candidate hash");
+  });
+});
+
+describe("additional kills, test methods that kill nothing new, and unsourced facts", () => {
+  it("states other survivors of the class killed by the same test, like the claimed ones", () => {
+    const built = buildCertificate(makeInputWithAdditional());
+    const { body } = built.document;
+    expect(body.claimed.map((m) => m.key)).toEqual([CLAIMED_MUTATION.key]);
+    expect(body.additionalKills).toEqual([
+      expect.objectContaining({ key: ADDITIONAL_MUTATION.key, method: ADDITIONAL_MUTATION.method, before: "SURVIVED", after: "KILLED", killingTests: [NEW_KILLER] }),
+    ]);
+    expect(body.nonKillingTests).toEqual(["extraCase"]);
+    expect(certificateIdOf(body)).not.toBe(buildCertificate(makeInput()).certificateId);
+    expect(built.markdown).toContain("## Additional kills");
+    expect(built.markdown).toContain(ADDITIONAL_MUTATION.displayId);
+    expect(built.markdown).toContain("## New test methods that kill nothing new");
+    expect(built.markdown).toContain("`extraCase`");
+    expect(built.markdown).toContain("did not reject the test");
+  });
+
+  it("always carries both fields, empty when there is nothing to report", () => {
+    const built = buildCertificate(makeInput());
+    expect(built.document.body.additionalKills).toEqual([]);
+    expect(built.document.body.nonKillingTests).toEqual([]);
+    expect(built.markdown).toContain("## Additional kills");
+    expect(built.markdown).not.toContain("kill nothing new");
+  });
+
+  it("refuses an additional kill the verification does not show", () => {
+    const outcome = makeAdditionalOutcome();
+    const survived = makeInputWithAdditional({ additionalKills: [{ ref: ADDITIONAL_MUTATION, outcome: { ...outcome, after: "SURVIVED" } }] });
+    expect(problemsOf(() => buildCertificate(survived))).toContain("KILLED by the new test is not shown");
+    const oldKiller = makeInputWithAdditional({ additionalKills: [{ ref: ADDITIONAL_MUTATION, outcome: { ...outcome, killingTests: [OLD_KILLER] } }] });
+    expect(problemsOf(() => buildCertificate(oldKiller))).toContain("KILLED by the new test is not shown");
+    const wrongBefore = makeInputWithAdditional({ additionalKills: [{ ref: ADDITIONAL_MUTATION, outcome: { ...outcome, before: "NO_COVERAGE" } }] });
+    expect(problemsOf(() => buildCertificate(wrongBefore))).toContain("differs from its baseline status");
+  });
+
+  it("refuses an additional kill that is in the cluster, repeated, or of another class", () => {
+    const outcome = makeAdditionalOutcome();
+    const entry = { ref: ADDITIONAL_MUTATION, outcome };
+    expect(problemsOf(() => buildCertificate(makeInputWithAdditional({ additionalKills: [entry, entry] })))).toContain("listed twice");
+    const inCluster = { ref: CLAIMED_MUTATION, outcome: { ...outcome, key: CLAIMED_MUTATION.key } };
+    expect(problemsOf(() => buildCertificate(makeInputWithAdditional({ additionalKills: [inCluster] })))).toContain("belongs to the cluster");
+    const other = { ref: { ...ADDITIONAL_MUTATION, className: "org.example.Other" }, outcome };
+    expect(problemsOf(() => buildCertificate(makeInputWithAdditional({ additionalKills: [other] })))).toContain("is not a mutation of");
+    const mismatch = { ref: ADDITIONAL_MUTATION, outcome: { ...outcome, key: "f".repeat(64) } };
+    expect(problemsOf(() => buildCertificate(makeInputWithAdditional({ additionalKills: [mismatch] })))).toContain("another mutation");
+  });
+
+  it("checks the additional kill against the archived PIT report and the baseline entries", () => {
+    expect(problemsOf(() => buildCertificate(makeInputWithAdditional({ pitXml: makePitXml(false) })))).toContain("PIT report does not show mutation");
+    const noBaseline = makeInputWithAdditional({ baselineEntries: makeInput().baselineEntries });
+    expect(problemsOf(() => buildCertificate(noBaseline))).toContain("baseline entries lack mutation");
+  });
+
+  it("records the unsourced facts of each assertion and renders them", () => {
+    const built = buildCertificate(makeInput());
+    expect(built.document.body.audit.assertions[0]?.unsourcedFacts).toEqual([]);
+    expect(built.markdown).toContain("unsourced facts: none");
+    expect(built.files.get("artifacts/audit.json")?.toString("utf8")).toContain("\"unsourcedFacts\": []");
+  });
+
+  it("refuses a SUPPORTED assertion that still depends on an unsourced fact", () => {
+    const audit = makeAudit(makeCandidate().contentSha256);
+    const [first] = audit.assertions;
+    if (first === undefined) throw new Error("fixture");
+    const forged = { ...audit, assertions: [{ ...first, unsourcedFacts: ["AD is the code of Andorra"] }] };
+    expect(problemsOf(() => buildCertificate(makeInput({ audit: forged })))).toContain("depends on facts no source states");
+  });
+
+  it("parses a certificate that has the new fields, and one that lacks them without inventing them", () => {
+    const doc = JSON.parse(JSON.stringify(buildCertificate(makeInputWithAdditional()).document)) as Record<string, any>;
+    const parsed = parseCertificate(doc);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.body.additionalKills).toHaveLength(1);
+      expect(parsed.value.body.nonKillingTests).toEqual(["extraCase"]);
+    }
+    delete doc["body"].additionalKills;
+    delete doc["body"].nonKillingTests;
+    for (const a of doc["body"].audit.assertions) delete a.unsourcedFacts;
+    const old = parseCertificate(doc);
+    expect(old.ok).toBe(true);
+    if (old.ok) {
+      expect(Object.keys(old.value.body)).not.toContain("additionalKills");
+      expect(Object.keys(old.value.body)).not.toContain("nonKillingTests");
+      expect(Object.keys(old.value.body.audit.assertions[0] ?? {})).not.toContain("unsourcedFacts");
+      expect(certificateIdOf(old.value.body)).toBe(certificateIdOf(doc["body"] as CertificateBody));
+    }
+  });
+
+  it("rejects malformed new fields", () => {
+    const doc = JSON.parse(JSON.stringify(buildCertificate(makeInputWithAdditional()).document)) as Record<string, any>;
+    doc["body"].additionalKills[0].extra = 1;
+    expect(parseCertificate(doc).ok).toBe(false);
+    const doc2 = JSON.parse(JSON.stringify(buildCertificate(makeInput()).document)) as Record<string, any>;
+    doc2["body"].nonKillingTests = "x";
+    expect(parseCertificate(doc2).ok).toBe(false);
   });
 });
 

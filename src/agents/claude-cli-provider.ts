@@ -193,6 +193,8 @@ export interface ClaudeCliProviderOptions {
   readonly finalSchemas: Readonly<Record<string, JsonObject>>;
   /** Hard per-call budget passed as --max-budget-usd, and the amount `reserve` is asked for. */
   readonly maxBudgetUsd: number;
+  /** A different per-call budget for some agents; the others use `maxBudgetUsd`. */
+  readonly agentBudgetsUsd?: Readonly<Partial<Record<Agent, number>>>;
   readonly timeoutMs?: number;
   /** Item (work item id) used when the run's metadata names none. */
   readonly item?: string;
@@ -207,8 +209,14 @@ export interface ClaudeCliProviderOptions {
   readonly newCallId?: () => string;
 }
 
+/** The hard budget of one call of `agent`. */
+export function callBudgetUsd(options: Pick<ClaudeCliProviderOptions, "maxBudgetUsd" | "agentBudgetsUsd">, agent: Agent): number {
+  return options.agentBudgetsUsd?.[agent] ?? options.maxBudgetUsd;
+}
+
 interface Prepared {
   readonly agent: Agent;
+  readonly budgetUsd: number;
   readonly item: string;
   readonly toolNames: readonly string[];
   readonly args: readonly string[];
@@ -331,6 +339,7 @@ function itemOf(request: ModelRequest, fallback: string | undefined): string {
 
 function prepare(request: ModelRequest, options: ClaudeCliProviderOptions): Prepared {
   const agent = asAgent(request.agent.id);
+  const budgetUsd = callBudgetUsd(options, agent);
   const finalSchema = options.finalSchemas[request.agent.id];
   if (finalSchema === undefined) {
     throw new ClaudeCliError(`No final-answer schema is configured for agent ${request.agent.id}.`, "input");
@@ -359,13 +368,13 @@ function prepare(request: ModelRequest, options: ClaudeCliProviderOptions): Prep
     "--json-schema",
     JSON.stringify(protocolSchema(toolNames, finalSchema)),
     "--max-budget-usd",
-    String(options.maxBudgetUsd),
+    String(budgetUsd),
   ];
   const length = args.reduce((total, a) => total + a.length + 1, 0);
   if (length > MAX_ARGV_CHARS) {
     throw new ClaudeCliError(`The Claude CLI command line would be ${length} characters; the system prompt is too long.`, "input");
   }
-  return { agent, item: itemOf(request, options.item), toolNames, args, stdin: conversation.join("\n\n") };
+  return { agent, budgetUsd, item: itemOf(request, options.item), toolNames, args, stdin: conversation.join("\n\n") };
 }
 
 function numberOr(value: unknown): number | null {
@@ -530,7 +539,8 @@ function exitError(run: CliOutcome): ClaudeCliError {
 /** Builds a provider that serves `options.model` through the Claude CLI. */
 export function createClaudeCliProvider(options: ClaudeCliProviderOptions): ModelProvider {
   if (!MODEL_NAME.test(options.model)) throw new ClaudeCliError(`Invalid model name ${JSON.stringify(options.model)}.`, "input");
-  if (!Number.isFinite(options.maxBudgetUsd) || options.maxBudgetUsd <= 0) {
+  const budgets = [options.maxBudgetUsd, ...Object.values(options.agentBudgetsUsd ?? {})];
+  if (budgets.some((b) => !Number.isFinite(b) || b <= 0)) {
     throw new ClaudeCliError("maxBudgetUsd must be a positive number.", "input");
   }
   const runner = options.runner ?? spawnRunner;
@@ -564,7 +574,7 @@ export function createClaudeCliProvider(options: ClaudeCliProviderOptions): Mode
     async generate(request: ModelRequest): Promise<ModelResponse> {
       const prepared = prepare(request, options);
       const callId = (options.newCallId ?? randomUUID)();
-      options.reserve?.(callId, options.maxBudgetUsd);
+      options.reserve?.(callId, prepared.budgetUsd);
       const startedAt = new Date(clock()).toISOString();
       let outcome: CallOutcome = "error";
       const seen: { cli: CliResult | null } = { cli: null };

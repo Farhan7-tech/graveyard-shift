@@ -347,6 +347,7 @@ const RULES: readonly string[] = [
   "Every test must be deterministic and must assert something. Use plain assertions only.",
   "Do not use sleeps, mocks, reflection, disabled or ignored tests, random values, the clock, the network or the file system.",
   "Write one focused test method per behavior. Give each a name that says what it checks.",
+  "Every test method must target at least one change above that the brief assessed as distinguishable: it must fail if that change were made. Do not write a method for a change assessed as likely_equivalent or uncertain, and add no extra cases (no variants, no repeated checks of the same behavior, no coverage for its own sake). A method that kills none of the changes is wasted.",
   "Do not change, rename or remove any test that is already in the file; only add new ones.",
   "Above each test, add a short comment that explains the contract the expected value comes from and names its source (for example the Javadoc of the method, or a specification section). The expected value must come from that source, never from running the code.",
   "Do not add dependencies and do not touch any other file.",

@@ -26,6 +26,7 @@ import type {
   Cluster,
   CostRecord,
   Disposition,
+  MutationOutcome,
   MutationRef,
   ParseResult,
   SourceDoc,
@@ -106,6 +107,8 @@ export interface CertificateAssertion {
   readonly quotes: readonly CertificateQuote[];
   readonly explanation: string;
   readonly disposition: Disposition;
+  /** Facts the expected value depends on that no source states. Absent in certificates made before the field existed. */
+  readonly unsourcedFacts?: readonly string[];
 }
 
 export interface CertificateAudit {
@@ -168,6 +171,13 @@ export interface CertificateBody {
   readonly verifier: CertificateVerifier;
   readonly claimed: readonly CertificateMutation[];
   readonly remaining: readonly CertificateMutation[];
+  /**
+   * Baseline survivors of the same class, outside the cluster, that the same test also kills. Checked like the
+   * claimed ones. Absent in certificates made before the field existed.
+   */
+  readonly additionalKills?: readonly CertificateMutation[];
+  /** New test methods that kill no newly killed mutation (information, never a rejection). Absent in older certificates. */
+  readonly nonKillingTests?: readonly string[];
   readonly runs: { readonly original: readonly TestRun[]; readonly suite: SuiteResult };
   readonly audit: CertificateAudit;
   readonly tirion: { readonly sessionId: string; readonly servedModels: readonly string[] };
@@ -207,6 +217,12 @@ export interface BaselineEntry {
   readonly line: number;
 }
 
+/** A baseline survivor outside the cluster that the new test killed, with its outcome. */
+export interface AdditionalKillInput {
+  readonly ref: MutationRef;
+  readonly outcome: MutationOutcome;
+}
+
 export interface CertificateInput {
   readonly campaign: string;
   readonly item: string;
@@ -238,6 +254,9 @@ export interface CertificateInput {
   readonly surefire: readonly { readonly name: string; readonly text: string }[];
   readonly tirionServedModels: readonly string[];
   readonly costs: readonly CostRecord[];
+  /** Other survivors of the class killed by the same test. */
+  readonly additionalKills?: readonly AdditionalKillInput[];
+  readonly nonKillingTests?: readonly string[];
   readonly external?: ExternalRecord;
 }
 
@@ -571,9 +590,30 @@ function checkMutations(
   return { claimed, remaining };
 }
 
+/** The additional kills as certificate entries; each one must be shown killed by the new test and be a survivor of the class. */
+function checkAdditionalKills(input: CertificateInput, problems: string[]): CertificateMutation[] {
+  const { cluster, candidate } = input;
+  const clusterKeys = new Set(cluster.mutations.map((m) => m.key));
+  const seen = new Set<string>();
+  const entries: CertificateMutation[] = [];
+  for (const { ref, outcome } of input.additionalKills ?? []) {
+    const label = `additional kill ${ref.displayId}`;
+    requireValue(ref.key === outcome.key, `${label}: the outcome belongs to another mutation`, problems);
+    requireValue(!clusterKeys.has(ref.key) && !seen.has(ref.key), `${label}: belongs to the cluster or is listed twice`, problems);
+    seen.add(ref.key);
+    requireValue(ref.className === cluster.className, `${label}: is not a mutation of ${cluster.className}`, problems);
+    requireValue(outcome.before === ref.baselineStatus, `${label}: recorded 'before' differs from its baseline status`, problems);
+    const named = outcome.killingTests.some((t) => t.includes(candidate.testClassName));
+    requireValue(outcome.killedByNewTest && outcome.after === "KILLED" && named, `${label}: KILLED by the new test is not shown`, problems);
+    entries.push(toCertificateMutation(ref, outcome));
+  }
+  return entries;
+}
+
 function checkBaselineEntries(input: CertificateInput, problems: string[]): void {
   const byKey = new Map(input.baselineEntries.map((e) => [e.key, e]));
-  for (const ref of input.cluster.mutations) {
+  const refs = [...input.cluster.mutations, ...(input.additionalKills ?? []).map((k) => k.ref)];
+  for (const ref of refs) {
     const entry = byKey.get(ref.key);
     requireValue(entry?.status === ref.baselineStatus, `baseline entries lack mutation ${ref.displayId} with status ${ref.baselineStatus}`, problems);
   }
@@ -638,6 +678,7 @@ function checkAudit(input: CertificateInput, problems: string[]): void {
   requireValue(audit.label === "llm-judgement", "the audit must be labelled llm-judgement", problems);
   for (const a of audit.assertions) {
     requireValue(a.disposition === "SUPPORTED", `assertion ${a.assertionId} is ${a.disposition}`, problems);
+    requireValue(a.unsourcedFacts.length === 0, `assertion ${a.assertionId} depends on facts no source states`, problems);
     requireValue(a.quotes.length > 0, `assertion ${a.assertionId} has no quote`, problems);
     requireValue(a.quotes.every((q) => q.verified), `assertion ${a.assertionId} has a quote that was not verified`, problems);
   }
@@ -668,6 +709,7 @@ function toCertificateAssertion(
     }),
     explanation: a.explanation,
     disposition: a.disposition,
+    unsourcedFacts: [...a.unsourcedFacts],
   };
 }
 
@@ -738,7 +780,8 @@ export function buildCertificate(input: CertificateInput): BuiltCertificate {
   checkSurefireNames(input, problems);
   checkRequiredText(input, problems);
   const { claimed, remaining } = checkMutations(input, problems);
-  checkPitXml(input, [...claimed, ...remaining], problems);
+  const additionalKills = checkAdditionalKills(input, problems);
+  checkPitXml(input, [...claimed, ...remaining, ...additionalKills], problems);
 
   const archive: ArchiveSet = { files: new Map(), refs: new Map() };
   const used = archiveSources(input, archive, problems);
@@ -800,6 +843,8 @@ export function buildCertificate(input: CertificateInput): BuiltCertificate {
     },
     claimed,
     remaining,
+    additionalKills,
+    nonKillingTests: sortedUnique(input.nonKillingTests ?? []),
     runs: { original: input.verdict.runs.map((r) => ({ ...r, testNames: [...r.testNames] })), suite: requireSuite(input.verdict) },
     audit: {
       model: input.audit.model,
@@ -872,6 +917,9 @@ function assertionLines(a: CertificateAssertion): string[] {
     `  - expected value: ${code(a.expected)}`,
     `  - judgement: ${a.disposition}. ${a.explanation}`,
   ];
+  if (a.unsourcedFacts !== undefined) {
+    lines.push(`  - unsourced facts: ${a.unsourcedFacts.length === 0 ? "none" : a.unsourcedFacts.map(code).join("; ")}`);
+  }
   for (const q of a.quotes) {
     lines.push(
       `  - quote from ${q.sourceKind} ${code(q.sourceLocation)} at ${code(q.location)}, revision ${code(q.revision)}, sha256 ${code(q.sourceSha256)}: ${code(q.quote)}`,
@@ -883,6 +931,25 @@ function assertionLines(a: CertificateAssertion): string[] {
 function costLine(c: CostSummary): string {
   const total = c.totalUsd === null ? `unknown (known part USD ${c.knownUsd})` : `USD ${c.totalUsd}`;
   return `- ${c.agent}: ${c.calls} call(s), ${total}${c.unknownCalls > 0 ? `, ${c.unknownCalls} with unknown cost` : ""}`;
+}
+
+function additionalKillLines(body: CertificateBody): string[] {
+  const kills = body.additionalKills;
+  if (kills === undefined) return [];
+  const intro = `Other baseline survivors of ${code(body.cluster.className)}, outside the cluster, that the same test also kills. They are checked like the claimed ones (archived PIT report and reproduction).`;
+  return ["## Additional kills", "", kills.length === 0 ? "None." : intro, ...kills.flatMap(mutationLines), ""];
+}
+
+function nonKillingLines(body: CertificateBody): string[] {
+  const tests = body.nonKillingTests;
+  if (tests === undefined || tests.length === 0) return [];
+  return [
+    "## New test methods that kill nothing new",
+    "",
+    "These new test methods passed but are not among the killing tests of any newly killed mutation. This is information; it did not reject the test.",
+    ...tests.map((t) => `- ${code(t)}`),
+    "",
+  ];
 }
 
 /** A plain-language certificate.md rendered from the JSON document. Everything in it comes from `document`. */
@@ -916,6 +983,8 @@ export function renderMarkdown(document: CertificateFile): string {
     "",
     ...body.claimed.flatMap(mutationLines),
     "",
+    ...additionalKillLines(body),
+    ...nonKillingLines(body),
     "## Remaining mutations of the cluster",
     "",
     ...(body.remaining.length === 0 ? ["None: every mutation of the cluster is claimed."] : body.remaining.flatMap(mutationLines)),
@@ -1001,11 +1070,12 @@ function bad(path: string, message: string): never {
   throw new CertificateParseError(`${path}: ${message}`);
 }
 
-function obj(value: unknown, path: string, keys: readonly string[]): Record<string, unknown> {
+/** `optional` names fields that older certificates lack: they may be absent, and are never defaulted. */
+function obj(value: unknown, path: string, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   if (!isRecord(value)) return bad(path, "expected an object");
   const missing = keys.filter((k) => !Object.hasOwn(value, k));
   if (missing.length > 0) bad(path, `missing field(s) ${missing.join(", ")}`);
-  const extra = Object.keys(value).filter((k) => !keys.includes(k));
+  const extra = Object.keys(value).filter((k) => !keys.includes(k) && !optional.includes(k));
   if (extra.length > 0) bad(path, `unexpected field(s) ${extra.join(", ")}`);
   return value;
 }
@@ -1132,8 +1202,8 @@ function readQuote(value: unknown, path: string): CertificateQuote {
 }
 
 function readAssertion(value: unknown, path: string): CertificateAssertion {
-  const o = obj(value, path, ["assertionId", "line", "code", "expected", "quotes", "explanation", "disposition"]);
-  return {
+  const o = obj(value, path, ["assertionId", "line", "code", "expected", "quotes", "explanation", "disposition"], ["unsourcedFacts"]);
+  const base: CertificateAssertion = {
     assertionId: str(o["assertionId"], `${path}.assertionId`),
     line: int(o["line"], `${path}.line`),
     code: str(o["code"], `${path}.code`),
@@ -1142,6 +1212,8 @@ function readAssertion(value: unknown, path: string): CertificateAssertion {
     explanation: str(o["explanation"], `${path}.explanation`),
     disposition: oneOf(o["disposition"], `${path}.disposition`, DISPOSITIONS),
   };
+  if (!Object.hasOwn(o, "unsourcedFacts")) return base;
+  return { ...base, unsourcedFacts: list(o["unsourcedFacts"], `${path}.unsourcedFacts`, (v, p) => str(v, p)) };
 }
 
 function readAudit(value: unknown, path: string): CertificateAudit {
@@ -1205,11 +1277,24 @@ function readTarget(value: unknown, path: string): CertificateBody["target"] {
   };
 }
 
+/** The body fields that certificates made later carry; present only when the certificate has them. */
+function readLaterFields(o: Record<string, unknown>, path: string): Pick<CertificateBody, "additionalKills" | "nonKillingTests"> {
+  return {
+    ...(Object.hasOwn(o, "additionalKills") ? { additionalKills: list(o["additionalKills"], `${path}.additionalKills`, readMutation) } : {}),
+    ...(Object.hasOwn(o, "nonKillingTests") ? { nonKillingTests: strings(o["nonKillingTests"], `${path}.nonKillingTests`) } : {}),
+  };
+}
+
 function readBody(value: unknown, path: string): CertificateBody {
-  const o = obj(value, path, [
-    "schema", "campaign", "item", "cluster", "target", "test", "patch", "verifier", "claimed", "remaining", "runs", "audit",
-    "tirion", "costs", "artifacts",
-  ]);
+  const o = obj(
+    value,
+    path,
+    [
+      "schema", "campaign", "item", "cluster", "target", "test", "patch", "verifier", "claimed", "remaining", "runs", "audit",
+      "tirion", "costs", "artifacts",
+    ],
+    ["additionalKills", "nonKillingTests"],
+  );
   if (o["schema"] !== CERTIFICATE_SCHEMA) bad(`${path}.schema`, `expected ${CERTIFICATE_SCHEMA}`);
   const cluster = obj(o["cluster"], `${path}.cluster`, ["id", "className", "method", "descriptor"]);
   const test = obj(o["test"], `${path}.test`, ["path", "className", "sha256", "artifact"]);
@@ -1237,6 +1322,7 @@ function readBody(value: unknown, path: string): CertificateBody {
     verifier: readVerifier(o["verifier"], `${path}.verifier`),
     claimed: list(o["claimed"], `${path}.claimed`, readMutation),
     remaining: list(o["remaining"], `${path}.remaining`, readMutation),
+    ...readLaterFields(o, path),
     runs: {
       original: list(runs["original"], `${path}.runs.original`, readRun),
       suite: readSuite(runs["suite"], `${path}.runs.suite`),

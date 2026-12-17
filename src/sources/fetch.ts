@@ -5,6 +5,7 @@
  */
 import { isRecord } from "../json.js";
 import { sha256Hex, type LockEntry, type SourceSpec } from "./config.js";
+import { wikitextToText } from "./wikitext.js";
 
 export class SourceFetchError extends Error {
   override readonly name = "SourceFetchError";
@@ -41,6 +42,71 @@ export function wikipediaApiUrl(page: string): string {
   return `${WIKIPEDIA_API}?${query.toString()}`;
 }
 
+/** The API call that names the page's current revision (used once, to fix the revision before the text is read). */
+export function wikipediaRevisionUrl(page: string): string {
+  const query = new URLSearchParams({
+    action: "query",
+    format: "json",
+    formatversion: "2",
+    redirects: "1",
+    prop: "revisions",
+    rvprop: "ids|timestamp",
+    titles: page,
+  });
+  return `${WIKIPEDIA_API}?${query.toString()}`;
+}
+
+/** The API call that returns the wikitext of exactly one revision. */
+export function wikipediaWikitextUrl(revision: string): string {
+  const query = new URLSearchParams({ action: "parse", format: "json", formatversion: "2", prop: "wikitext", oldid: revision });
+  return `${WIKIPEDIA_API}?${query.toString()}`;
+}
+
+function permalink(title: string, revid: number | string): string {
+  const query = new URLSearchParams({ title: title.replace(/ /g, "_"), oldid: String(revid) });
+  return `https://en.wikipedia.org/w/index.php?${query.toString()}`;
+}
+
+function parseJson(body: string, what: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new SourceFetchError(`The Wikipedia API answer (${what}) is not JSON.`);
+  }
+}
+
+/** The page title and current revision id out of a revisions query. */
+export function parseRevisionResponse(body: string): { readonly title: string; readonly revision: string } {
+  const parsed = parseJson(body, "revision");
+  const query = isRecord(parsed) ? parsed["query"] : undefined;
+  const pages = isRecord(query) ? query["pages"] : undefined;
+  const page = Array.isArray(pages) && pages.length === 1 ? (pages[0] as unknown) : undefined;
+  if (!isRecord(page) || page["missing"] === true) throw new SourceFetchError("The Wikipedia page was not found.");
+  const revisions = page["revisions"];
+  const revision = Array.isArray(revisions) ? (revisions[0] as unknown) : undefined;
+  const revid = isRecord(revision) ? revision["revid"] : undefined;
+  if (typeof page["title"] !== "string") throw new SourceFetchError("The Wikipedia answer has no page title.");
+  if (typeof revid !== "number" || !Number.isSafeInteger(revid) || revid <= 0) throw new SourceFetchError("The Wikipedia answer has no revision id.");
+  return { title: page["title"], revision: String(revid) };
+}
+
+/** Reads the wikitext of a parse answer. It must be the revision that was asked for. */
+export function parseWikitextResponse(body: string, expectedRevision: string): FetchedText {
+  const parsed = parseJson(body, "wikitext");
+  const parse = isRecord(parsed) ? parsed["parse"] : undefined;
+  if (!isRecord(parse)) throw new SourceFetchError("The Wikipedia parse answer has no parse section.");
+  const { title, revid, wikitext } = parse;
+  if (typeof title !== "string" || typeof wikitext !== "string" || wikitext.trim() === "") {
+    throw new SourceFetchError("The Wikipedia parse answer has no page title or wikitext.");
+  }
+  if (String(revid) !== expectedRevision) {
+    throw new SourceFetchError(`The Wikipedia parse answer is for revision ${String(revid)}, not the fixed revision ${expectedRevision}.`);
+  }
+  const text = wikitextToText(wikitext);
+  if (text.trim() === "") throw new SourceFetchError("The wikitext has no readable text.");
+  return { text, url: permalink(title, expectedRevision), revision: expectedRevision };
+}
+
 export interface FetchedText {
   readonly text: string;
   readonly url: string;
@@ -75,10 +141,9 @@ export function parseWikipediaResponse(body: string): FetchedText {
   if (typeof revid !== "number" || !Number.isSafeInteger(revid) || revid <= 0) {
     throw new SourceFetchError("The Wikipedia answer has no revision id.");
   }
-  const permalink = new URLSearchParams({ title: title.replace(/ /g, "_"), oldid: String(revid) });
   return {
     text: normaliseNewlines(extract),
-    url: `https://en.wikipedia.org/w/index.php?${permalink.toString()}`,
+    url: permalink(title, revid),
     revision: String(revid),
   };
 }
@@ -95,9 +160,25 @@ async function getOk(httpGet: HttpGet, url: string, userAgent: string): Promise<
   return response.body;
 }
 
-export async function fetchText(spec: SourceSpec, httpGet: HttpGet, userAgent: string): Promise<FetchedText> {
+/** The wikitext of one fixed revision: the pinned one when given, otherwise the page's current revision (read first). */
+async function fetchWikitext(spec: SourceSpec, page: string, httpGet: HttpGet, userAgent: string, pinnedRevision: string | undefined): Promise<FetchedText> {
+  const revision = pinnedRevision ?? parseRevisionResponse(await getOk(httpGet, wikipediaRevisionUrl(page), userAgent)).revision;
+  try {
+    return parseWikitextResponse(await getOk(httpGet, wikipediaWikitextUrl(revision), userAgent), revision);
+  } catch (error) {
+    if (error instanceof SourceFetchError) throw new SourceFetchError(`Source ${spec.id}: ${error.message}`);
+    throw error;
+  }
+}
+
+/**
+ * Fetches one reference text. For a wikitext source `pinnedRevision` (from the lock) is fetched again as it was, so a
+ * missing stored text comes back from the same revision and not from whatever the page says today.
+ */
+export async function fetchText(spec: SourceSpec, httpGet: HttpGet, userAgent: string, pinnedRevision?: string): Promise<FetchedText> {
   if (spec.type === "wikipedia") {
     if (spec.page === null) throw new SourceFetchError(`Source ${spec.id} names no page.`);
+    if (spec.format === "wikitext") return fetchWikitext(spec, spec.page, httpGet, userAgent, pinnedRevision);
     return parseWikipediaResponse(await getOk(httpGet, wikipediaApiUrl(spec.page), userAgent));
   }
   if (spec.url === null) throw new SourceFetchError(`Source ${spec.id} names no URL.`);
@@ -116,5 +197,6 @@ export function lockEntryFor(spec: SourceSpec, fetched: FetchedText, retrievedAt
     sha256: sha256Hex(fetched.text),
     license: spec.license,
     bytes: Buffer.byteLength(fetched.text, "utf8"),
+    format: spec.format ?? "plain",
   };
 }
