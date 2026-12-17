@@ -84,16 +84,13 @@ async function main(): Promise<number> {
   return report.exitCode;
 }
 
-main().then(
-  (code) => {
-    process.exitCode = code;
-  },
-  (error: unknown) => {
-    const usage = error instanceof UsageError || error instanceof WorkspacePathError;
-    console.error(error instanceof Error ? error.message : String(error));
-    if (usage) {
-      console.error(USAGE);
-    }
-    process.exitCode = usage ? 2 : 1;
-  },
-);
+try {
+  process.exitCode = await main();
+} catch (error: unknown) {
+  const usage = error instanceof UsageError || error instanceof WorkspacePathError;
+  console.error(error instanceof Error ? error.message : String(error));
+  if (usage) {
+    console.error(USAGE);
+  }
+  process.exitCode = usage ? 2 : 1;
+}

@@ -7,9 +7,6 @@
  * the certificate. A port that cannot observe something must throw, and the throw is a failed reproduction.
  */
 
-/** Mutation statuses as PIT writes them, kept as plain text so this port needs no PIT parser. */
-export type ObservedStatus = string;
-
 /** One mutation of the cluster, identified the same way the baseline identifies it. */
 export interface ReproduceMutation {
   readonly key: string;
@@ -61,7 +58,8 @@ export interface ObservedTestCounts {
 
 export interface ObservedMutation {
   readonly key: string;
-  readonly status: ObservedStatus;
+  /** The mutation status as PIT writes it, kept as plain text so this port needs no PIT parser. */
+  readonly status: string;
   readonly killingTests: readonly string[];
 }
 

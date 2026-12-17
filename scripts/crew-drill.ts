@@ -327,7 +327,7 @@ function collectEvidence(final: FinalInputs): Collected {
         baseline: { ...baseline },
         model_calls: m.model,
         writer_rounds: m.writer,
-        steps_executed_per_step_name: countPerStep(records.filter((r) => r.event === "step.executed").map((r) => ({ step: String(r["step"] ?? "") }))),
+        steps_executed_per_step_name: countPerStep(records.filter((r) => r.event === "step.executed").map((r) => ({ step: typeof r["step"] === "string" ? r["step"] : "" }))),
         attempts_per_step_name: countPerStep(ledger.attempts),
         costs: m.costs,
         work_items: ledger.workItems.map((i) => ({ key: i.key, status: i.status })),
@@ -393,8 +393,8 @@ async function main(): Promise<number> {
   let error: string | null = null;
   try {
     await runAllStarts(drill);
-  } catch (caught) {
-    error = caught instanceof Error ? caught.message.replaceAll(root, "<work root>") : String(caught);
+  } catch (error_) {
+    error = error_ instanceof Error ? error_.message.replaceAll(root, "<work root>") : String(error_);
     console.log(`  [FAIL] drill error: ${error.split("\n")[0]}`);
   } finally {
     await stopLeftover(drill);

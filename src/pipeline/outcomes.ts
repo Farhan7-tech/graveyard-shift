@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { ModelResponse } from "@future-agi/omega-core";
+import { compareCodeUnits } from "../compare.js";
 import type { CostRecord, MutationRef } from "../contracts.js";
 import type { ModelCallStore, StoredModelCall } from "../agents/durable-provider.js";
 import { StaleLeaseError, type Fence } from "../store/ledger.js";
@@ -671,7 +672,7 @@ export class OutcomesStore implements ModelCallStore {
       const list = response.metadata?.["servedModels"];
       if (Array.isArray(list)) for (const m of list) if (typeof m === "string") served.add(m);
     }
-    return [...served].sort();
+    return [...served].sort(compareCodeUnits);
   }
 
   /** The cost records of completed or failed calls of one item. */

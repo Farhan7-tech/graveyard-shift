@@ -58,7 +58,7 @@ run_step() {
 write_status() {
   local joined="" step
   for step in ${STEPS[@]+"${STEPS[@]}"}; do
-    if [ -n "${joined}" ]; then
+    if [[ -n "${joined}" ]]; then
       joined="${joined},"
     fi
     joined="${joined}${step}"
@@ -75,25 +75,27 @@ deliver() {
 collect_reports() {
   local destination=$1
   mkdir -p "${destination}"
-  if [ -d "${SRC}/target/surefire-reports" ]; then
+  if [[ -d "${SRC}/target/surefire-reports" ]]; then
     find "${SRC}/target/surefire-reports" -maxdepth 1 -name 'TEST-*.xml' -exec cp {} "${destination}/" \;
   fi
 }
 
 valid_class_name() {
+  local candidate=$1
   local pattern='^[A-Za-z_][A-Za-z0-9_]*$'
-  [[ $1 =~ $pattern ]]
+  [[ ${candidate} =~ ${pattern} ]]
 }
 
 valid_class_patterns() {
+  local candidate=$1
   local pattern='^[A-Za-z0-9_.$*]+(,[A-Za-z0-9_.$*]+)*$'
-  [[ $1 =~ $pattern ]]
+  [[ ${candidate} =~ ${pattern} ]]
 }
 
 phase_original() {
   local class_name=$1 i
   run_step compile "${OUT}/logs/compile.log" "${MVN[@]}" test-compile
-  if [ "${LAST_CODE}" -ne 0 ]; then
+  if [[ "${LAST_CODE}" -ne 0 ]]; then
     return 0
   fi
   for i in 1 2 3; do
@@ -135,7 +137,7 @@ run_pit() {
 phase_pit() {
   local classes=$1
   run_step compile "${OUT}/logs/compile.log" "${MVN[@]}" test-compile
-  if [ "${LAST_CODE}" -ne 0 ]; then
+  if [[ "${LAST_CODE}" -ne 0 ]]; then
     return 0
   fi
   run_pit "${classes}"
@@ -146,7 +148,7 @@ usage() {
   exit 64
 }
 
-if [ $# -lt 1 ]; then
+if [[ $# -lt 1 ]]; then
   usage
 fi
 PHASE=$1
@@ -154,9 +156,9 @@ shift
 
 # Check the arguments before anything is extracted or run.
 case "${PHASE}" in
-  original) [ $# -eq 1 ] && valid_class_name "$1" || usage ;;
-  pit) [ $# -eq 1 ] && valid_class_patterns "$1" || usage ;;
-  suite | baseline) [ $# -eq 0 ] || usage ;;
+  original) [[ $# -eq 1 ]] && valid_class_name "$1" || usage ;;
+  pit) [[ $# -eq 1 ]] && valid_class_patterns "$1" || usage ;;
+  suite | baseline) [[ $# -eq 0 ]] || usage ;;
   *) usage ;;
 esac
 
@@ -182,6 +184,7 @@ case "${PHASE}" in
   suite) phase_suite ;;
   pit) phase_pit "$1" ;;
   baseline) phase_pit "${TARGET_CLASSES}" ;;
+  *) usage ;;
 esac
 
 deliver

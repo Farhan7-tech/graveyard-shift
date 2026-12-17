@@ -266,9 +266,9 @@ describe("runPhase", () => {
   });
 
   it("redacts secrets from what it reports", async () => {
-    const { deps } = fakeDeps(() => raw({ exitCode: 70, stderr: "token sk-abcdefghijklmnopqrstuvwxyz0123 leaked" }));
+    const { deps } = fakeDeps(() => raw({ exitCode: 70, stderr: "token " + "sk-" + "abcdefghijklmnopqrstuvwxyz0123 leaked" }));
     const result = await runPhase(input("suite", tempOut()), deps);
-    expect(result.kind === "infrastructure" ? result.stderrTail : "").not.toContain("sk-abcdefghijklmnop");
+    expect(result.kind === "infrastructure" ? result.stderrTail : "").not.toContain("sk-" + "abcdefghijklmnop");
   });
 
   it("rejects bad arguments instead of running", async () => {

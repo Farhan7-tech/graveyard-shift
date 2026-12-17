@@ -9,6 +9,7 @@ import type {
 } from "../../src/contracts.js";
 import type { BaselineEntry, CertificateInput } from "../../src/certificate/certificate.js";
 import { sha256Of } from "../../src/certificate/certificate.js";
+import { compareCodeUnits } from "../../src/compare.js";
 import { mutationKey } from "../../src/pit/identity.js";
 import { mutationXml, reportXml } from "../pit/fixtures.js";
 
@@ -166,7 +167,7 @@ export function makeVerdict(): VerifyVerdict {
     runs: [run(1), run(2), run(3)],
     suite: { testsRun: 120, failures: 0, errors: 0, skipped: 0, checks: ["mvn verify"], exitCode: 0, durationMs: 5000 },
     mutations: [
-      { key: CLAIMED_MUTATION.key, before: "SURVIVED", after: "KILLED", killingTests: [OLD_KILLER, NEW_KILLER].sort(), killedByNewTest: true },
+      { key: CLAIMED_MUTATION.key, before: "SURVIVED", after: "KILLED", killingTests: [OLD_KILLER, NEW_KILLER].sort(compareCodeUnits), killedByNewTest: true },
       { key: REMAINING_MUTATION.key, before: "NO_COVERAGE", after: "NO_COVERAGE", killingTests: [], killedByNewTest: false },
     ],
     newlyKilled: [CLAIMED_MUTATION.key],
@@ -188,7 +189,7 @@ export function makePitXml(withAdditional = false): string {
     methodDescription: DESCRIPTOR,
     mutator: BOUNDARY,
     indexes: ["5"],
-    killingTests: [OLD_KILLER, NEW_KILLER].sort().join("|"),
+    killingTests: [OLD_KILLER, NEW_KILLER].sort(compareCodeUnits).join("|"),
   });
   const remaining = mutationXml({
     status: "NO_COVERAGE",

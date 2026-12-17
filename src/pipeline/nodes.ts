@@ -21,7 +21,7 @@ import {
 import { parseJsonAnswer } from "../agents/run-agent.js";
 import { checkBrief, renderTriagerInput } from "../agents/triager.js";
 import { parseTestBrief } from "../contracts.js";
-import { extractAssertions } from "../verify/candidate-policy.js";
+import { extractAssertions, testClassFqn } from "../verify/candidate-policy.js";
 import { isNewTestName } from "../verify/verifier.js";
 import { loadStepOutput, runStep, type ItemContext } from "../workflow/step-runner.js";
 import type { ClusterPayload, CrewDeps, Terminal } from "./context.js";
@@ -29,9 +29,8 @@ import { extractMethodSource } from "./method-source.js";
 import { nonKillingTests } from "./minimal-tests.js";
 import { showFile } from "./git.js";
 import type { ItemDisposition } from "./outcomes.js";
-import { testClassFqn } from "../verify/candidate-policy.js";
 import { verificationRules, verifyRound } from "./verify-step.js";
-import { runWriterRound } from "./writer-step.js";
+import { runWriterRound, type WriterRoundOutput } from "./writer-step.js";
 
 /** The failure is not the candidate's fault: the item is recorded as an infrastructure error and fails, to be retried. */
 export class InfrastructureError extends Error {
@@ -39,7 +38,7 @@ export class InfrastructureError extends Error {
 }
 
 export function toJson<T>(value: T): JsonObject {
-  return JSON.parse(JSON.stringify(value)) as JsonObject;
+  return structuredClone(value) as unknown as JsonObject;
 }
 
 export function payloadOf(ctx: ItemContext): ClusterPayload {
@@ -275,6 +274,82 @@ async function previousTest(ctx: ItemContext, deps: CrewDeps, className: string)
   return showFile(deps.settings.targetRepo, deps.settings.hooksDir, previous.commit, previous.testPath);
 }
 
+/** What one Writer round and its verification came to: a rejected round to retry, or the verified candidate's output. */
+type RoundOutcome =
+  | { readonly kind: "rejected"; readonly reasons: string[]; readonly feedback: string[] }
+  | { readonly kind: "verified"; readonly output: JsonObject };
+
+interface RoundInputs {
+  readonly cluster: Cluster;
+  readonly brief: TestBrief;
+  readonly docs: readonly SourceDoc[];
+  readonly previousContent: string | null;
+  readonly feedback: readonly string[];
+  readonly writerCosts: CostRecord[];
+}
+
+function writerFailureKind(w: WriterRoundOutput): string {
+  return w.kind ?? "failed";
+}
+
+function writerFailureReason(w: WriterRoundOutput): string {
+  return w.reason ?? "";
+}
+
+/** Routes a verified candidate to the audit (or straight to record) and builds the step output. */
+function verifiedOutput(
+  ctx: ItemContext,
+  deps: CrewDeps,
+  round: number,
+  w: WriterRoundOutput & { readonly candidate: Candidate },
+  verdict: VerifyVerdict,
+  nonKilling: string[],
+  docs: readonly SourceDoc[],
+  writerCosts: CostRecord[],
+): JsonObject {
+  const audit = prepareAudit(deps, w.candidate, w.cost, docs);
+  const next = audit.terminal === null ? "audit" : "record";
+  const why = audit.terminal === null ? `round ${round} verified; the Auditor checks the assertions` : "the audit cannot run";
+  route(ctx, "write_verify", next, why);
+  return toJson({
+    next,
+    rounds: round,
+    candidate: w.candidate,
+    verdict,
+    nonKillingTests: nonKilling,
+    auditPrompt: audit.prompt ?? "",
+    writerCosts,
+    writerModel: w.cost?.configuredModel ?? "unknown",
+    writerServedModels: w.cost === null ? [] : [...w.cost.servedModels],
+    terminal: audit.terminal,
+  });
+}
+
+async function attemptRound(ctx: ItemContext, deps: CrewDeps, round: number, inputs: RoundInputs): Promise<RoundOutcome> {
+  const { cluster, brief, docs, previousContent, feedback, writerCosts } = inputs;
+  const written = await runWriterRound(ctx, deps, { round, cluster, brief, previousContent, feedback });
+  const w = written.output;
+  if (w.cost !== null) writerCosts.push(w.cost);
+  if (w.infrastructure) failInfrastructure(ctx, deps, cluster, `writer round ${round}: ${writerFailureKind(w)}: ${writerFailureReason(w)}`, round);
+  if (!w.ok || w.candidate === null) {
+    return {
+      kind: "rejected",
+      reasons: [`round ${round}: the Writer produced no usable test (${writerFailureKind(w)}): ${writerFailureReason(w)}`],
+      feedback: [w.reason ?? "the Writer produced no usable test"],
+    };
+  }
+  const verified = await verifyRound(ctx, deps, { round, candidate: w.candidate, cluster });
+  if (verified.kind === "infrastructure") {
+    failInfrastructure(ctx, deps, cluster, `verification ${verified.stage}: ${verified.reason}: ${verified.message}`, round);
+  }
+  const verdict = verified.verdict;
+  const nonKilling = logVerdict(ctx, deps, round, verdict, w.candidate);
+  if (!verdict.passed) {
+    return { kind: "rejected", reasons: verdict.reasons.map((r) => `round ${round} (${verdict.stage}): ${r}`), feedback: [...verdict.reasons] };
+  }
+  return { kind: "verified", output: verifiedOutput(ctx, deps, round, { ...w, candidate: w.candidate }, verdict, nonKilling, docs, writerCosts) };
+}
+
 export async function writeVerifyNode(ctx: ItemContext, deps: CrewDeps): Promise<JsonObject> {
   const result = await runStep(ctx, { name: "write_verify" }, async () => {
     const cluster = loadStepOutput(ctx, "scout")["cluster"] as unknown as Cluster;
@@ -285,40 +360,10 @@ export async function writeVerifyNode(ctx: ItemContext, deps: CrewDeps): Promise
     let feedback: string[] = [];
     let lastReasons: string[] = ["no round ran"];
     for (let round = 1; round <= deps.settings.maxRounds; round += 1) {
-      const written = await runWriterRound(ctx, deps, { round, cluster, brief, previousContent, feedback });
-      const w = written.output;
-      if (w.cost !== null) writerCosts.push(w.cost);
-      if (w.infrastructure) failInfrastructure(ctx, deps, cluster, `writer round ${round}: ${w.kind ?? "failed"}: ${w.reason ?? ""}`, round);
-      if (!w.ok || w.candidate === null) {
-        lastReasons = [`round ${round}: the Writer produced no usable test (${w.kind ?? "failed"}): ${w.reason ?? ""}`];
-        feedback = [w.reason ?? "the Writer produced no usable test"];
-        continue;
-      }
-      const verified = await verifyRound(ctx, deps, { round, candidate: w.candidate, cluster });
-      if (verified.kind === "infrastructure") {
-        failInfrastructure(ctx, deps, cluster, `verification ${verified.stage}: ${verified.reason}: ${verified.message}`, round);
-      }
-      const verdict = verified.verdict;
-      const nonKilling = logVerdict(ctx, deps, round, verdict, w.candidate);
-      if (!verdict.passed) {
-        lastReasons = verdict.reasons.map((r) => `round ${round} (${verdict.stage}): ${r}`);
-        feedback = [...verdict.reasons];
-        continue;
-      }
-      const audit = prepareAudit(deps, w.candidate, w.cost, docs);
-      route(ctx, "write_verify", audit.terminal === null ? "audit" : "record", audit.terminal === null ? `round ${round} verified; the Auditor checks the assertions` : "the audit cannot run");
-      return toJson({
-        next: audit.terminal === null ? "audit" : "record",
-        rounds: round,
-        candidate: w.candidate,
-        verdict,
-        nonKillingTests: nonKilling,
-        auditPrompt: audit.prompt ?? "",
-        writerCosts,
-        writerModel: w.cost?.configuredModel ?? "unknown",
-        writerServedModels: w.cost === null ? [] : [...w.cost.servedModels],
-        terminal: audit.terminal,
-      });
+      const outcome = await attemptRound(ctx, deps, round, { cluster, brief, docs, previousContent, feedback, writerCosts });
+      if (outcome.kind === "verified") return outcome.output;
+      lastReasons = outcome.reasons;
+      feedback = outcome.feedback;
     }
     route(ctx, "write_verify", "record", `${deps.settings.maxRounds} round(s) failed`);
     return toJson({
@@ -360,7 +405,8 @@ export async function acceptAuditNode(ctx: ItemContext, deps: CrewDeps, input: J
     const docs = await deps.corpus(cluster.className);
     const auditInput = buildAuditorInput(candidate.content, docs);
     const model = deps.settings.auditorModel;
-    const writerModels = [String(wv["writerModel"]), ...(wv["writerServedModels"] as string[])];
+    const writerModel = wv["writerModel"];
+    const writerModels = [typeof writerModel === "string" ? writerModel : "unknown", ...(wv["writerServedModels"] as string[])];
     const served = deps.store.servedModels(ctx.item.id, "auditor");
     const clash = served.find((m) => writerModels.some((w) => w.toLowerCase() === m.toLowerCase()));
     let verdict: AuditVerdict;
@@ -411,8 +457,9 @@ export async function recordNode(ctx: ItemContext, deps: CrewDeps): Promise<Json
     const wv = steps[2];
     const certify = tryLoad(ctx, "certify");
     const rounds = typeof wv?.["rounds"] === "number" ? wv["rounds"] : 0;
-    if (terminal === undefined && certify !== undefined && typeof certify["commit"] === "string") {
-      return acceptedRecord(ctx, deps, cluster, wv as JsonObject, certify, rounds);
+    const certifiedCommit = certify?.["commit"];
+    if (terminal === undefined && typeof certifiedCommit === "string") {
+      return acceptedRecord(ctx, deps, cluster, wv as JsonObject, certifiedCommit, rounds);
     }
     const final: Terminal = terminal ?? terminalOf(certify) ?? { disposition: "uncertain", reasons: ["the workflow ended without a decision"] };
     settleMutations(ctx, deps, cluster, final.disposition);
@@ -430,10 +477,9 @@ function settleMutations(ctx: ItemContext, deps: CrewDeps, cluster: Cluster, dis
   }
 }
 
-function acceptedRecord(ctx: ItemContext, deps: CrewDeps, cluster: Cluster, wv: JsonObject, certify: JsonObject, rounds: number): JsonObject {
+function acceptedRecord(ctx: ItemContext, deps: CrewDeps, cluster: Cluster, wv: JsonObject, commit: string, rounds: number): JsonObject {
   const candidate = wv["candidate"] as unknown as Candidate;
   const verdict = wv["verdict"] as unknown as VerifyVerdict;
-  const commit = String(certify["commit"]);
   const testClass = testClassFqn(candidate.testPath) ?? candidate.testClassName;
   const killed: string[] = [];
   for (const key of verdict.newlyKilled) {

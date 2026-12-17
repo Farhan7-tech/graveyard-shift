@@ -17,13 +17,21 @@ export interface SourceComment {
   readonly text: string;
 }
 
-const TOKEN = /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+/** The pieces of a token, tried in this order: text block, string, character, block comment, line comment. */
+const TOKEN_PARTS = [
+  String.raw`"""[\s\S]*?"""`,
+  String.raw`"(?:[^"\\\n]|\\.)*"`,
+  String.raw`'(?:[^'\\\n]|\\.)*'`,
+  String.raw`\/\*[\s\S]*?\*\/`,
+  String.raw`\/\/[^\n]*`,
+];
+const TOKEN = new RegExp(TOKEN_PARTS.join("|"), "g");
 const LICENSE_HINT = /Licensed to the Apache Software Foundation|Apache License, Version 2\.0/;
 const MAX_DECLARATION_CHARS = 200;
 
 function lineOf(source: string, offset: number): number {
   let line = 1;
-  for (let i = 0; i < offset; i += 1) if (source.charCodeAt(i) === 10) line += 1;
+  for (let i = 0; i < offset; i += 1) if (source.codePointAt(i) === 10) line += 1;
   return line;
 }
 
@@ -31,7 +39,7 @@ function stripBlockMarkers(comment: string, opener: "/**" | "/*"): string {
   const inner = comment.slice(opener.length, comment.endsWith("*/") ? -2 : undefined);
   return inner
     .split("\n")
-    .map((l) => l.replace(/^\s*\*+ ?/, "").replace(/\s+$/, ""))
+    .map((l) => l.replace(/^\s*\*+ ?/, "").trimEnd())
     .join("\n")
     .trim();
 }

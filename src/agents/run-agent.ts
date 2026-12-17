@@ -140,14 +140,21 @@ export async function runAgentOnce(settings: AgentRunSettings): Promise<AgentRun
   }
 }
 
+/** The inside of a complete ```/```json fence (trimmed), or the text itself when it is not fenced. Linear. */
+function unfenced(trimmed: string): string {
+  const fence = "```";
+  if (trimmed.length < 2 * fence.length || !trimmed.startsWith(fence) || !trimmed.endsWith(fence)) return trimmed;
+  const inner = trimmed.slice(fence.length, -fence.length);
+  return (inner.startsWith("json") ? inner.slice(4) : inner).trim();
+}
+
 /**
  * Parses a JSON object from an agent's answer. The CLI provider returns pure JSON; a plain API model may wrap
  * it in a code fence, which is removed. Anything else is refused.
  */
 export function parseJsonAnswer(content: string): unknown {
   const trimmed = content.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(trimmed);
-  const text = fenced?.[1] ?? trimmed;
+  const text = unfenced(trimmed);
   try {
     return JSON.parse(text);
   } catch (error) {

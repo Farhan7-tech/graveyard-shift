@@ -87,6 +87,9 @@ function xmlOf(kills: readonly number[]): string {
     SPECS.map((s) => {
       const killedNow = kills.includes(s.index);
       const status = killedNow ? "KILLED" : s.status;
+      let killer = "";
+      if (killedNow) killer = NEW_KILLER;
+      else if (s.status === "KILLED") killer = OLD_KILLER;
       return mutationXml({
         status,
         detected: status === "KILLED" ? "true" : "false",
@@ -96,7 +99,7 @@ function xmlOf(kills: readonly number[]): string {
         lineNumber: String(s.line),
         indexes: [String(s.index)],
         mutator: MUTATORS.BOUNDARY,
-        killingTests: killedNow ? NEW_KILLER : s.status === "KILLED" ? OLD_KILLER : "",
+        killingTests: killer,
       });
     }),
     " partial='true'",
@@ -304,7 +307,7 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
     },
   };
 
-  const runPhase = async (input: RunPhaseInput): Promise<PhaseResult> => {
+  const phaseFor = (input: RunPhaseInput): PhaseResult => {
     calls.phases[input.phase] = (calls.phases[input.phase] ?? 0) + 1;
     if (cfg.infrastructure.on && cfg.infrastructure.phase === input.phase) {
       return { kind: "infrastructure", phase: input.phase, reason: "docker-error", message: "docker daemon is not running", containerName: "c", durationMs: 1, stderrTail: "" };
@@ -335,6 +338,10 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
     const kills = cfg.kills[Math.min(n, cfg.kills.length - 1)] ?? [];
     return phaseOf("pit", [["compile", 0], ["pit", 0]], { "logs/pit.log": "ok\n", "pit/mutations.xml": xmlOf(kills) });
   };
+  const runPhase = (input: RunPhaseInput): Promise<PhaseResult> =>
+    new Promise((resolve) => {
+      resolve(phaseFor(input));
+    });
 
   const tirionRunner: TirionRunner = async (spec: TirionRunSpec) => {
     calls.writer += 1;
@@ -365,38 +372,39 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
             id: model,
             supports: ["text"],
             billing: "free",
-            async generate(request: ModelRequest): Promise<ModelResponse> {
-              calls[agent] += 1;
-              n += 1;
-              const callId = `fake-${agent}-${itemId}-${calls[agent]}-${n}`;
-              hooks.reserve(callId, 0.5);
-              const startedAt = new Date().toISOString();
-              const record: CostRecord = {
-                callId,
-                agent,
-                item: itemId,
-                provider: "claude-cli",
-                configuredModel: model,
-                servedModels: [model],
-                sessionId: null,
-                inputTokens: 10,
-                outputTokens: 10,
-                cacheReadTokens: null,
-                cacheWriteTokens: null,
-                costUsd: 0.1,
-                costSource: "provider_reported",
-                startedAt,
-                finishedAt: startedAt,
-                outcome: "ok",
-              };
-              try {
-                const prompt = userText(request);
-                const content = agent === "triager" ? triageAnswer(prompt, cfg.triage) : auditAnswer(prompt, cfg.audit);
-                return { content, metadata: { servedModels: [model] } };
-              } finally {
-                hooks.onCost(record);
-              }
-            },
+            generate: (request: ModelRequest): Promise<ModelResponse> =>
+              new Promise((resolve) => {
+                calls[agent] += 1;
+                n += 1;
+                const callId = `fake-${agent}-${itemId}-${calls[agent]}-${n}`;
+                hooks.reserve(callId, 0.5);
+                const startedAt = new Date().toISOString();
+                const record: CostRecord = {
+                  callId,
+                  agent,
+                  item: itemId,
+                  provider: "claude-cli",
+                  configuredModel: model,
+                  servedModels: [model],
+                  sessionId: null,
+                  inputTokens: 10,
+                  outputTokens: 10,
+                  cacheReadTokens: null,
+                  cacheWriteTokens: null,
+                  costUsd: 0.1,
+                  costSource: "provider_reported",
+                  startedAt,
+                  finishedAt: startedAt,
+                  outcome: "ok",
+                };
+                try {
+                  const prompt = userText(request);
+                  const content = agent === "triager" ? triageAnswer(prompt, cfg.triage) : auditAnswer(prompt, cfg.audit);
+                  resolve({ content, metadata: { servedModels: [model] } });
+                } finally {
+                  hooks.onCost(record);
+                }
+              }),
           };
           return inner;
         },
@@ -431,7 +439,7 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
         lock: fixed.lock,
       }).then((c) => c.docs),
     userSettingsPath: join(root, "user-settings.toml"),
-    tirionPath: "C:\\fake\\tirion.exe",
+    tirionPath: String.raw`C:\fake\tirion.exe`,
     env: { ...process.env, TRIAGER_MODEL: "triager-x", AUDITOR_MODEL: cfg.auditorModel },
     isProcessAlive: () => false,
     sleep: async () => undefined,

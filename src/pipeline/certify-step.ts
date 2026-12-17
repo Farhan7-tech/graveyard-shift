@@ -42,7 +42,7 @@ function additionalKillsOf(deps: CrewDeps, verdict: VerifyVerdict, cluster: Clus
     // A mutation an earlier accepted test of the campaign killed is that test's, not this one's.
     if (!outcome.killedByNewTest || clusterKeys.has(outcome.key) || alreadyKilled.has(outcome.key)) continue;
     const baseline = deps.baselineMutations.find((m) => m.key === outcome.key);
-    if (baseline === undefined || baseline.mutatedClass !== cluster.className) continue;
+    if (baseline?.mutatedClass !== cluster.className) continue;
     kills.push({ ref: toRef(baseline), outcome });
   }
   return kills;

@@ -33,6 +33,7 @@ import {
   patchProblems,
   sha256Of,
   sourceContainsQuote,
+  type CertificateAssertion,
   type CertificateFile,
   type CertificateMutation,
 } from "./certificate.js";
@@ -242,6 +243,21 @@ function checkPatchFile(ctx: IntegrityContext): void {
   }
 }
 
+/** Checks one audited assertion and its quotes; returns how many quotes it checked. */
+function checkAssertionQuotes(ctx: IntegrityContext, assertion: CertificateAssertion): number {
+  if (assertion.disposition !== "SUPPORTED") fail(ctx, `audit: assertion ${assertion.assertionId} is ${assertion.disposition}`);
+  if ((assertion.unsourcedFacts ?? []).length > 0) fail(ctx, `audit: assertion ${assertion.assertionId} depends on facts no source states`);
+  if (assertion.quotes.length === 0) fail(ctx, `audit: assertion ${assertion.assertionId} cites no source`);
+  for (const q of assertion.quotes) {
+    const source = text(ctx, q.sourceArtifact);
+    if (source === null) fail(ctx, `audit: assertion ${assertion.assertionId}: source ${q.sourceArtifact} is not archived`);
+    else if (artifactSha(ctx, q.sourceArtifact) !== q.sourceSha256) fail(ctx, `audit: source ${q.sourceArtifact} does not have the recorded sha256`);
+    else if (!sourceContainsQuote(source, q.quote)) fail(ctx, `audit: assertion ${assertion.assertionId}: the quote is not in archived source ${q.sourceArtifact} (forged or altered quote)`);
+    if (!q.verified) fail(ctx, `audit: assertion ${assertion.assertionId}: a quote is marked unverified`);
+  }
+  return assertion.quotes.length;
+}
+
 function checkQuotes(ctx: IntegrityContext): void {
   const { audit } = ctx.doc.body;
   let checked = 0;
@@ -249,17 +265,7 @@ function checkQuotes(ctx: IntegrityContext): void {
   if (audit.overall !== "SUPPORTED" || audit.failClosedReason !== null) fail(ctx, `audit: overall is ${audit.overall}, not SUPPORTED`);
   if (audit.assertions.length === 0) fail(ctx, "audit: no assertion is covered");
   for (const assertion of audit.assertions) {
-    if (assertion.disposition !== "SUPPORTED") fail(ctx, `audit: assertion ${assertion.assertionId} is ${assertion.disposition}`);
-    if ((assertion.unsourcedFacts ?? []).length > 0) fail(ctx, `audit: assertion ${assertion.assertionId} depends on facts no source states`);
-    if (assertion.quotes.length === 0) fail(ctx, `audit: assertion ${assertion.assertionId} cites no source`);
-    for (const q of assertion.quotes) {
-      checked += 1;
-      const source = text(ctx, q.sourceArtifact);
-      if (source === null) fail(ctx, `audit: assertion ${assertion.assertionId}: source ${q.sourceArtifact} is not archived`);
-      else if (artifactSha(ctx, q.sourceArtifact) !== q.sourceSha256) fail(ctx, `audit: source ${q.sourceArtifact} does not have the recorded sha256`);
-      else if (!sourceContainsQuote(source, q.quote)) fail(ctx, `audit: assertion ${assertion.assertionId}: the quote is not in archived source ${q.sourceArtifact} (forged or altered quote)`);
-      if (!q.verified) fail(ctx, `audit: assertion ${assertion.assertionId}: a quote is marked unverified`);
-    }
+    checked += checkAssertionQuotes(ctx, assertion);
   }
   if (checked > 0) ctx.confirmed.push(`${checked} audit quote(s) checked against archived sources (existence only; support is a model judgement)`);
 }
@@ -312,10 +318,18 @@ function checkMutationClaims(ctx: IntegrityContext): void {
       fail(ctx, `mutation ${m.displayId}: does not belong to the certificate's cluster`);
     }
   }
+  checkAdditionalKills(ctx, body);
+  checkClaimedKills(ctx, body);
+}
+
+function checkAdditionalKills(ctx: IntegrityContext, body: CertificateFile["body"]): void {
   for (const m of body.additionalKills ?? []) {
     if (m.className !== body.cluster.className) fail(ctx, `additional kill ${m.displayId}: is not a mutation of ${body.cluster.className}`);
     if (m.before !== "SURVIVED" && m.before !== "NO_COVERAGE") fail(ctx, `additional kill ${m.displayId}: was ${m.before} before, not a survivor`);
   }
+}
+
+function checkClaimedKills(ctx: IntegrityContext, body: CertificateFile["body"]): void {
   for (const m of [...body.claimed, ...(body.additionalKills ?? [])]) {
     if (m.after !== "KILLED") fail(ctx, `mutation ${m.displayId}: claimed but its final status is ${m.after}`);
     if (!m.killingTests.some((t) => t.includes(body.test.className))) {
@@ -562,10 +576,11 @@ export function describeExternal(doc: CertificateFile): SectionResult {
   }
   const matches = external.head === body.target.finalCandidateCommit;
   const passing = external.status === "OK";
+  const link = external.url === null ? "" : `, ${external.url}`;
   const lines = [
     `SonarQube project ${external.sonarProject}, pull request ${external.pullRequest}, analysis ${external.analysis ?? "n/a"}`,
     `analysed head ${external.head}: ${matches ? "matches" : "DOES NOT MATCH"} the final candidate commit ${body.target.finalCandidateCommit}`,
-    `quality gate status ${external.status}, recorded ${external.checkedAt}${external.url === null ? "" : `, ${external.url}`}`,
+    `quality gate status ${external.status}, recorded ${external.checkedAt}${link}`,
     "re-queried: no (this command needs no credentials); the recorded text is not covered by certificate_id",
   ];
   return { status: matches && passing ? "PASS" : "FAIL", lines };
@@ -619,10 +634,11 @@ function section(name: string, result: SectionResult): string[] {
 
 /** The text the command prints. */
 export function formatReport(report: VerificationReport): string {
-  const header =
-    report.certificateId === null
-      ? "Certificate: unreadable"
-      : `Certificate ${report.certificateId} (${report.provisional === true ? "PROVISIONAL" : "final"})`;
+  let header = "Certificate: unreadable";
+  if (report.certificateId !== null) {
+    const kind = report.provisional === true ? "PROVISIONAL" : "final";
+    header = `Certificate ${report.certificateId} (${kind})`;
+  }
   return [
     header,
     ...section("INTEGRITY", report.integrity),

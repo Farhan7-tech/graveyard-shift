@@ -374,7 +374,7 @@ function verifyChecks(runs: readonly LogRecord[][], attempts: readonly AttemptRo
   const all = runs.flat();
   const repeated = repeatedAfterCompletion(all);
   const verifyRepeated = repeated.filter((s) => s.startsWith("verify-r"));
-  const lastRun = runs[runs.length - 1] ?? [];
+  const lastRun = runs.at(-1) ?? [];
   const earlier = runs.slice(0, -1).flat();
   const completedBefore = new Set(earlier.filter((r) => r.event === "step.completed" && text(r, "step").startsWith("verify-r")).map((r) => text(r, "step")));
   const rerun = lastRun.filter((r) => r.event === "step.executed" && completedBefore.has(text(r, "step"))).map((r) => text(r, "step"));
@@ -433,7 +433,7 @@ function uniqueByCall(entries: readonly Recorded[]): Map<string, number> {
 }
 
 export function measureCosts(runs: readonly LogRecord[][], before: readonly CostEntry[], final: readonly CostEntry[]): CostMeasurements {
-  const lastRun = runs[runs.length - 1] ?? [];
+  const lastRun = runs.at(-1) ?? [];
   const earlier = recordedCosts(runs.slice(0, -1).flat());
   const latest = recordedCosts(lastRun);
   const earlierUnique = uniqueByCall(earlier);
@@ -455,7 +455,7 @@ export function measureCosts(runs: readonly LogRecord[][], before: readonly Cost
 }
 
 function costChecks(m: CostMeasurements, runs: readonly LogRecord[][], before: readonly CostEntry[]): Check[] {
-  const lastRun = runs[runs.length - 1] ?? [];
+  const lastRun = runs.at(-1) ?? [];
   const recordedInLast = new Set(recordedCosts(lastRun).map((r) => r.callId));
   const newIds = new Set(m.newCallIds);
   const sameNew = recordedInLast.size === newIds.size && [...newIds].every((id) => recordedInLast.has(id));
@@ -540,7 +540,7 @@ function finalChecks(input: MeasureInput, runs: readonly LogRecord[][]): Check[]
   const row = input.dispositions[0];
   const clusterId = clusters[0]?.id ?? "";
   const completedEvents = input.records.filter((r) => r.event === "item.completed" && r.item === clusterId).length;
-  const finished = (runs[runs.length - 1] ?? []).some((r) => r.event === "campaign.finished");
+  const finished = (runs.at(-1) ?? []).some((r) => r.event === "campaign.finished");
   const disposition = row?.disposition ?? "none";
   return [
     check(
@@ -589,8 +589,8 @@ function processChecks(input: MeasureInput, runs: readonly LogRecord[][]): Check
   const { starts } = input;
   const held = starts.filter((s) => s.hold !== null);
   const wrong = held.filter((s) => (wasKilled(s) ? !s.confirmedDead || s.holdAt === null : s.exitCode === null));
-  const last = starts[starts.length - 1];
-  const lastRun = runs[runs.length - 1] ?? [];
+  const last = starts.at(-1);
+  const lastRun = runs.at(-1) ?? [];
   const finalExit = last?.exitCode ?? null;
   return [
     check(

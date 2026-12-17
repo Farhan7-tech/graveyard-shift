@@ -28,7 +28,7 @@ export interface GitReader {
 }
 
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
-const CLASS_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+const CLASS_PATTERN = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/;
 const GIT_TIMEOUT_MS = 30_000;
 
 function gitEnv(): NodeJS.ProcessEnv {

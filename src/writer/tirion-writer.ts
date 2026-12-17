@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
+import { compareCodeUnits } from "../compare.js";
 import { writeFileAtomic } from "../fs/atomic.js";
 import type { Candidate, CostRecord, CostSource, CallOutcome, Cluster, TestBrief } from "../contracts.js";
 import { redactSecrets, tirionChildEnv } from "../env.js";
@@ -133,7 +134,7 @@ const MAX_FEEDBACK_ITEMS = 8;
 const MAX_FEEDBACK_CHARS = 1200;
 const GIT_TIMEOUT_MS = 120_000;
 const COMMIT = /^[0-9a-f]{40}$/;
-const CLASS_NAME = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:\$[A-Za-z0-9_$]+)?$/;
+const CLASS_NAME = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\$[A-Za-z0-9_$]+)?$/;
 const WANTED_SECTIONS = ["provider_profiles", "model_profiles", "roles"] as const;
 const TIRION_VARIABLE = "GRAVEYARD_TIRION";
 
@@ -159,7 +160,7 @@ export function testPathFor(className: string): string {
     throw new Error(`Class name ${JSON.stringify(className)} is not a plain Java class name.`);
   }
   const outer = outerClass(className);
-  const packageDir = outer.includes(".") ? outer.slice(0, outer.lastIndexOf(".")).split(".").join("/") : "";
+  const packageDir = outer.includes(".") ? outer.slice(0, outer.lastIndexOf(".")).replaceAll(".", "/") : "";
   const file = `${testClassNameFor(className)}.java`;
   return packageDir === "" ? `src/test/java/${file}` : `src/test/java/${packageDir}/${file}`;
 }
@@ -231,7 +232,33 @@ export class SettingsError extends Error {
   }
 }
 
-const TABLE_HEADER = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/;
+/**
+ * The text between the brackets of a TOML table header line (`[name]`, `[[name]]`, with an optional trailing
+ * comment), trimmed, or null when the line is not a table header. A linear scan: the same lines as
+ * /^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$/ without its backtracking.
+ */
+export function tableHeaderName(line: string): string | null {
+  const body = line.trimStart();
+  if (!body.startsWith("[")) {
+    return null;
+  }
+  const doubled = body.startsWith("[[");
+  const close = body.indexOf("]", doubled ? 2 : 1);
+  if (close < 0) {
+    return null;
+  }
+  // "[[]" reads as a single bracket around the name "[".
+  const emptyDouble = doubled && close === 2;
+  const name = emptyDouble ? "[" : body.slice(doubled ? 2 : 1, close);
+  if (name === "") {
+    return null;
+  }
+  const rest = body.slice(body[close + 1] === "]" ? close + 2 : close + 1).trimStart();
+  if (rest !== "" && !(rest.startsWith("#") && !/[\n\r\u2028\u2029]/.test(rest))) {
+    return null;
+  }
+  return name.trim();
+}
 
 /** First dotted component of a table name, with surrounding quotes removed. */
 function firstComponent(header: string): string {
@@ -252,10 +279,10 @@ export function extractSettingsSections(userToml: string): string {
   let current: string | null = null;
   let inPreamble = true;
   for (const line of userToml.split(/\r?\n/)) {
-    const header = TABLE_HEADER.exec(line);
+    const header = tableHeaderName(line);
     if (header !== null) {
       inPreamble = false;
-      current = firstComponent(header[1] ?? "");
+      current = firstComponent(header);
       if ((WANTED_SECTIONS as readonly string[]).includes(current)) {
         found.add(current);
       }
@@ -278,13 +305,14 @@ function tomlString(value: string): string {
 
 /** The permission set that lets Tirion edit exactly `testPath`. */
 export function permissionsToml(testPath: string): string {
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(testPath) || testPath.split("/").includes("..")) {
+  if (!/^\w[\w./-]*$/.test(testPath) || testPath.split("/").includes("..")) {
     throw new SettingsError(`Test path ${JSON.stringify(testPath)} is not a plain repository-relative path.`);
   }
+  const editPermission = `Edit(${testPath})`;
   return [
     "[permissions]",
     'access = "manual"',
-    `allow = [${tomlString(`Edit(${testPath})`)}]`,
+    `allow = [${tomlString(editPermission)}]`,
     `deny = [${DENIED_PERMISSIONS.map(tomlString).join(", ")}]`,
   ].join("\n");
 }
@@ -544,7 +572,7 @@ async function inspectCheckout(
   const status = await git(layout, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored", "--no-renames"], layout.checkout);
   const diff = await git(layout, ["diff", "--name-only", "-z", "--no-renames", "HEAD"], layout.checkout);
   const touched = new Set([...parseStatusPaths(status), ...diff.split("\0").filter((p) => p !== "")]);
-  const extra = [...touched].filter((p) => p !== testPath).sort();
+  const extra = [...touched].filter((p) => p !== testPath).sort(compareCodeUnits);
   if (extra.length > 0) {
     return refuse("forbidden_change", `Tirion changed files other than ${testPath}: ${extra.slice(0, 10).join(", ")}.`);
   }

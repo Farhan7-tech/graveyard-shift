@@ -123,7 +123,8 @@ export async function buildVerifierImage(input: BuildImageInput): Promise<void> 
   if (result.spawnError !== null || result.timedOut || result.exitCode !== 0) {
     const where = input.logLabel === undefined ? "" : `; see ${input.logLabel}`;
     const detail = result.spawnError?.message ?? "";
-    throw new Error(`docker build failed (exit ${result.exitCode}, timed out: ${result.timedOut})${where}${detail === "" ? "" : `: ${detail}`}`);
+    const suffix = detail === "" ? "" : `: ${detail}`;
+    throw new Error(`docker build failed (exit ${result.exitCode}, timed out: ${result.timedOut})${where}${suffix}`);
   }
 }
 

@@ -45,7 +45,9 @@ function queryAll(path: string, sql: string): Record<string, unknown>[] {
 }
 
 function str(value: unknown): string {
-  return typeof value === "string" ? value : String(value ?? "");
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") return String(value);
+  return "";
 }
 
 export function readCostEntries(stateDir: string): CostEntry[] {
@@ -118,7 +120,7 @@ export function readBaselineReport(stateDir: string, campaign: string): { attemp
     if (item === undefined) return { attempts: 0, fileHash: null, recorded: null, completedFileHash: null };
     const attempts = ledger.listAttempts(item.id, "baseline");
     const reportOf = (attempt: number): Buffer | null => readOptionalFile(join(stateDir, attemptRelDir(item.id, "baseline", attempt), "out", "pit", "mutations.xml"));
-    const newest = attempts[attempts.length - 1];
+    const newest = attempts.at(-1);
     const completed = ledger.latestCompletedAttempt(item.id, "baseline");
     const newestFile = newest === undefined ? null : reportOf(newest.attempt);
     const completedFile = completed === undefined ? null : reportOf(completed.attempt);

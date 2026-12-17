@@ -19,14 +19,14 @@ import type { SourceDoc } from "../contracts.js";
 import { LEDGER_FILE, runCampaign, type CampaignItem, type CampaignSummary } from "../workflow/coordinator.js";
 import { parseHold, type HoldAction, type HoldSpec } from "../workflow/hold.js";
 import type { TirionRunner } from "../writer/tirion-writer.js";
-import { BASELINE_ITEM_KEY, FRESH_BASELINE, readBaselineFile, runFreshBaseline } from "./baseline-step.js";
+import { FRESH_BASELINE, readBaselineFile, runFreshBaseline } from "./baseline-step.js";
 import { loadFixedInputs, resolveBaselineTestCount, type FixedInputs } from "./config.js";
 import type { ClusterPayload, CrewDeps, CrewSettings, ProviderPair } from "./context.js";
 import { CostRecorder } from "./costs.js";
 import { CrewLog } from "./crew-log.js";
 import { OutcomesStore } from "./outcomes.js";
 import { buildPlan } from "./plan.js";
-import { computeReport, renderMarkdown, type Report } from "./report.js";
+import { computeReport, type Report } from "./report.js";
 import { crewRuntime } from "./workflow.js";
 
 export const COST_FILE = "cost.sqlite";
@@ -250,7 +250,7 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
         const plan = buildPlan(xml, options.campaign, { classes: options.classes ?? [], cluster: options.cluster, limit: options.limit });
         baselineMutations = plan.mutations;
         for (const p of plan.all) store.registerMutations(options.campaign, p.cluster.id, p.cluster.mutations);
-        env.log.append("plan.built", { clusters: plan.all.length, selected: plan.selected.length, worst_case_item_usd: worstCase }, undefined);
+        env.log.append("plan.built", { clusters: plan.all.length, selected: plan.selected.length, worst_case_item_usd: worstCase });
         return plan.selected.map<CampaignItem>((p) => ({ key: p.itemKey, payload: { kind: "cluster", cluster: p.cluster } satisfies ClusterPayload as unknown as CampaignItem["payload"] }));
       },
       admit: (item) => {
@@ -286,4 +286,5 @@ export function reportOf(store: OutcomesStore, campaign: string, costLedger: Cos
   });
 }
 
-export { renderMarkdown, BASELINE_ITEM_KEY };
+export { renderMarkdown } from "./report.js";
+export { BASELINE_ITEM_KEY } from "./baseline-step.js";

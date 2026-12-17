@@ -274,7 +274,7 @@ class Lexer {
     const start = this.pos;
     const startLine = this.line;
     const ch = this.src[this.pos] ?? "";
-    const code = ch.charCodeAt(0);
+    const code = ch.codePointAt(0) ?? Number.NaN;
     if (code < 0x20 || code === 0x7f || code > 0x7f) {
       throw new LexError(`unexpected character U+${code.toString(16).padStart(4, "0")}`, startLine);
     }
@@ -579,7 +579,7 @@ class StructureParser {
     to: number,
   ): number {
     const nameToken = this.tokens[open - 1];
-    if (nameToken === undefined || nameToken.kind !== "ident") {
+    if (nameToken?.kind !== "ident") {
       throw new ParseError("could not read a method name", this.tokens[open]?.line ?? 0);
     }
     let index = this.closeOf(open) + 1;
@@ -1141,9 +1141,11 @@ const QUALIFIED_ROOTS = new Set(["java", "javax", "jdk", "sun", "com", "org", "n
 function qualifiedNameFindings(parsed: ParsedJava): PolicyFinding[] {
   const out: PolicyFinding[] = [];
   const { tokens } = parsed;
-  for (let index = parsed.bodyStart; index < tokens.length; index += 1) {
+  let index = parsed.bodyStart;
+  while (index < tokens.length) {
     const token = tokens[index];
     if (token?.kind !== "ident" || !QUALIFIED_ROOTS.has(token.text) || textAt(parsed, index - 1) === ".") {
+      index += 1;
       continue;
     }
     let name = token.text;
@@ -1155,7 +1157,7 @@ function qualifiedNameFindings(parsed: ParsedJava): PolicyFinding[] {
     if (name !== token.text && !packageAllowed(packageOfName(name))) {
       out.push(finding("qualified-name", `${name} is outside ${ALLOWED_IMPORTS_TEXT}`, token.line));
     }
-    index = cursor - 1;
+    index = cursor;
   }
   return out;
 }
@@ -1507,7 +1509,7 @@ export function parseTestPath(path: string): PathInfo | null {
   const file = segments.pop() ?? "";
   const subject = file.slice(0, file.length - TEST_SUFFIX.length);
   const packageOk = segments.length > 0 && segments.every((s) => /^[a-z_][a-z0-9_]*$/.test(s));
-  if (!packageOk || !/^[A-Z][A-Za-z0-9_]*$/.test(subject)) {
+  if (!packageOk || !/^[A-Z]\w*$/.test(subject)) {
     return null;
   }
   return { packageName: segments.join("."), packagePath: segments.join("/"), subject };
@@ -1570,7 +1572,7 @@ function leadingBlockComment(text: string): string | null {
 function expectedLicenseHeader(base: BaseTreeView, info: PathInfo): string {
   const sibling = base.read(`${TEST_ROOT}${info.packagePath}/${info.subject}Test.java`);
   const header = sibling === null ? null : leadingBlockComment(normalizeNewlines(sibling));
-  return header !== null && header.includes("Licensed to the Apache Software Foundation") ? header : CANONICAL_LICENSE_HEADER;
+  return header?.includes("Licensed to the Apache Software Foundation") ? header : CANONICAL_LICENSE_HEADER;
 }
 
 function licenseFindings(content: string, base: BaseTreeView, info: PathInfo): PolicyFinding[] {

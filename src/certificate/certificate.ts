@@ -339,7 +339,7 @@ export interface PatchInspection {
   readonly problems: readonly string[];
 }
 
-const SAFE_REPO_PATH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
+const SAFE_REPO_PATH = /^\w[\w./-]*$/;
 const DIFF_HEADER = /^diff --git a\/(\S+) b\/(\S+)$/;
 const HUNK_HEADER = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
 const NEW_FILE_MODE = "new file mode 100644";
@@ -443,7 +443,7 @@ export function inspectPatch(patch: string): PatchInspection {
     return { files, problems: ["the patch is empty"] };
   }
   const lines = patch.split("\n");
-  if (lines[lines.length - 1] === "") {
+  if (lines.at(-1) === "") {
     lines.pop();
   }
   let current: FileState | null = null;
@@ -627,7 +627,7 @@ function checkPitXml(input: CertificateInput, all: readonly CertificateMutation[
     const byKey = new Map(report.mutations.map((m) => [m.key, m]));
     for (const m of all) {
       const found = byKey.get(m.key);
-      const matches = found !== undefined && found.status === m.after && sameSet(found.killingTests, m.killingTests);
+      const matches = found?.status === m.after && sameSet(found.killingTests, m.killingTests);
       requireValue(matches, `the PIT report does not show mutation ${m.displayId} as ${m.after} with the recorded killing tests`, problems);
     }
   } catch (error) {
@@ -889,8 +889,9 @@ function code(text: string): string {
 
 function mutationLines(m: CertificateMutation): string[] {
   const tests = m.killingTests.length === 0 ? "none" : m.killingTests.map(code).join(", ");
+  const location = code(`${m.className}.${m.method}${m.descriptor}`);
   return [
-    `- ${code(m.displayId)} in ${code(`${m.className}.${m.method}${m.descriptor}`)}, line ${m.line}, ${code(m.mutator)}`,
+    `- ${code(m.displayId)} in ${location}, line ${m.line}, ${code(m.mutator)}`,
     `  - change: ${m.description === "" ? "(no description)" : m.description}`,
     `  - without the new test: ${m.before}; with it: ${m.after}`,
     `  - killing tests: ${tests}`,
@@ -903,11 +904,12 @@ function externalLines(document: CertificateFile): string[] {
     return [`External verification (SonarQube): **unavailable** (${external.reason}).`];
   }
   const matches = external.head === body.target.finalCandidateCommit;
+  const link = external.url === null ? "" : `, ${external.url}`;
   return [
     `External verification (SonarQube), recorded, not covered by the certificate id:`,
     `- project ${code(external.sonarProject)}, pull request ${external.pullRequest}, analysis ${external.analysis === null ? "n/a" : code(external.analysis)}`,
     `- analysed head ${code(external.head)} (${matches ? "matches" : "DOES NOT MATCH"} the final candidate commit)`,
-    `- quality gate status ${code(external.status)}, checked ${external.checkedAt}${external.url === null ? "" : `, ${external.url}`}`,
+    `- quality gate status ${code(external.status)}, checked ${external.checkedAt}${link}`,
   ];
 }
 
@@ -930,7 +932,8 @@ function assertionLines(a: CertificateAssertion): string[] {
 
 function costLine(c: CostSummary): string {
   const total = c.totalUsd === null ? `unknown (known part USD ${c.knownUsd})` : `USD ${c.totalUsd}`;
-  return `- ${c.agent}: ${c.calls} call(s), ${total}${c.unknownCalls > 0 ? `, ${c.unknownCalls} with unknown cost` : ""}`;
+  const unknown = c.unknownCalls > 0 ? `, ${c.unknownCalls} with unknown cost` : "";
+  return `- ${c.agent}: ${c.calls} call(s), ${total}${unknown}`;
 }
 
 function additionalKillLines(body: CertificateBody): string[] {

@@ -136,7 +136,7 @@ export async function createTestCommit(request: TestCommitRequest): Promise<Test
   const { repo, hooksDir, scratchDir } = request;
   checkCommit(request.baseCommit, "baseCommit");
   checkCommit(request.parentCommit, "parentCommit");
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(request.testPath) || request.testPath.split("/").some((s) => s === ".." || s === "")) {
+  if (!/^\w[\w./-]*$/.test(request.testPath) || request.testPath.split("/").some((s) => s === ".." || s === "")) {
     throw new PlumbingError(`test path ${JSON.stringify(request.testPath)} is not a plain repository-relative path`);
   }
   mkdirSync(scratchDir, { recursive: true });

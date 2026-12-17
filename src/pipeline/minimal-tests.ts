@@ -20,7 +20,7 @@ function escapeRegExp(text: string): string {
 export function killingMethodName(testName: string, testClass: string): string | null {
   const junit = JUNIT_METHOD.exec(testName)?.[1];
   if (junit !== undefined) return junit;
-  const plain = new RegExp(`${escapeRegExp(testClass)}(?:\\$[\\w$]+)*\\.([A-Za-z_$][\\w$]*)`).exec(testName)?.[1];
+  const plain = new RegExp(String.raw`${escapeRegExp(testClass)}(?:\$[\w$]+)*\.([A-Za-z_$][\w$]*)`).exec(testName)?.[1];
   return plain ?? null;
 }
 

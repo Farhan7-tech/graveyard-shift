@@ -61,9 +61,9 @@ function fileIntact(dir: string, file: ManifestFile): boolean {
  * Output of a baseline attempt a dead run left open, when the container had finished and all its files were stored
  * and still match their recorded hashes. The paid-for container run is then adopted instead of repeated.
  */
-async function recoverBaseline(info: RecoveryInfo): Promise<JsonObject | undefined> {
-  const newest = info.unfinished[info.unfinished.length - 1];
-  return newest === undefined ? undefined : adoptableOutput(info.dirOf(newest.attempt));
+function recoverBaseline(info: RecoveryInfo): Promise<JsonObject | undefined> {
+  const newest = info.unfinished.at(-1);
+  return Promise.resolve(newest === undefined ? undefined : adoptableOutput(info.dirOf(newest.attempt)));
 }
 
 function adoptableOutput(dir: string): JsonObject | undefined {
@@ -99,7 +99,7 @@ export async function runFreshBaseline(env: CampaignEnv, deps: CrewDeps): Promis
     if (phase.kind === "infrastructure") throw new BaselineError(`The baseline phase failed (${phase.reason}): ${phase.message}`);
     const pit = phase.steps.find((p) => p.name === "pit");
     const file = phase.files.find((f) => f.path === REPORT_PATH);
-    if (pit === undefined || pit.exitCode !== 0 || file === undefined) {
+    if (pit?.exitCode !== 0 || file === undefined) {
       throw new BaselineError("The baseline phase finished without a PIT report.");
     }
     for (const f of phase.files) writeFileAtomic(join(step.dir, "out", ...f.path.split("/")), f.data);

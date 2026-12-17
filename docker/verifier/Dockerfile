@@ -34,7 +34,8 @@ RUN chmod 0555 /opt/verifier/job.sh && chmod 0444 /opt/verifier/config.env
 COPY --chown=root:root target-src.tar /tmp/target-src.tar
 
 # One online build at the base commit seeds /opt/m2: the full lifecycle with every check, the PIT jars, and the
-# test class path. The launcher jar PIT needs is added when the project does not already bring one.
+# test class path. The launcher jar PIT needs is added when the project does not already bring one. The same layer
+# records the seed information: the jars PIT runs with, in the order the baseline used, and the exact tool versions.
 RUN set -eu \
     && : "${PIT_VERSION:?}" "${PIT_JUNIT5_PLUGIN_VERSION:?}" "${COMMONS_TEXT_VERSION:?}" "${COMMONS_LANG3_VERSION:?}" \
     && mkdir -p /opt/seed-src /opt/m2 \
@@ -56,17 +57,21 @@ RUN set -eu \
     && mvn -B -ntp -Dmaven.repo.local=/opt/m2 dependency:build-classpath -DincludeScope=test \
          -Dmdep.outputFile=/opt/m2/test.cp \
     && if ! tr ':' '\n' </opt/m2/test.cp | grep -q '/junit-platform-launcher-[0-9][^/]*\.jar$'; then \
-         engine=$(tr ':' '\n' </opt/m2/test.cp | sed -n 's|.*/junit-platform-engine-\([0-9][^/]*\)\.jar$|\1|p' | head -n 1); \
+         engine=$(tr ':' '\n' </opt/m2/test.cp \
+           | sed -n 's|.*/junit-platform-engine-\([0-9][^/]*\)\.jar$|\1|p' \
+           | head -n 1); \
          test -n "${engine}"; \
-         mvn -B -ntp -Dmaven.repo.local=/opt/m2 dependency:get "-Dartifact=org.junit.platform:junit-platform-launcher:${engine}"; \
+         mvn -B -ntp -Dmaven.repo.local=/opt/m2 dependency:get \
+           "-Dartifact=org.junit.platform:junit-platform-launcher:${engine}"; \
          printf '%s' "${engine}" >/opt/seed-info/junit-platform-launcher-added.txt; \
        fi \
     && cd / \
-    && rm -rf /opt/seed-src
-
-# Seed information: the jars PIT runs with, in the order the baseline used, and the exact tool versions.
-RUN set -eu \
-    && jar() { printf '/opt/m2/%s/%s/%s/%s-%s.jar' "$(printf '%s' "$1" | tr . /)" "$2" "$3" "$2" "$3"; } \
+    && rm -rf /opt/seed-src \
+    && jar() { \
+         local group=$1 artifact=$2 version=$3; \
+         printf '/opt/m2/%s/%s/%s/%s-%s.jar' "$(printf '%s' "${group}" | tr . /)" "${artifact}" "${version}" \
+           "${artifact}" "${version}"; \
+       } \
     && { \
          jar org.pitest pitest "${PIT_VERSION}"; printf ':'; \
          jar org.pitest pitest-entry "${PIT_VERSION}"; printf ':'; \
@@ -76,7 +81,9 @@ RUN set -eu \
          jar org.apache.commons commons-text "${COMMONS_TEXT_VERSION}"; printf ':'; \
          jar org.apache.commons commons-lang3 "${COMMONS_LANG3_VERSION}"; \
          if [ -f /opt/seed-info/junit-platform-launcher-added.txt ]; then \
-           printf ':'; jar org.junit.platform junit-platform-launcher "$(cat /opt/seed-info/junit-platform-launcher-added.txt)"; \
+           printf ':'; \
+           jar org.junit.platform junit-platform-launcher \
+             "$(cat /opt/seed-info/junit-platform-launcher-added.txt)"; \
          fi; \
        } >/opt/seed-info/pit-classpath.txt \
     && for path in $(tr ':' ' ' </opt/seed-info/pit-classpath.txt); do test -f "${path}"; done \

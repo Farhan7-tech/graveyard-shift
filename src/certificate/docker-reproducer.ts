@@ -87,8 +87,8 @@ const GIT_TIMEOUT_MS = 15 * 60 * 1000;
 const COMMIT = /^[0-9a-f]{40}$/;
 const IMAGE_ID = /^sha256:[0-9a-f]{64}$/;
 const RELATIVE_PATH = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
-const CLASS_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const QUALIFIED_CLASS = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)*$/;
+const CLASS_NAME = /^[A-Za-z_]\w*$/;
+const QUALIFIED_CLASS = /^[A-Za-z_]\w*(?:\.[A-Za-z_][A-Za-z0-9_$]*)*$/;
 const REMOTE_URL = /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._/-]+$/;
 
 function defaultGit(): GitRunner {
@@ -354,7 +354,7 @@ async function runJob(request: ReproduceRequest, deps: DockerReproducerDeps, ima
 
 function stepProblem(result: PhaseCompleted, step: string, log: string, what: string): string | null {
   const found = stepOf(result, step);
-  if (found !== undefined && found.exitCode === 0) {
+  if (found?.exitCode === 0) {
     return null;
   }
   return `${what} (exit ${found?.exitCode ?? "missing"}):\n${logExcerpt(result, log)}`;

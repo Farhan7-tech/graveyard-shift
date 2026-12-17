@@ -54,7 +54,7 @@ function readStoredFiles(dir: string, files: readonly StoredFile[]): PhaseFile[]
 
 function serialize(result: PhaseResult): JsonObject {
   if (result.kind === "infrastructure") {
-    return JSON.parse(JSON.stringify(result)) as JsonObject;
+    return structuredClone(result) as unknown as JsonObject;
   }
   return {
     kind: "completed",
@@ -173,8 +173,10 @@ export function verificationRules(verdict: VerifyVerdict): RuleLine[] {
     rules.push({ rule: "suite: full build with its checks passes", passed: clean, detail: `exit ${suite.exitCode}, ${suite.testsRun} tests, ${suite.failures} failed, ${suite.errors} errors` });
   }
   if (verdict.stage === "complete") {
-    rules.push({ rule: "pit: no regression and the report matches the baseline", passed: true, detail: "" });
-    rules.push({ rule: "pit: the new test kills a mutation of the cluster", passed: verdict.newlyKilled.length > 0, detail: `${verdict.newlyKilled.length} newly killed` });
+    rules.push(
+      { rule: "pit: no regression and the report matches the baseline", passed: true, detail: "" },
+      { rule: "pit: the new test kills a mutation of the cluster", passed: verdict.newlyKilled.length > 0, detail: `${verdict.newlyKilled.length} newly killed` },
+    );
   } else {
     for (const reason of verdict.reasons.slice(0, 5)) {
       rules.push({ rule: `${verdict.stage}: rejected`, passed: false, detail: reason.replaceAll("\n", " ").slice(0, 300) });

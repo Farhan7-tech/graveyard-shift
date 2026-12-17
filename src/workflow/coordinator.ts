@@ -138,6 +138,59 @@ async function acquireLeaseWithWait(
   return lease;
 }
 
+interface Heartbeat {
+  readonly timer: NodeJS.Timeout;
+  /** True once a renewal found the lease taken by another owner. */
+  readonly lost: () => boolean;
+}
+
+/** Renews the lease on a timer until the returned timer is cleared; a stale lease is remembered, not thrown. */
+function startHeartbeat(ledger: Ledger, held: Fence, ttl: number): Heartbeat {
+  let leaseLost = false;
+  const timer = setInterval(() => {
+    try {
+      ledger.renewLease(held, ttl);
+    } catch (error) {
+      if (error instanceof StaleLeaseError) {
+        leaseLost = true;
+      }
+    }
+  }, Math.max(250, Math.floor(ttl / 3)));
+  timer.unref();
+  return { timer, lost: () => leaseLost };
+}
+
+function logDrillArmed(log: JsonlLog, hold: HoldSpec | undefined): void {
+  const keySuffix = hold?.itemKey === undefined ? "" : `:${hold.itemKey}`;
+  log.append("drill.armed", {
+    hold: `${hold?.step}:${hold?.point}${keySuffix}`,
+    warning: "recovery drill mode: the coordinator will stop and wait forever at this point",
+  });
+}
+
+function logUnknownAttempts(ledger: Ledger, log: JsonlLog, held: Fence): void {
+  for (const attempt of ledger.markStartedAttemptsUnknown(held)) {
+    log.append(
+      "attempt.unknown",
+      { step: attempt.step, attempt: attempt.attempt, pid: attempt.pid ?? null, child_pid: attempt.childPid ?? null },
+      attempt.itemId,
+    );
+  }
+}
+
+/** Enqueues the wanted items; returns the ids of all of them, new or already known. */
+function enqueueItems(ledger: Ledger, log: JsonlLog, held: Fence, wanted: readonly CampaignItem[]): Set<string> {
+  const listed = new Set<string>();
+  for (const entry of wanted) {
+    const { item, created } = ledger.enqueue(held, entry.key, entry.payload);
+    listed.add(item.id);
+    if (created) {
+      log.append("item.enqueued", { key: item.key }, item.id);
+    }
+  }
+  return listed;
+}
+
 /**
  * Processes every work item of a campaign, one at a time, in stable order, under the campaign
  * lease. Restarting with the same campaign continues where the last run stopped: completed
@@ -151,56 +204,28 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
   const { log, ledger } = openLogAndLedger(stateDir, runId, options.campaignId, options.createLog);
   const hold = new DrillHold(options.hold, log, options.holdAction);
   const outcomes: CampaignSummary["outcomes"] = [];
-  let heartbeat: NodeJS.Timeout | undefined;
-  let leaseLost = false;
+  let heartbeat: Heartbeat | undefined;
   try {
     if (log.repairedTornTail) {
       log.append("log.torn_line_repaired", { note: "the previous run was killed while writing a log line" });
     }
     if (hold.armed) {
-      const keySuffix = options.hold?.itemKey === undefined ? "" : `:${options.hold.itemKey}`;
-      log.append("drill.armed", {
-        hold: `${options.hold?.step}:${options.hold?.point}${keySuffix}`,
-        warning: "recovery drill mode: the coordinator will stop and wait forever at this point",
-      });
+      logDrillArmed(log, options.hold);
     }
     ledger.ensureCampaign(options.campaignId);
     const lease = await acquireLeaseWithWait(ledger, options.campaignId, `${hostname()}:${process.pid}:${runId}`, ttl, options.leaseWaitMs ?? ttl + 1000);
     const held: Fence = { campaignId: lease.campaignId, token: lease.token };
     log.append("campaign.started", { pid: process.pid, fencing_token: held.token, lease_ttl_ms: ttl });
-    heartbeat = setInterval(() => {
-      try {
-        ledger.renewLease(held, ttl);
-      } catch (error) {
-        if (error instanceof StaleLeaseError) {
-          leaseLost = true;
-        }
-      }
-    }, Math.max(250, Math.floor(ttl / 3)));
-    heartbeat.unref();
-
-    for (const attempt of ledger.markStartedAttemptsUnknown(held)) {
-      log.append(
-        "attempt.unknown",
-        { step: attempt.step, attempt: attempt.attempt, pid: attempt.pid ?? null, child_pid: attempt.childPid ?? null },
-        attempt.itemId,
-      );
-    }
+    heartbeat = startHeartbeat(ledger, held, ttl);
+    logUnknownAttempts(ledger, log, held);
 
     const env: CampaignEnv = { ledger, fence: held, log, stateDir, hold };
     const extra = options.prepare === undefined ? [] : await options.prepare(env);
-    const listed = new Set<string>();
-    for (const wanted of [...options.items, ...extra]) {
-      const { item, created } = ledger.enqueue(held, wanted.key, wanted.payload);
-      listed.add(item.id);
-      if (created) {
-        log.append("item.enqueued", { key: item.key }, item.id);
-      }
-    }
+    const listed = enqueueItems(ledger, log, held, [...options.items, ...extra]);
 
     const runtime: ItemRuntime = options.runtime ?? defaultRuntime(join(stateDir, "empty-git-hooks"));
     for (const item of ledger.listItems(options.campaignId)) {
-      if (leaseLost) {
+      if (heartbeat.lost()) {
         throw new StaleLeaseError(options.campaignId, held.token);
       }
       if (options.onlyListed === true && !listed.has(item.id)) {
@@ -222,7 +247,7 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
     return { runId, outcomes };
   } finally {
     if (heartbeat !== undefined) {
-      clearInterval(heartbeat);
+      clearInterval(heartbeat.timer);
     }
     try {
       ledger.close();

@@ -236,7 +236,7 @@ function readHeader(block: Buffer): RawHeader {
   if (!isFile && !isDirectory) {
     throw new TarError(
       "unsupported-entry",
-      `tar entry type ${JSON.stringify(String.fromCharCode(typeflag))} is not accepted (links, devices and extension headers are refused)`,
+      `tar entry type ${JSON.stringify(String.fromCodePoint(typeflag))} is not accepted (links, devices and extension headers are refused)`,
     );
   }
   const name = readText(block, 0, 100);
@@ -287,6 +287,30 @@ function assertNoConflicts(entries: readonly TarEntry[]): void {
   }
 }
 
+/** True at the end marker, after checking that it is complete and followed by zero blocks only; false at a header. */
+function atEndMarker(buffer: Buffer, offset: number): boolean {
+  if (offset + BLOCK > buffer.length) {
+    throw new TarError("truncated", "tar archive ends before its end marker");
+  }
+  if (!isZeroBlock(buffer, offset)) {
+    return false;
+  }
+  if (offset + 2 * BLOCK > buffer.length) {
+    throw new TarError("truncated", "tar archive ends inside its end marker");
+  }
+  assertTrailerIsZero(buffer, offset + BLOCK);
+  return true;
+}
+
+function assertWithinLimits(header: RawHeader, entryCount: number, total: number, limits: TarLimits): void {
+  if (entryCount >= limits.maxEntries) {
+    throw new TarError("limit-exceeded", `tar archive holds more than ${limits.maxEntries} entries`);
+  }
+  if (header.size > limits.maxFileBytes || total + header.size > limits.maxTotalBytes) {
+    throw new TarError("limit-exceeded", "tar archive is larger than the allowed size");
+  }
+}
+
 /**
  * Reads a whole tar archive. Only regular files and directories are accepted; links, devices, extension headers,
  * absolute or parent paths, duplicates, oversized members and a missing end marker are all errors.
@@ -297,23 +321,11 @@ export function readTar(archive: Uint8Array, limits: TarLimits = OUTPUT_TAR_LIMI
   let offset = 0;
   let total = 0;
   for (;;) {
-    if (offset + BLOCK > buffer.length) {
-      throw new TarError("truncated", "tar archive ends before its end marker");
-    }
-    if (isZeroBlock(buffer, offset)) {
-      if (offset + 2 * BLOCK > buffer.length) {
-        throw new TarError("truncated", "tar archive ends inside its end marker");
-      }
-      assertTrailerIsZero(buffer, offset + BLOCK);
+    if (atEndMarker(buffer, offset)) {
       break;
     }
     const header = readHeader(buffer.subarray(offset, offset + BLOCK));
-    if (entries.length >= limits.maxEntries) {
-      throw new TarError("limit-exceeded", `tar archive holds more than ${limits.maxEntries} entries`);
-    }
-    if (header.size > limits.maxFileBytes || total + header.size > limits.maxTotalBytes) {
-      throw new TarError("limit-exceeded", "tar archive is larger than the allowed size");
-    }
+    assertWithinLimits(header, entries.length, total, limits);
     const dataStart = offset + BLOCK;
     const padded = Math.ceil(header.size / BLOCK) * BLOCK;
     if (dataStart + padded > buffer.length) {
@@ -417,7 +429,7 @@ export type PhaseName = (typeof PHASES)[number];
 export const CONTAINER_USER = "10001";
 export const JOB_SCRIPT = "/opt/verifier/job.sh";
 
-const CLASS_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const CLASS_NAME = /^[A-Za-z_]\w*$/;
 const CLASS_PATTERN_LIST = /^[A-Za-z0-9_.$*]+(,[A-Za-z0-9_.$*]+)*$/;
 const IMAGE_REFERENCE = /^(?:sha256:[0-9a-f]{64}|graveyard-verifier:[0-9a-f]{12})$/;
 
@@ -716,7 +728,7 @@ export function parseStatusJson(text: string, phase: PhaseName): PhaseStep[] {
   }
   const steps = parsed["steps"];
   if (!Array.isArray(steps)) {
-    throw new Error("status.json steps must be an array");
+    throw new TypeError("status.json steps must be an array");
   }
   const result = steps.map(readStep);
   if (new Set(result.map((s) => s.name)).size !== result.length) {
@@ -774,9 +786,10 @@ function classifyAbnormalRun(raw: RawRun): { reason: InfrastructureReason; messa
   }
   if (raw.exitCode !== 0) {
     const docker = raw.exitCode === 125 || raw.exitCode === 126 || raw.exitCode === 127;
+    const exited = raw.exitCode ?? `signal ${raw.signal}`;
     return {
       reason: docker ? "docker-error" : "job-failed",
-      message: `docker run exited with ${raw.exitCode ?? `signal ${raw.signal}`}`,
+      message: `docker run exited with ${exited}`,
     };
   }
   return null;
@@ -936,7 +949,8 @@ export function verifierConfigEnv(config: TargetConfig): string {
     ["TARGET_TESTS", config.targetTests],
     ["TARGET_CLASSES", config.targetClasses.join(",")],
   ];
-  return `${lines.map(([key, value]) => `${key}=${singleQuoted(value)}`).join("\n")}\n`;
+  const body = lines.map(([key, value]) => `${key}=${singleQuoted(value)}`).join("\n");
+  return `${body}\n`;
 }
 
 export interface VerifierImageInputs {

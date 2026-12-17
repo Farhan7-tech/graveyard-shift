@@ -15,8 +15,8 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { Candidate, CostRecord } from "../contracts.js";
-import { redactSecrets, tirionChildEnv } from "../env.js";
+import type { Candidate, Cluster, CostRecord, TestBrief } from "../contracts.js";
+import { redactSecrets } from "../env.js";
 import { servedModels } from "../evidence/tirion-session.js";
 import { writeJsonAtomic } from "../fs/atomic.js";
 import { isRecord, type JsonObject } from "../json.js";
@@ -32,7 +32,6 @@ import {
   type WriteTestInput,
   type WriteTestResult,
 } from "../writer/tirion-writer.js";
-import type { Cluster, TestBrief } from "../contracts.js";
 import { CrewLog, codeBlock } from "./crew-log.js";
 import type { CrewDeps } from "./context.js";
 import { removeWorktree, runGit } from "./git.js";
@@ -154,7 +153,7 @@ function toOutput(result: WriteTestResult, round: number, cost: CostRecord | nul
 }
 
 function asJson(output: WriterRoundOutput): JsonObject {
-  return JSON.parse(JSON.stringify(output)) as JsonObject;
+  return structuredClone(output) as unknown as JsonObject;
 }
 
 /** The cost record under the id the reservation was made with. */

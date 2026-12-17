@@ -29,15 +29,10 @@ export class JcsError extends Error {
 
 /** True when `text` holds no unpaired UTF-16 surrogate (RFC 8785 requires well-formed strings). */
 function isWellFormed(text: string): boolean {
-  for (let i = 0; i < text.length; i += 1) {
-    const unit = text.charCodeAt(i);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = text.charCodeAt(i + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) {
-        return false;
-      }
-      i += 1;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+  // Iterating by code point yields a valid pair as one code point; an unpaired surrogate comes out alone.
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
       return false;
     }
   }
@@ -71,8 +66,17 @@ function canonicalObject(value: object, where: string): string {
   const record = value as Record<string, unknown>;
   const members = Object.keys(record)
     .sort(compareCodeUnits)
-    .map((key) => `${canonicalString(key, `${where} key`)}:${canonicalAt(record[key], `${where}.${key}`)}`);
+    .map((key) => {
+      const name = canonicalString(key, `${where} key`);
+      const member = canonicalAt(record[key], `${where}.${key}`);
+      return `${name}:${member}`;
+    });
   return `{${members.join(",")}}`;
+}
+
+function canonicalArray(items: readonly unknown[], where: string): string {
+  const elements = items.map((item, i) => canonicalAt(item, `${where}[${i}]`));
+  return `[${elements.join(",")}]`;
 }
 
 function canonicalAt(value: unknown, where: string): string {
@@ -87,9 +91,7 @@ function canonicalAt(value: unknown, where: string): string {
     case "string":
       return canonicalString(value, where);
     case "object":
-      return Array.isArray(value)
-        ? `[${value.map((item: unknown, i) => canonicalAt(item, `${where}[${i}]`)).join(",")}]`
-        : canonicalObject(value, where);
+      return Array.isArray(value) ? canonicalArray(value, where) : canonicalObject(value, where);
     default:
       throw new JcsError(`${where}: a ${typeof value} has no canonical JSON form`);
   }

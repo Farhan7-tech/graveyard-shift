@@ -401,7 +401,7 @@ function describeProblems(cases: readonly SurefireCase[]): string {
   return cases
     .filter((c) => c.outcome === "failed" || c.outcome === "error")
     .slice(0, 5)
-    .map((c) => `${c.name}${c.message === "" ? "" : `: ${c.message}`}`)
+    .map((c) => (c.message === "" ? c.name : `${c.name}: ${c.message}`))
     .join("; ");
 }
 
@@ -477,7 +477,7 @@ function crossRunReasons(runs: readonly TestRun[], expectation: OriginalExpectat
 /** Judges the compile step and the three surefire runs. Any deviation is a reason; no reasons means a pass. */
 export function evaluateOriginal(result: PhaseCompleted, expectation: OriginalExpectation): OriginalEvaluation {
   const compile = stepOf(result, "compile");
-  if (compile === undefined || compile.exitCode !== 0) {
+  if (compile?.exitCode !== 0) {
     const exit = compile === undefined ? "missing" : String(compile.exitCode);
     return { runs: [], reasons: [`the test does not compile (exit ${exit}):\n${logExcerpt(result, "logs/compile.log")}`] };
   }
@@ -575,7 +575,7 @@ export interface PitEvaluation {
   readonly clusterKilled: string[];
 }
 
-const IDENTIFIER_CHARACTER = /[A-Za-z0-9_]/;
+const IDENTIFIER_CHARACTER = /\w/;
 
 /** True when a test name from PIT's `killingTests` names a method of `testClass` (or of a class nested in it). */
 export function isNewTestName(testName: string, testClass: string): boolean {
@@ -611,6 +611,17 @@ function isNewKill(before: PitMutation, after: PitMutation, testClass: string): 
 
 function describeMutation(m: PitMutation): string {
   return `${shortId(m.key)} (line ${m.lineNumber}, ${m.mutator.slice(m.mutator.lastIndexOf(".") + 1)})`;
+}
+
+function regressionReasons(regressions: readonly string[], unfinished: readonly string[]): string[] {
+  const reasons: string[] = [];
+  if (regressions.length > 0) {
+    reasons.push(`regression: ${regressions.slice(0, 5).join("; ")}`);
+  }
+  if (unfinished.length > 0) {
+    reasons.push(`PIT did not finish ${unfinished.length} mutation(s): ${unfinished.slice(0, 5).join("; ")}`);
+  }
+  return reasons;
 }
 
 /**
@@ -651,12 +662,7 @@ export function evaluatePit(input: PitExpectation): PitEvaluation {
       outcomes.push({ key, before: before.status, after: after.status, killingTests: after.killingTests, killedByNewTest: killedByNew });
     }
   }
-  if (regressions.length > 0) {
-    reasons.push(`regression: ${regressions.slice(0, 5).join("; ")}`);
-  }
-  if (unfinished.length > 0) {
-    reasons.push(`PIT did not finish ${unfinished.length} mutation(s): ${unfinished.slice(0, 5).join("; ")}`);
-  }
+  reasons.push(...regressionReasons(regressions, unfinished));
   const clusterKilled = newlyKilled.filter((k) => clusterKeys.has(k));
   if (clusterKilled.length === 0) {
     reasons.push(...unkilledClusterReasons(cluster, report, testClass));
@@ -833,7 +839,8 @@ function inputProblems(input: VerifyInput): string[] {
 }
 
 function describeFinding(f: PolicyFinding): string {
-  return `${f.rule}: ${f.message}${f.line === null ? "" : ` (line ${f.line})`}`;
+  const where = f.line === null ? "" : ` (line ${f.line})`;
+  return `${f.rule}: ${f.message}${where}`;
 }
 
 function policyStage(ctx: Context, base: BaseState): { rejection: VerdictResult } | { report: PolicyReport } {
@@ -955,11 +962,11 @@ function guardOutput<T>(stage: VerifyStage, work: () => T): T {
 
 function pitStepReasons(result: PhaseCompleted): string[] {
   const compile = stepOf(result, "compile");
-  if (compile === undefined || compile.exitCode !== 0) {
+  if (compile?.exitCode !== 0) {
     return [`the test does not compile for PIT (exit ${compile?.exitCode ?? "missing"}):\n${logExcerpt(result, "logs/compile.log")}`];
   }
   const pit = stepOf(result, "pit");
-  if (pit === undefined || pit.exitCode !== 0) {
+  if (pit?.exitCode !== 0) {
     return [`PIT failed (exit ${pit?.exitCode ?? "missing"}); the tests may not pass under PIT:\n${logExcerpt(result, "logs/pit.log")}`];
   }
   return [];

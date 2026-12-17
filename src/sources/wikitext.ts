@@ -14,7 +14,55 @@ const PIPE = "\uE000";
 const MAX_TEMPLATE_PASSES = 12;
 
 /** Templates that show nothing in the text: citations, notes, navigation and maintenance markers. */
-const DROPPED_TEMPLATE = /^(cite|citation|efn|sfn|sfnp|harv|harvnb|refn|notelist|reflist|main|see also|further|redirect|about|distinguish|short description|use |pp|anchor|clear|toc|authority control|commons|wikisource|webarchive|better source|citation needed|cn|fact|clarify|failed verification|update|dead link|ref|r|cbignore|multiple issues|more citations needed|unreferenced|primary source|original research|sister project|portal|wikidata|wikt)\b/;
+const DROPPED_TEMPLATE_NAMES = [
+  "cite",
+  "citation",
+  "efn",
+  "sfn",
+  "sfnp",
+  "harv",
+  "harvnb",
+  "refn",
+  "notelist",
+  "reflist",
+  "main",
+  "see also",
+  "further",
+  "redirect",
+  "about",
+  "distinguish",
+  "short description",
+  "use ",
+  "pp",
+  "anchor",
+  "clear",
+  "toc",
+  "authority control",
+  "commons",
+  "wikisource",
+  "webarchive",
+  "better source",
+  "citation needed",
+  "cn",
+  "fact",
+  "clarify",
+  "failed verification",
+  "update",
+  "dead link",
+  "ref",
+  "r",
+  "cbignore",
+  "multiple issues",
+  "more citations needed",
+  "unreferenced",
+  "primary source",
+  "original research",
+  "sister project",
+  "portal",
+  "wikidata",
+  "wikt",
+];
+const DROPPED_TEMPLATE = new RegExp(String.raw`^(?:${DROPPED_TEMPLATE_NAMES.join("|")})\b`);
 /** Templates whose last positional argument is the text. */
 const LAST_ARGUMENT_TEMPLATE = /^(lang|langx|lang-[a-z-]+|transl|translit|tlit)$/;
 const NAMED_ARGUMENT = /^[A-Za-z][\w -]*=/;
@@ -54,12 +102,122 @@ function stripMarkup(text: string): string {
 
 /** Files, images and categories vanish; other links show their label (or target). */
 function resolveLinks(text: string): string {
-  return text
-    .replaceAll(/\[\[(?:File|Image|Category):[^\]]*\]\]/gi, "")
-    .replaceAll(/\[\[:?([^\]|]*)\|([^\]]*)\]\]/g, "$2")
-    .replaceAll(/\[\[:?([^\]|]*)\]\]/g, "$1")
-    .replaceAll(/\[(?:https?:)?\/\/\S+\s+([^\]]+)\]/g, "$1")
-    .replaceAll(/\[((?:https?:)?\/\/[^\s\]]+)\]/g, "$1");
+  const withoutFiles = text.replaceAll(/\[\[(?:File|Image|Category):[^\]]*\]\]/gi, "");
+  const internal = rewriteInternalLinks(rewriteInternalLinks(withoutFiles, true), false);
+  return rewriteBareExternalLinks(rewriteLabelledExternalLinks(internal));
+}
+
+/**
+ * Rewrites `[[:?target|label]]` to its label (`piped`) or `[[:?target]]` to its target, in one linear scan. The
+ * first "]" after a "[[" ends the candidate; every "[[" before that "]" sees the same end, so a failed candidate
+ * is never re-scanned.
+ */
+function rewriteInternalLinks(text: string, piped: boolean): string {
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("[[", from);
+    if (open < 0) break;
+    const close = text.indexOf("]", open + 2);
+    if (close < 0) break;
+    if (text[close + 1] !== "]") {
+      from = close + 1;
+      continue;
+    }
+    const inside = text.slice(open + 2, close);
+    const bar = inside.indexOf("|");
+    if (piped && bar < 0) {
+      from = close + 1;
+      continue;
+    }
+    if (!piped && bar >= 0) {
+      // The target may not hold "|": only a "[[" that starts after the last one can still match.
+      from = Math.max(open + 1, open + 2 + inside.lastIndexOf("|") - 1);
+      continue;
+    }
+    out += text.slice(copied, open) + (piped ? inside.slice(bar + 1) : inside.replace(/^:/, ""));
+    copied = close + 2;
+    from = copied;
+  }
+  return out + text.slice(copied);
+}
+
+const SCHEME_AND_SLASHES = /(?:https?:)?\/\//y;
+const NON_BLANKS = /\S*/y;
+const BLANKS = /\s*/y;
+const ADDRESS_BODY = /[^\s\]]*/y;
+
+/** The end of the match of the sticky `pattern` at `position`, or -1 when it does not match there. */
+function matchEnd(pattern: RegExp, text: string, position: number): number {
+  pattern.lastIndex = position;
+  const match = pattern.exec(text);
+  return match === null ? -1 : position + match[0].length;
+}
+
+/** Rewrites `[url]` (url starting `http://`, `https://` or `//`) to the url itself, in one linear scan. */
+function rewriteBareExternalLinks(text: string): string {
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("[", from);
+    if (open < 0) break;
+    const bodyStart = matchEnd(SCHEME_AND_SLASHES, text, open + 1);
+    if (bodyStart < 0) {
+      from = open + 1;
+      continue;
+    }
+    const bodyEnd = matchEnd(ADDRESS_BODY, text, bodyStart);
+    if (bodyEnd === bodyStart || text[bodyEnd] !== "]") {
+      // Every "[" inside this run of address characters ends the run at the same place and fails the same way.
+      from = bodyEnd;
+      continue;
+    }
+    out += text.slice(copied, open) + text.slice(open + 1, bodyEnd);
+    copied = bodyEnd + 1;
+    from = copied;
+  }
+  return out + text.slice(copied);
+}
+
+/**
+ * Rewrites `[url label]` (url starting `http://`, `https://` or `//`) to its label, in one linear scan. The url
+ * is the whole run of non-blank characters; a failed candidate fails for every "[" inside that run, so the scan
+ * resumes after it.
+ */
+function rewriteLabelledExternalLinks(text: string): string {
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("[", from);
+    if (open < 0) break;
+    const urlStart = matchEnd(SCHEME_AND_SLASHES, text, open + 1);
+    if (urlStart < 0) {
+      from = open + 1;
+      continue;
+    }
+    const urlEnd = matchEnd(NON_BLANKS, text, urlStart);
+    if (urlEnd >= text.length) break;
+    if (urlEnd === urlStart) {
+      from = open + 1;
+      continue;
+    }
+    const blanksEnd = matchEnd(BLANKS, text, urlEnd);
+    const close = text.indexOf("]", blanksEnd);
+    if (close < 0) break;
+    // The label needs a character: when the blanks run into "]", it may take the last blank.
+    const labelStart = close === blanksEnd ? blanksEnd - 1 : blanksEnd;
+    if (labelStart <= urlEnd) {
+      from = urlEnd;
+      continue;
+    }
+    out += text.slice(copied, open) + text.slice(labelStart, close);
+    copied = close + 1;
+    from = copied;
+  }
+  return out + text.slice(copied);
 }
 
 function isNamedArgument(arg: string): boolean {
@@ -93,10 +251,43 @@ function tidyCell(text: string): string {
   return text.replaceAll("'''", "").replaceAll("''", "").replaceAll(/\s+/g, " ").trim();
 }
 
-const CELL_ATTRIBUTES = /^\s*(?:[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s|]+)\s*)+\|(?!\|)/;
+const ATTRIBUTE_NAME = /[\w-]+/y;
+const UNQUOTED_VALUE = /[^\s|]+/y;
+
+/** The end of the `name = value` attribute at `start` and the blanks after it, or -1. A quote that never closes starts an unquoted value. */
+function attributeEnd(text: string, start: number): number {
+  const nameEnd = matchEnd(ATTRIBUTE_NAME, text, start);
+  if (nameEnd < 0) return -1;
+  const equalsAt = matchEnd(BLANKS, text, nameEnd);
+  if (text[equalsAt] !== "=") return -1;
+  const valueStart = matchEnd(BLANKS, text, equalsAt + 1);
+  const quote = text[valueStart];
+  let valueEnd = -1;
+  if (quote === '"' || quote === "'") {
+    const closing = text.indexOf(quote, valueStart + 1);
+    if (closing >= 0) valueEnd = closing + 1;
+  }
+  if (valueEnd < 0) valueEnd = matchEnd(UNQUOTED_VALUE, text, valueStart);
+  return valueEnd < 0 ? -1 : matchEnd(BLANKS, text, valueEnd);
+}
+
+/**
+ * How much of a cell is its attributes: blanks, one or more `name=value` attributes and a single "|" (`style="x" | text`).
+ * Zero when the cell has none. One left-to-right pass, so a hostile cell cannot make it backtrack.
+ */
+function cellAttributesLength(cell: string): number {
+  let position = matchEnd(BLANKS, cell, 0);
+  let end = attributeEnd(cell, position);
+  if (end < 0) return 0;
+  while (end >= 0) {
+    position = end;
+    end = attributeEnd(cell, position);
+  }
+  return cell[position] === "|" && cell[position + 1] !== "|" ? position + 1 : 0;
+}
 
 function cellsOf(line: string, separator: RegExp): string[] {
-  return line.split(separator).map((cell) => tidyCell(cell.replace(CELL_ATTRIBUTES, "")));
+  return line.split(separator).map((cell) => tidyCell(cell.slice(cellAttributesLength(cell))));
 }
 
 interface TableState {
@@ -134,11 +325,37 @@ function tableLine(line: string, state: TableState, out: string[]): boolean {
   return true;
 }
 
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+
+/** `== Title ==`: the marker (2 to 6 "=") and the title between the two markers, or null. No backtracking. */
+function parseHeading(line: string): { marker: string; title: string } | null {
+  const text = line.trim();
+  let run = 0;
+  while (run < 6 && text[run] === "=") run += 1;
+  for (let size = run; size >= 2; size -= 1) {
+    const marker = "=".repeat(size);
+    if (text.length < 2 * size || !text.endsWith(marker)) continue;
+    const title = text.slice(size, text.length - size).trim();
+    if (!LINE_TERMINATOR.test(title)) return { marker, title };
+  }
+  return null;
+}
+
+/** The text of a list item (`*`, `#`, `:` or `;` markers), or null when the line is not one. */
+function listItemText(line: string): string | null {
+  const text = line.trim();
+  let markers = 0;
+  while (markers < text.length && "*#:;".includes(text.charAt(markers))) markers += 1;
+  if (markers === 0) return null;
+  const content = text.slice(markers).trimStart();
+  return LINE_TERMINATOR.test(content) ? null : content;
+}
+
 function proseLine(line: string): string {
-  const heading = /^(={2,6})\s*(.*?)\s*\1\s*$/.exec(line.trim());
-  if (heading?.[2] !== undefined) return `${heading[1]} ${tidyCell(heading[2])} ${heading[1]}`;
-  const item = /^[*#:;]+\s*(.*)$/.exec(line.trim());
-  if (item?.[1] !== undefined) return `- ${tidyCell(item[1])}`;
+  const heading = parseHeading(line);
+  if (heading !== null) return `${heading.marker} ${tidyCell(heading.title)} ${heading.marker}`;
+  const item = listItemText(line);
+  if (item !== null) return `- ${tidyCell(item)}`;
   return tidyCell(line);
 }
 

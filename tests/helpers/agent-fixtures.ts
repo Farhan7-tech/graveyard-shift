@@ -21,7 +21,13 @@ export class ScriptedProvider implements ModelProvider {
     this.#repeatLast = repeatLast;
   }
 
-  async generate(request: ModelRequest): Promise<ModelResponse> {
+  generate(request: ModelRequest): Promise<ModelResponse> {
+    return new Promise((resolve) => {
+      resolve(this.#next(request));
+    });
+  }
+
+  #next(request: ModelRequest): ModelResponse {
     const index = this.requests.length;
     this.requests.push(request);
     const raw = this.#steps[this.#repeatLast ? Math.min(index, this.#steps.length - 1) : index];

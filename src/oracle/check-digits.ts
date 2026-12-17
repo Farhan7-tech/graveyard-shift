@@ -53,7 +53,7 @@ export interface CheckScheme {
 
 /** Value of one character in the alphanumeric schemes: 0-9 stay, A=10 ... Z=35. */
 function alnumValue(char: string): number {
-  const code = char.charCodeAt(0);
+  const code = char.codePointAt(0) ?? 0;
   if (code >= 48 && code <= 57) return code - 48;
   return code - 65 + 10;
 }
@@ -66,7 +66,7 @@ function expandToDigits(text: string): string {
 }
 
 function digitList(text: string): number[] {
-  return [...text].map((c) => c.charCodeAt(0) - 48);
+  return [...text].map((c) => (c.codePointAt(0) ?? 0) - 48);
 }
 
 function sum(values: readonly number[]): number {
@@ -104,7 +104,7 @@ function luhnValid(digits: readonly number[]): boolean {
 /** Remainder modulo 97 of a long decimal string, digit by digit. */
 function mod97(decimal: string): number {
   let remainder = 0;
-  for (const char of decimal) remainder = (remainder * 10 + (char.charCodeAt(0) - 48)) % 97;
+  for (const char of decimal) remainder = (remainder * 10 + ((char.codePointAt(0) ?? 0) - 48)) % 97;
   return remainder;
 }
 
@@ -279,7 +279,7 @@ const SEDOL: CheckScheme = {
 
 /** CAS: digits of the two leading groups weighted 1, 2, 3 ... from the right, sum modulo 10. */
 function casCheck(body: string): string {
-  const digits = digitList(body.replace(/-/g, "")).reverse();
+  const digits = digitList(body.replaceAll("-", "")).reverse();
   return String(weightedSum(digits, digits.map((_, i) => i + 1)) % 10);
 }
 

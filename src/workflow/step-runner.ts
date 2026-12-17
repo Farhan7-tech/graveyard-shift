@@ -178,7 +178,7 @@ async function recoverUnfinished(
   prior: readonly StepAttempt[],
 ): Promise<{ output: JsonObject; reused: true; attempt: number } | undefined> {
   const unfinished = prior.filter((a) => a.status !== "completed");
-  const newest = unfinished[unfinished.length - 1];
+  const newest = unfinished.at(-1);
   if (spec.recover === undefined || newest === undefined) {
     return undefined;
   }

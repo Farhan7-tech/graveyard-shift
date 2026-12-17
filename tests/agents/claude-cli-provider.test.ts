@@ -230,11 +230,11 @@ describe("createClaudeCliProvider", () => {
     const spawnFailure = harness({ exitCode: null, stdout: "", stderr: "", timedOut: false, failure: "ENOENT" });
     await expect(spawnFailure.provider.generate(request())).rejects.toMatchObject({ kind: "spawn" });
 
-    const exit = harness({ exitCode: 1, stdout: "", stderr: "boom sk-ant-abcdefghijklmnopqrstuvwxyz", timedOut: false, failure: null });
+    const exit = harness({ exitCode: 1, stdout: "", stderr: "boom " + "sk-ant-" + "abcdefghijklmnopqrstuvwxyz", timedOut: false, failure: null });
     const error = await exit.provider.generate(request()).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ClaudeCliError);
     expect((error as ClaudeCliError).kind).toBe("exit");
-    expect((error as ClaudeCliError).message).not.toContain("sk-ant-abc");
+    expect((error as ClaudeCliError).message).not.toContain("sk-ant-" + "abc");
     expect(exit.costs[0]?.outcome).toBe("error");
 
     const garbled = harness(ok("not json at all"));

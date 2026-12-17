@@ -37,7 +37,7 @@ export const AUDITOR_MODEL_VARIABLE = "AUDITOR_MODEL";
 export const DEFAULT_AUDITOR_MODEL = "claude-opus-5-5";
 
 /** Source kinds that can establish an expected value on their own. */
-const STRONG_KINDS: readonly SourceKind[] = ["javadoc", "specification", "established-test"];
+const STRONG_KINDS: ReadonlySet<SourceKind> = new Set<SourceKind>(["javadoc", "specification", "established-test"]);
 
 const MAX_LITERAL_FACTS = 300;
 const MAX_LITERAL_CHARS = 200;
@@ -80,7 +80,7 @@ export interface AuditorInput {
   readonly existingTests: readonly SourceDoc[];
 }
 
-const INPUT_KEYS: readonly string[] = [
+const INPUT_KEYS: ReadonlySet<string> = new Set([
   "candidateContent",
   "assertions",
   "classSource",
@@ -88,7 +88,7 @@ const INPUT_KEYS: readonly string[] = [
   "sourceComments",
   "references",
   "existingTests",
-];
+]);
 
 export interface AuditorRun {
   readonly input: AuditorInput;
@@ -173,7 +173,26 @@ export function auditorSpec(model: string): AgentSpec {
 
 /** Lower-case, without a context suffix such as "[1m]" or a trailing date stamp, so aliases compare equal. */
 export function modelKey(model: string): string {
-  return model.trim().toLowerCase().replace(/\[[^\]]*\]$/, "").replace(/-\d{8}$/, "");
+  return withoutDateStamp(withoutContextSuffix(model.trim().toLowerCase()));
+}
+
+/** Removes a trailing "[...]" group (no "]" inside) with one linear scan. */
+function withoutContextSuffix(text: string): string {
+  if (!text.endsWith("]")) return text;
+  const previousClose = text.lastIndexOf("]", text.length - 2);
+  const open = text.indexOf("[", previousClose + 1);
+  return open < 0 ? text : text.slice(0, open);
+}
+
+/** Removes a trailing "-" followed by exactly eight digits. */
+function withoutDateStamp(text: string): string {
+  const start = text.length - 9;
+  if (start < 0 || text[start] !== "-") return text;
+  for (let i = start + 1; i < text.length; i++) {
+    const code = text.codePointAt(i) ?? 0;
+    if (code < 48 || code > 57) return text;
+  }
+  return text.slice(0, start);
 }
 
 /** Throws unless `auditor` differs from the Writer's model and from every model the Writer's session used. */
@@ -199,7 +218,7 @@ function expectKind(doc: SourceDoc, kind: SourceKind, what: string): void {
 
 /** Validates the input and returns every document by id. Throws AuditorInputError. */
 export function validateAuditorInput(input: AuditorInput): Map<string, SourceDoc> {
-  const unexpected = Object.keys(input).filter((k) => !INPUT_KEYS.includes(k));
+  const unexpected = Object.keys(input).filter((k) => !INPUT_KEYS.has(k));
   if (unexpected.length > 0) throw new AuditorInputError(`The Auditor accepts no field named ${unexpected.join(", ")}.`);
   if (input.candidateContent.trim() === "") throw new AuditorInputError("The candidate test is empty.");
   if (input.assertions.length === 0) throw new AuditorInputError("There are no assertions to audit.");
@@ -400,7 +419,7 @@ export function applyQuoteRules(claimed: Disposition, quotes: readonly AuditQuot
   if (failedQuotes > 0) {
     return { disposition: "UNCERTAIN", note: `${failedQuotes} quote(s) could not be found in the pinned sources.` };
   }
-  if (verified.some((q) => STRONG_KINDS.includes(q.sourceKind))) return { disposition: claimed, note: null };
+  if (verified.some((q) => STRONG_KINDS.has(q.sourceKind))) return { disposition: claimed, note: null };
   if (claimed === "CONTRADICTS") {
     return { disposition: "UNCERTAIN", note: "No verified quote from documentation, a specification or an established test backs the contradiction." };
   }

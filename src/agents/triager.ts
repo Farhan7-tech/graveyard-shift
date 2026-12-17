@@ -29,12 +29,6 @@ const MAX_TEST_CHARS_TOTAL = 48_000;
 
 export class TriagerError extends Error {
   override readonly name = "TriagerError";
-  constructor(
-    message: string,
-    options?: { readonly cause?: unknown },
-  ) {
-    super(message, options);
-  }
 }
 
 /** The configured Triager model: TRIAGER_MODEL, else the default. */
@@ -145,7 +139,7 @@ function searchDocs(docs: readonly SourceDoc[], query: string): Hit[] {
     });
   }
   const order = (a: Hit, b: Hit): number => b.score - a.score || compareCodeUnits(a.sourceId, b.sourceId) || a.line - b.line;
-  return hits.sort(order).slice(0, MAX_SEARCH_RESULTS);
+  return hits.toSorted(order).slice(0, MAX_SEARCH_RESULTS);
 }
 
 function stringArg(input: JsonObject, key: string): string {
@@ -197,9 +191,11 @@ function withUsageOnErrors(tool: ToolDefinition): ToolDefinition {
       throw message.includes("Correct usage:") ? error : new Error(`${message}. Correct usage: ${usage}`);
     }
   };
-  return Object.assign({ ...tool, execute }, {
+  return {
+    ...tool,
+    execute,
     describeInputError: (_args: unknown, schemaError: string): string => `${schemaError} Correct usage: ${usage}`,
-  });
+  };
 }
 
 /** Throws an error that carries the tool's correct usage, which the runtime hands back to the model. */
@@ -219,7 +215,7 @@ function checkTexts(input: JsonObject): { texts: string[]; many: boolean } {
 }
 
 function explainForTool(text: string): JsonValue {
-  return JSON.parse(JSON.stringify(explainLiteral(text.slice(0, MAX_CHECK_CHARS)))) as JsonValue;
+  return structuredClone<unknown>(explainLiteral(text.slice(0, MAX_CHECK_CHARS))) as JsonValue;
 }
 
 /** The five read-only investigation tools over `docs`. */
@@ -383,10 +379,14 @@ const QUOTED = /"([^"\n]{1,80})"|'([^'\n]{1,80})'/g;
 const CODE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9-]{4,39}$/;
 const MIN_DIGITS = 5;
 const CASE_FIELDS = ["input", "expected", "rationale"] as const;
-const CLAIMS_VALID_CHECK =
-  /\b(?:valid|correct|good)\b[^.\n]{0,30}\b(?:check[ -]?(?:digit|sum|character)|checksum)\b|\b(?:check[ -]?(?:digit|sum|character)|checksum)\b[^.\n]{0,30}\b(?:is|are|being)\s+(?:valid|correct|good|fine)\b/i;
 
-const CHECK_WORD = String.raw`(?:check[ -]?(?:digit|sum|character)|checksum)`;
+const CHECK_WORD = "(?:check[ -]?(?:digit|sum|character)|checksum)";
+const GOOD_WORD = "(?:valid|correct|good)";
+/** The rationale presents the checksum as valid. */
+const CLAIMS_VALID_CHECK = new RegExp(
+  String.raw`\b${GOOD_WORD}\b[^.\n]{0,30}\b${CHECK_WORD}\b|\b${CHECK_WORD}\b[^.\n]{0,30}\b(?:is|are|being)\s+(?:${GOOD_WORD}|fine)\b`,
+  "i",
+);
 const BAD_WORD = String.raw`(?:invalid|wrong|incorrect|bad|broken|mismatch\w*|fails?|failed|failing)`;
 /** The rationale says the checksum is deliberately wrong, so a wrong checksum is the point of the case. */
 const INTENDS_BAD_CHECK = new RegExp(String.raw`\b${BAD_WORD}\b[^.\n]{0,40}\b${CHECK_WORD}\b|\b${CHECK_WORD}\b[^.\n]{0,40}\b${BAD_WORD}\b`, "i");
@@ -396,6 +396,17 @@ function stripOuterQuotes(text: string): string {
   return text.length >= 2 && (first === '"' || first === "'") && text.endsWith(first) ? text.slice(1, -1) : text;
 }
 
+const TOKEN_EDGE_CHARS = "\"'`.";
+
+/** Removes every leading and trailing character found in `chars`, in one linear pass. */
+function trimEdgeChars(text: string, chars: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && chars.includes(text.charAt(start))) start++;
+  while (end > start && chars.includes(text.charAt(end - 1))) end--;
+  return text.slice(start, end);
+}
+
 /** Strings of a text that could be codes: the whole text, quoted strings, and tokens with at least five digits. */
 export function codeLikeLiterals(text: string): string[] {
   const found = new Set<string>();
@@ -403,7 +414,7 @@ export function codeLikeLiterals(text: string): string[] {
   if (whole.length > 0 && whole.length <= MAX_LITERAL_CHARS) found.add(stripOuterQuotes(whole).trim());
   for (const match of text.matchAll(QUOTED)) found.add((match[1] ?? match[2] ?? "").trim());
   for (const raw of text.split(/[\s,;:()=[\]{}]+/)) {
-    const token = raw.replace(/^["'`.]+|["'`.]+$/g, "");
+    const token = trimEdgeChars(raw, TOKEN_EDGE_CHARS);
     if (CODE_TOKEN.test(token) && (token.match(/\d/g) ?? []).length >= MIN_DIGITS) found.add(token);
   }
   found.delete("");
@@ -428,14 +439,20 @@ export function literalFactsOf(brief: TestBrief): LiteralFact[] {
 }
 
 function wordsOf(text: string): Set<string> {
-  const spaced = text.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+  const spaced = text.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z])(?=[A-Z][a-z])/g, "$1 ");
   return new Set(spaced.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 2));
+}
+
+function withoutTrailingDigits(text: string): string {
+  let end = text.length;
+  while (end > 0 && /\d/.test(text.charAt(end - 1))) end--;
+  return text.slice(0, end);
 }
 
 /** The words that name a scheme in prose: its id without digits, its id and the first word of its label. */
 function schemeWords(finding: SchemeFinding): string[] {
   const first = (finding.label.split(/[\s(]/)[0] ?? "").replace(/[^A-Za-z]/g, "");
-  return [finding.scheme.replace(/\d+$/, ""), first].map((w) => w.toLowerCase()).filter((w) => w.length >= 2);
+  return [withoutTrailingDigits(finding.scheme), first].map((w) => w.toLowerCase()).filter((w) => w.length >= 2);
 }
 
 function describeWrongChecksum(fact: LiteralFact, finding: SchemeFinding, claimsValid: boolean): string {

@@ -63,7 +63,7 @@ export function wikipediaWikitextUrl(revision: string): string {
 }
 
 function permalink(title: string, revid: number | string): string {
-  const query = new URLSearchParams({ title: title.replace(/ /g, "_"), oldid: String(revid) });
+  const query = new URLSearchParams({ title: title.replaceAll(" ", "_"), oldid: String(revid) });
   return `https://en.wikipedia.org/w/index.php?${query.toString()}`;
 }
 

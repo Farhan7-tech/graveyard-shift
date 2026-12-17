@@ -149,6 +149,10 @@ function fmt(value: Quotient, digits = 4, prefix = ""): string {
   return value === "undefined" ? "undefined" : `${prefix}${value.toFixed(digits)}`;
 }
 
+function percent(share: Quotient): string {
+  return share === "undefined" ? "undefined" : `${(share * 100).toFixed(1)} %`;
+}
+
 export function renderMarkdown(report: Report): string {
   const c = report.clusters;
   const lines = [
@@ -180,7 +184,7 @@ export function renderMarkdown(report: Report): string {
     "",
     `- mean seconds per attempted cluster: ${fmt(report.seconds.mean, 1)}`,
     `- median seconds per attempted cluster: ${fmt(report.seconds.median, 1)}`,
-    ...Object.entries(report.stageTimeShares).map(([stage, share]) => `- stage ${stage}: ${share === "undefined" ? "undefined" : `${(share * 100).toFixed(1)} %`}`),
+    ...Object.entries(report.stageTimeShares).map(([stage, share]) => `- stage ${stage}: ${percent(share)}`),
     "",
     "## Cost",
     "",

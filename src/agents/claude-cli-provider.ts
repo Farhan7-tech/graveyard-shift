@@ -497,7 +497,7 @@ interface Counts {
 
 function sumField(usage: CliResult["modelUsage"], field: string): number | null {
   const values = Object.values(usage).map((u) => u[field]);
-  if (values.length === 0 || values.some((v) => v === undefined)) return null;
+  if (values.length === 0 || values.includes(undefined)) return null;
   return values.reduce<number>((a, b) => a + (b ?? 0), 0);
 }
 

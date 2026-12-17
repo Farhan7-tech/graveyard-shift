@@ -71,7 +71,7 @@ function readEscape(s: Scanner): string {
     const hex = s.text.slice(s.index, s.index + 4);
     if (/^[0-9a-fA-F]{4}$/.test(hex)) {
       s.advance(4);
-      return String.fromCharCode(Number.parseInt(hex, 16));
+      return String.fromCodePoint(Number.parseInt(hex, 16));
     }
     return "u";
   }
@@ -81,7 +81,7 @@ function readEscape(s: Scanner): string {
       octal += s.peek();
       s.advance();
     }
-    return String.fromCharCode(Number.parseInt(octal, 8));
+    return String.fromCodePoint(Number.parseInt(octal, 8));
   }
   s.advance();
   return SIMPLE_ESCAPES[char] ?? char;
@@ -121,13 +121,20 @@ function readTextBlock(s: Scanner): string {
   return dedent(raw);
 }
 
+/** `line` without trailing spaces and tabs, found by one backward scan. */
+function stripTrailingBlanks(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === " " || line[end - 1] === "\t")) end--;
+  return line.slice(0, end);
+}
+
 function dedent(raw: string): string {
   const lines = raw.split("\n");
   const significant = lines.filter((l, i) => l.trim() !== "" || i === lines.length - 1);
   const indents = significant.map((l) => l.length - l.trimStart().length);
   const strip = indents.length === 0 ? 0 : Math.min(...indents);
-  const body = lines.map((l) => l.slice(Math.min(strip, l.length)).replace(/[ \t]+$/, "")).join("\n");
-  return body.replace(/\\(?:\r?\n)/g, "").replace(/\\(n|t|r|b|f|s|"|'|\\)/g, (_m, c: string) => SIMPLE_ESCAPES[c] ?? c);
+  const body = lines.map((l) => stripTrailingBlanks(l.slice(Math.min(strip, l.length)))).join("\n");
+  return body.replace(/\\(?:\r?\n)/g, "").replace(/\\([ntrbfs"'\\])/g, (_m, c: string) => SIMPLE_ESCAPES[c] ?? c);
 }
 
 /** All string literals in source order. Concatenated literals are reported one by one. */
