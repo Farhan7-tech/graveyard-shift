@@ -1,0 +1,58 @@
+{
+  "schema": "gs.verifier-image.v1",
+  "generatedAt": "2026-12-17T18:05:34.487Z",
+  "image": {
+    "tag": "graveyard-verifier:97e8a728b145",
+    "id": "sha256:1266964b24bb88e1a6e6d95529694652de93bf16d28c7a2604320f53c96ff3f5",
+    "sizeBytes": 433028369,
+    "created": "2026-12-17T18:05:08.818694253Z",
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "base": {
+    "reference": "maven@sha256:193ed19a4806b4bbad65b2e8a2a9bbf901b6e216eb0d5761c70c2c4537cd53d7",
+    "digest": "sha256:193ed19a4806b4bbad65b2e8a2a9bbf901b6e216eb0d5761c70c2c4537cd53d7"
+  },
+  "contentHash": {
+    "short": "97e8a728b145",
+    "combinedSha256": "97e8a728b1451912cf59b3a86b961acaffcea70a0904b92350afbe1e71ce8128",
+    "dockerfileSha256": "7b87861e8c057993767153ab2bee5e975ba8de18e94ce40ecbd426b08c8dca6a",
+    "jobScriptSha256": "ff8bc3e6d8ea35caf45cfa18b219b3b4822b31469b77c51495320cef95bf1368",
+    "configSha256": "e7279409bf045e1b5e916998cb9341fad3b3d557d2f49bc2da1a1cddc325245d"
+  },
+  "target": {
+    "repository": "https://github.com/Farhan7-tech/commons-validator",
+    "baseCommit": "75d197070fe8e640b02518065ca4d2ee997df575",
+    "sourceTarBytes": 2426880,
+    "sourceTarSha256": "fb2c7f2a4f0786d078e93d899a13dc2e14d6869892408ea3796749c5272eeafa"
+  },
+  "versions": {
+    "base_image": "maven@sha256:193ed19a4806b4bbad65b2e8a2a9bbf901b6e216eb0d5761c70c2c4537cd53d7",
+    "base_commit": "75d197070fe8e640b02518065ca4d2ee997df575",
+    "pit": "1.31.0",
+    "pit_junit5_plugin": "1.2.3",
+    "commons_text": "1.14.0",
+    "commons_lang3": "3.18.0",
+    "java": "openjdk version \"21.0.7\" 2025-04-15 LTS",
+    "maven": "Apache Maven 3.9.10 (5f519b97e944483d878815739f519b2eade0a91d)"
+  },
+  "settings": {
+    "targetClasses": [
+      "org.apache.commons.validator.routines.checkdigit.*",
+      "org.apache.commons.validator.routines.ISBNValidator",
+      "org.apache.commons.validator.routines.ISSNValidator",
+      "org.apache.commons.validator.routines.ISINValidator",
+      "org.apache.commons.validator.routines.IBANValidator",
+      "org.apache.commons.validator.routines.CodeValidator",
+      "org.apache.commons.validator.routines.CreditCardValidator",
+      "org.apache.commons.validator.routines.InetAddressValidator"
+    ],
+    "targetTests": "org.apache.commons.validator.routines.*",
+    "mutators": "DEFAULTS",
+    "threads": 4,
+    "fullMutationMatrix": true
+  },
+  "docker": {
+    "serverVersion": "28.3.0"
+  }
+}
