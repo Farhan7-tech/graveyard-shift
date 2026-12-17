@@ -8,20 +8,20 @@ const OUTPUT = "evidence/tirion-sessions.jsonl";
 function main(): number {
   const { values } = parseArgs({
     options: {
-      result: { type: "string" },
       task: { type: "string" },
       started: { type: "string" },
       finished: { type: "string" },
       files: { type: "string", default: "" },
     },
   });
-  if (!values.result || !values.task || !values.started || !values.finished) {
+  if (!values.task || !values.started || !values.finished) {
     console.error(
-      "usage: record-tirion-session --result <file> --task <label> --started <ISO UTC> --finished <ISO UTC> --files <a,b>",
+      "usage: record-tirion-session --task <label> --started <ISO UTC> --finished <ISO UTC> --files <a,b> < result.json",
     );
     return 2;
   }
-  const parsed: unknown = JSON.parse(readFileSync(values.result, "utf8"));
+  // The Tirion result JSON arrives on standard input, so no argument reaches the filesystem.
+  const parsed: unknown = JSON.parse(readFileSync(0, "utf8"));
   const record = buildTirionSessionRecord(parsed, {
     task: values.task,
     started: values.started,

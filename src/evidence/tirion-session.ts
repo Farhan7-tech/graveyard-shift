@@ -1,4 +1,20 @@
-import { redactSecrets } from "../env.js";
+import { redactDeep, redactSecrets } from "../env.js";
+
+/** Allowlisted permission summary; nothing else from result.permissions is kept. */
+export interface TirionPermissions {
+  readonly mode: string | null;
+  readonly auto_approved: number | null;
+  readonly denied: number | null;
+}
+
+/** Allowlisted numeric token counts from result.usage.turn. */
+export interface TirionUsageTurn {
+  readonly input_tokens?: number;
+  readonly output_tokens?: number;
+  readonly reasoning_output_tokens?: number;
+  readonly cached_input_tokens?: number;
+  readonly cache_write_input_tokens?: number;
+}
 
 /** One sanitized line of evidence/tirion-sessions.jsonl. */
 export interface TirionSessionRecord {
@@ -18,8 +34,8 @@ export interface TirionSessionRecord {
     readonly errors: number | null;
     readonly denials: number | null;
   };
-  readonly permissions: unknown;
-  readonly usage_turn: unknown;
+  readonly permissions: TirionPermissions | null;
+  readonly usage_turn: TirionUsageTurn | null;
   readonly cost_usd: number | null;
   readonly changed_files: readonly string[];
 }
@@ -73,7 +89,42 @@ export function servedModels(providerRequests: unknown): string[] {
       }
     }
   }
-  return [...models].sort();
+  // Code-unit order: deterministic and independent of the machine's locale.
+  // Entries come from a Set, so two elements are never equal.
+  return [...models].sort((a, b) => (a < b ? -1 : 1));
+}
+
+const USAGE_TURN_KEYS = [
+  "input_tokens",
+  "output_tokens",
+  "reasoning_output_tokens",
+  "cached_input_tokens",
+  "cache_write_input_tokens",
+] as const;
+
+function pickPermissions(value: unknown): TirionPermissions | null {
+  if (!isObject(value)) {
+    return null;
+  }
+  return {
+    mode: str(value["mode"]),
+    auto_approved: num(value["auto_approved"]),
+    denied: num(value["denied"]),
+  };
+}
+
+function pickUsageTurn(value: unknown): TirionUsageTurn | null {
+  if (!isObject(value)) {
+    return null;
+  }
+  const picked: { -readonly [K in keyof TirionUsageTurn]: number } = {};
+  for (const key of USAGE_TURN_KEYS) {
+    const count = num(value[key]);
+    if (count !== null) {
+      picked[key] = count;
+    }
+  }
+  return picked;
 }
 
 /** Converts micro-USD to USD, or null when absent. Never guesses. */
@@ -124,8 +175,8 @@ export function buildTirionSessionRecord(result: unknown, input: RecordInputs): 
       errors: num(tools["errors"]),
       denials: num(tools["denials"]),
     },
-    permissions: result["permissions"] ?? null,
-    usage_turn: usage["turn"] ?? null,
+    permissions: pickPermissions(result["permissions"]),
+    usage_turn: pickUsageTurn(usage["turn"]),
     cost_usd: microsToUsd(session["estimated_usd_micros"]),
     changed_files: sanitizeChangedFiles(input.files),
   };
@@ -134,7 +185,9 @@ export function buildTirionSessionRecord(result: unknown, input: RecordInputs): 
 
 /** Serializes a record as one redacted JSON line (without trailing newline). */
 export function toJsonLine(record: TirionSessionRecord): string {
-  return redactSecrets(JSON.stringify(record));
+  // First layer: redact unescaped leaves and keys. Second layer: redact the
+  // serialized text, which also catches tokens that follow an escape like \n.
+  return redactSecrets(JSON.stringify(redactDeep(record)));
 }
 
 /** True when `existingJsonl` already holds a record with this session_id. */

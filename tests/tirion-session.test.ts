@@ -70,6 +70,56 @@ describe("buildTirionSessionRecord", () => {
     expect(record.usage_turn).toBeNull();
   });
 
+  it("allowlists permissions and usage_turn fields", () => {
+    const record = buildTirionSessionRecord(
+      {
+        schema_version: 1,
+        session_id: "s",
+        permissions: {
+          mode: "allow-and-record",
+          auto_approved: 2,
+          denied: "x",
+          rules: [{ path: "C:\\secret" }],
+          nested: { leak: "yes" },
+        },
+        usage: {
+          turn: {
+            input_tokens: 1,
+            output_tokens: 2,
+            reasoning_output_tokens: 3,
+            cached_input_tokens: 4,
+            cache_write_input_tokens: 5,
+            prompt: "leak",
+            details: { leak: 1 },
+            total_tokens: 99,
+            bad: "7",
+          },
+        },
+      },
+      input,
+    );
+    expect(record.permissions).toEqual({ mode: "allow-and-record", auto_approved: 2, denied: null });
+    expect(record.usage_turn).toEqual({
+      input_tokens: 1,
+      output_tokens: 2,
+      reasoning_output_tokens: 3,
+      cached_input_tokens: 4,
+      cache_write_input_tokens: 5,
+    });
+    const line = toJsonLine(record);
+    expect(line).not.toContain("leak");
+    expect(line).not.toContain("secret");
+  });
+
+  it("sets permissions and usage_turn to null when they are not objects", () => {
+    const record = buildTirionSessionRecord(
+      { schema_version: 1, session_id: "s", permissions: "x", usage: { turn: [1] } },
+      input,
+    );
+    expect(record.permissions).toBeNull();
+    expect(record.usage_turn).toBeNull();
+  });
+
   it("rejects bad input", () => {
     expect(() => buildTirionSessionRecord(null, input)).toThrow(/object/);
     expect(() => buildTirionSessionRecord({ schema_version: 2 }, input)).toThrow(/schema_version/);
@@ -88,6 +138,11 @@ describe("helpers", () => {
     expect(
       servedModels([{ served_model: "b" }, { served_model: "a" }, { served_model: "b" }, { served_model: "" }, { lane: "x" }, { served_model: 3 }, null, "s"]),
     ).toEqual(["a", "b"]);
+    expect(servedModels([{ served_model: "b" }, { served_model: "B" }, { served_model: "a" }])).toEqual([
+      "B",
+      "a",
+      "b",
+    ]);
     expect(servedModels(undefined)).toEqual([]);
     expect(servedModels({})).toEqual([]);
   });
@@ -102,6 +157,19 @@ describe("helpers", () => {
     const secret = "gh" + "p_" + "A1b2C3d4E5".repeat(3);
     const line = toJsonLine(buildTirionSessionRecord(result, { ...input, task: `x ${secret}` }));
     expect(line).not.toContain(secret);
+  });
+
+  it("redacts secrets after newline, tab and in keys and nested values", () => {
+    const secret = "gh" + "p_" + "A1b2C3d4E5".repeat(3);
+    const line = toJsonLine(
+      buildTirionSessionRecord(result, {
+        ...input,
+        task: `a\n${secret}`,
+        files: [`dir/x\t${secret}.ts`, `${secret}/y.ts`],
+      }),
+    );
+    expect(line).not.toContain(secret);
+    expect(line).not.toContain("A1b2C3d4E5A1b2C3d4E5");
   });
 
   it("detects duplicate session ids", () => {
