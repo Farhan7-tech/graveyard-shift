@@ -18,7 +18,7 @@ import { redactSecrets } from "../env.js";
 import { isRecord } from "../json.js";
 import { resolveInWorkspace } from "../fs/workspace.js";
 import { parseAuditVerdict, type AuditVerdict } from "../contracts.js";
-import { parseMutationsXml } from "../pit/parse.js";
+import { parseMutationsXml, pitReportProblem } from "../pit/parse.js";
 import {
   ARTIFACT_PATHS,
   BASELINE_CLASS_SCHEMA,
@@ -320,7 +320,8 @@ function checkPitArchive(ctx: IntegrityContext): void {
   const { body } = ctx.doc;
   try {
     const report = parseMutationsXml(xml);
-    if (report.partial === true) fail(ctx, "verification PIT report is partial");
+    const incomplete = pitReportProblem(report);
+    if (incomplete !== null) fail(ctx, `verification PIT report is unusable: ${incomplete}`);
     const byKey = new Map(report.mutations.map((m) => [m.key, m]));
     for (const m of [...body.claimed, ...body.remaining]) {
       const found = byKey.get(m.key);

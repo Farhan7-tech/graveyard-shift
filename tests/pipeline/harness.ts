@@ -99,7 +99,7 @@ function xmlOf(kills: readonly number[]): string {
         killingTests: killedNow ? NEW_KILLER : s.status === "KILLED" ? OLD_KILLER : "",
       });
     }),
-    " partial='false'",
+    " partial='true'",
   );
 }
 

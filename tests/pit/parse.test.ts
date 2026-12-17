@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { MUTATION_STATUSES, PitParseError, parseMutationsXml } from "../../src/pit/parse.js";
+import { MUTATION_STATUSES, PitParseError, parseMutationsXml, pitReportProblem } from "../../src/pit/parse.js";
 import { ALL_STATUSES, MUTATORS, mutationXml, reportXml, withoutField } from "./fixtures.js";
+
+describe("pitReportProblem", () => {
+  const problemOf = (xml: string): string | null => pitReportProblem(parseMutationsXml(xml));
+
+  it("ignores partial='true', which PIT 1.31 writes into complete reports", () => {
+    expect(problemOf(reportXml([mutationXml()], " partial='true'"))).toBeNull();
+    expect(problemOf(reportXml([mutationXml()], " partial='false'"))).toBeNull();
+  });
+
+  it("rejects a report with no mutation or with an unfinished one", () => {
+    expect(problemOf(reportXml([]))).toMatch(/no mutations/);
+    expect(problemOf(reportXml([mutationXml(), mutationXml({ status: "NOT_STARTED", indexes: ["6"] })]))).toMatch(/incomplete/);
+    expect(problemOf(reportXml([mutationXml({ status: "STARTED" })]))).toMatch(/incomplete/);
+  });
+});
 
 describe("parseMutationsXml", () => {
   it("parses every known status and keeps each distinct", () => {

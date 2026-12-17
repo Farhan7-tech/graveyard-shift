@@ -37,7 +37,7 @@ import type {
 import { AGENTS, DISPOSITIONS, SOURCE_KINDS } from "../contracts.js";
 import { writeFileAtomic } from "../fs/atomic.js";
 import { isRecord } from "../json.js";
-import { parseMutationsXml } from "../pit/parse.js";
+import { parseMutationsXml, pitReportProblem } from "../pit/parse.js";
 import { canonicalize } from "./jcs.js";
 
 export const CERTIFICATE_SCHEMA = "gs.certificate.v1";
@@ -582,7 +582,8 @@ function checkBaselineEntries(input: CertificateInput, problems: string[]): void
 function checkPitXml(input: CertificateInput, all: readonly CertificateMutation[], problems: string[]): void {
   try {
     const report = parseMutationsXml(input.pitXml);
-    requireValue(report.partial !== true, "the verification PIT report is partial", problems);
+    const incomplete = pitReportProblem(report);
+    requireValue(incomplete === null, `the verification PIT report is unusable: ${incomplete ?? ""}`, problems);
     const byKey = new Map(report.mutations.map((m) => [m.key, m]));
     for (const m of all) {
       const found = byKey.get(m.key);

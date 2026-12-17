@@ -176,7 +176,7 @@ export function makePitXml(): string {
     indexes: ["9"],
     killingTests: "",
   });
-  return reportXml([claimed, remaining], " partial='false'");
+  return reportXml([claimed, remaining], " partial='true'");
 }
 
 function baselineEntry(m: MutationRef): BaselineEntry {

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@future-agi/omega-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,12 +7,14 @@ import type { CostRecord } from "../../src/contracts.js";
 import { CostLedger } from "../../src/cost/ledger.js";
 import { main } from "../../src/pipeline/crew-cli.js";
 import { CostRecorder } from "../../src/pipeline/costs.js";
+import { readBaselineFile } from "../../src/pipeline/baseline-step.js";
 import { createTestCommit } from "../../src/pipeline/git.js";
 import { extractMethodSource } from "../../src/pipeline/method-source.js";
 import { OutcomesStore } from "../../src/pipeline/outcomes.js";
 import { applyFilters, buildPlan } from "../../src/pipeline/plan.js";
 import { computeReport, divide, median, renderMarkdown } from "../../src/pipeline/report.js";
 import { git, makeRepo, makeTempDir, removeDir } from "../helpers/fixture.js";
+import { reportXml } from "../pit/fixtures.js";
 import { baselineXml, makeHarness } from "./harness.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
@@ -203,7 +205,23 @@ describe("the work plan", () => {
     expect(applyFilters(plan.all, { classes: ["Other"] })).toHaveLength(0);
     const id = plan.all[1]?.cluster.id;
     expect(applyFilters(plan.all, { classes: [], cluster: id }).map((c) => c.cluster.id)).toEqual([id]);
-    expect(() => buildPlan(baselineXml().replace("partial='false'", "partial='true'"), "camp", { classes: [] })).toThrow("partial");
+    // The harness report carries partial='true', as every PIT 1.31 report does, and still plans.
+    expect(baselineXml()).toContain("partial='true'");
+    expect(() => buildPlan(baselineXml().replace("status='KILLED'", "status='NOT_STARTED'"), "camp", { classes: [] })).toThrow("incomplete");
+    expect(() => buildPlan(reportXml([]), "camp", { classes: [] })).toThrow("no mutations");
+  });
+
+  it("reads a baseline from a file, a directory holding mutations.xml, or one holding pit/mutations.xml", () => {
+    writeFileSync(join(dir, "flat.xml"), "flat");
+    mkdirSync(join(dir, "direct"));
+    writeFileSync(join(dir, "direct", "mutations.xml"), "direct");
+    mkdirSync(join(dir, "nested", "pit"), { recursive: true });
+    writeFileSync(join(dir, "nested", "pit", "mutations.xml"), "nested");
+    mkdirSync(join(dir, "empty"));
+    expect(readBaselineFile(dir, "flat.xml")).toBe("flat");
+    expect(readBaselineFile(dir, "direct")).toBe("direct");
+    expect(readBaselineFile(dir, "nested")).toBe("nested");
+    expect(() => readBaselineFile(dir, "empty")).toThrow(/no mutations\.xml/);
   });
 });
 

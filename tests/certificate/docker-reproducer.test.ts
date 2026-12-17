@@ -343,15 +343,22 @@ describe("reading phase results", () => {
     expect(counts).toEqual({ testsRun: 2, failures: 3, errors: 0, skipped: 0, testNames: ["a()", "b()"] });
   });
 
-  it("rejects a compile failure, a missing report, a failed PIT step, a partial and an unreadable report", () => {
+  it("rejects a compile failure, a missing report, a failed PIT step, an incomplete and an unreadable report", () => {
     const broken = phase("original", [["compile", 1]], { "logs/compile.log": "[ERROR] cannot find symbol\n" });
     expect(() => observeOriginal(broken, TEST_CLASS)).toThrow(/does not compile[\s\S]*cannot find symbol/);
     const noReport = phase("original", [["compile", 0], ["surefire-1", 0], ["surefire-2", 0], ["surefire-3", 0]], {});
     expect(() => observeOriginal(noReport, TEST_CLASS)).toThrow(/expected exactly one/);
     const failedPit = phase("pit", [["compile", 0], ["pit", 1]], { "logs/pit.log": "[ERROR] boom\n" });
     expect(() => observePit(failedPit, "base")).toThrow(/PIT failed/);
-    const partial = phase("pit", [["compile", 0], ["pit", 0]], { "pit/mutations.xml": reportXml([mutation(1, "KILLED", "t")]) });
-    expect(() => observePit(partial, "base")).toThrow(/partial/);
+    // PIT 1.31 writes partial='true' into complete reports too (reportXml's default), so that alone is accepted.
+    const flagged = phase("pit", [["compile", 0], ["pit", 0]], { "pit/mutations.xml": reportXml([mutation(1, "KILLED", "t")]) });
+    expect(observePit(flagged, "base")).toHaveLength(1);
+    const unfinished = phase("pit", [["compile", 0], ["pit", 0]], {
+      "pit/mutations.xml": reportXml([mutation(1, "KILLED", "t"), mutation(2, "NOT_STARTED")]),
+    });
+    expect(() => observePit(unfinished, "base")).toThrow(/incomplete/);
+    const empty = phase("pit", [["compile", 0], ["pit", 0]], { "pit/mutations.xml": reportXml([]) });
+    expect(() => observePit(empty, "base")).toThrow(/no mutations/);
     const unreadable = phase("pit", [["compile", 0], ["pit", 0]], { "pit/mutations.xml": "<mutations><mutation/></mutations>" });
     expect(() => observePit(unreadable, "base")).toThrow(/cannot be read/);
   });

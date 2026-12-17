@@ -8,7 +8,7 @@
 import { MAX_CLUSTER_MUTATIONS, parseCluster, type Cluster, type MutationRef } from "../contracts.js";
 import { buildWorkItems, selectCandidates, type WorkItem } from "../pit/baseline.js";
 import { shortId } from "../pit/identity.js";
-import { parseMutationsXml, type PitMutation } from "../pit/parse.js";
+import { parseMutationsXml, pitReportProblem, type PitMutation } from "../pit/parse.js";
 import { workItemId } from "../store/ids.js";
 
 export interface PlanFilters {
@@ -101,7 +101,8 @@ export function applyFilters(clusters: readonly PlannedCluster[], filters: PlanF
 /** Builds the plan of a campaign from the text of a baseline `mutations.xml`. */
 export function buildPlan(xml: string, campaignId: string, filters: PlanFilters): WorkPlan {
   const report = parseMutationsXml(xml);
-  if (report.partial === true) throw new PlanError("the baseline PIT report is partial; run the baseline again");
+  const problem = pitReportProblem(report);
+  if (problem !== null) throw new PlanError(`the baseline is not usable: ${problem}; run the baseline again`);
   const candidates = selectCandidates(report.mutations);
   const items = orderClusters(buildWorkItems(candidates, MAX_CLUSTER_MUTATIONS));
   const all = items.map((item) => {

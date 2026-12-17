@@ -302,6 +302,21 @@ export function parseMutationsXml(xml: string): PitReport {
   return { partial, mutations, unknownFields: [...unknown].sort(compareCodeUnits) };
 }
 
+/**
+ * Why a parsed report cannot be trusted as a complete run, or null when it can.
+ *
+ * The root attribute `partial` is NOT a completeness signal: PIT 1.31 writes `partial="true"` into every XML report of
+ * its command line, including complete ones (their counts match PIT's own console summary). So it is ignored here.
+ * Truncated XML is already rejected by the parser. A report is incomplete when it holds no mutation at all, or any
+ * mutation that never finished (NOT_STARTED or STARTED).
+ */
+export function pitReportProblem(report: PitReport): string | null {
+  if (report.mutations.length === 0) return "the PIT report holds no mutations";
+  const unfinished = report.mutations.filter((m) => m.status === "NOT_STARTED" || m.status === "STARTED").length;
+  if (unfinished > 0) return `the PIT report is incomplete: ${unfinished} mutation(s) are NOT_STARTED or STARTED`;
+  return null;
+}
+
 function parseXmlDocument(xml: string): unknown {
   const parser = new XMLParser({
     ignoreAttributes: false,

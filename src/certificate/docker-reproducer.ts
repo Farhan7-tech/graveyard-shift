@@ -19,7 +19,7 @@ import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import { compareCodeUnits } from "../compare.js";
 import { resolveInWorkspace } from "../fs/workspace.js";
-import { parseMutationsXml, PitParseError } from "../pit/parse.js";
+import { parseMutationsXml, pitReportProblem, PitParseError } from "../pit/parse.js";
 import type { TargetConfig } from "../pit/target.js";
 import { gitExecutable } from "../tools/executables.js";
 import {
@@ -374,8 +374,9 @@ export function observePit(result: PhaseCompleted, label: string): ObservedMutat
   }
   try {
     const report = parseMutationsXml(file.data.toString("utf8"));
-    if (report.partial === true) {
-      throw new Error(`the PIT report is partial (${label})`);
+    const incomplete = pitReportProblem(report);
+    if (incomplete !== null) {
+      throw new Error(`${incomplete} (${label})`);
     }
     return report.mutations.map((m) => ({ key: m.key, status: m.status, killingTests: m.killingTests }));
   } catch (error) {

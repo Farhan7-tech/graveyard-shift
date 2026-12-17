@@ -20,11 +20,15 @@ export class BaselineError extends Error {
   override readonly name = "BaselineError";
 }
 
-/** Text of a baseline report named in the work root: an XML file, or a directory holding pit/mutations.xml. */
+/** Text of a baseline report named in the work root: an XML file, or a directory holding mutations.xml or pit/mutations.xml. */
 export function readBaselineFile(workRoot: string, name: string): string {
   const path = resolveInWorkspace(workRoot, name);
   if (!existsSync(path)) throw new BaselineError(`The baseline ${name} does not exist in the work root.`);
-  const file = statSync(path).isDirectory() ? join(path, "pit", "mutations.xml") : path;
+  let file = path;
+  if (statSync(path).isDirectory()) {
+    const direct = join(path, "mutations.xml");
+    file = existsSync(direct) ? direct : join(path, "pit", "mutations.xml");
+  }
   if (!existsSync(file)) throw new BaselineError(`The baseline ${name} holds no mutations.xml.`);
   return readFileSync(file, "utf8");
 }

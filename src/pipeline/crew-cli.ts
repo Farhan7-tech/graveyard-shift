@@ -31,7 +31,7 @@ const USAGE = `Usage:
   crew report --state <name> [--format json|markdown|both]
 
 --state, --target and --baseline are names inside the work root (GRAVEYARD_WORK_ROOT, or .work). --baseline names a
-PIT mutations.xml (or a directory holding pit/mutations.xml), or "fresh" to run the container baseline phase.
+PIT mutations.xml (or a directory holding mutations.xml or pit/mutations.xml), or "fresh" to run the container baseline phase.
 --hold exists only for recovery drills: the process stops at that point and waits to be killed. Steps: baseline,
 writer, verify, certify; points: before-effect, after-effect.`;
 
