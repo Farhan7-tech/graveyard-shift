@@ -9,7 +9,13 @@ import {
   type CertificateBody,
   type CertificateFile,
 } from "../../src/certificate/certificate.js";
-import type { ObservedMutation, ReproduceObservation, ReproducePort, ReproduceRequest } from "../../src/certificate/reproduce-port.js";
+import {
+  ReproduceInfrastructureError,
+  type ObservedMutation,
+  type ReproduceObservation,
+  type ReproducePort,
+  type ReproduceRequest,
+} from "../../src/certificate/reproduce-port.js";
 import { findCertificateDir, formatReport, verifyCertificate, verifyIntegrity, loadCertificate } from "../../src/certificate/verify.js";
 import { WorkspacePathError } from "../../src/fs/workspace.js";
 import { makeTempDir, removeDir } from "../helpers/fixture.js";
@@ -217,6 +223,14 @@ describe("REPRODUCED", () => {
     const report = await run(null);
     expect(report.integrity.status).toBe("PASS");
     expect(report.reproduced.status).toBe("UNAVAILABLE");
+    expect(report.exitCode).toBe(1);
+  });
+
+  it("reports an infrastructure failure of the port as could not run, neither reproduced nor mismatched", async () => {
+    const report = await run(port(() => new ReproduceInfrastructureError("docker is not running")));
+    expect(report.reproduced.status).toBe("UNAVAILABLE");
+    expect(report.reproduced.lines.join("\n")).toContain("could not run: docker is not running");
+    expect(report.reproduced.lines.join("\n")).not.toContain("MISMATCH");
     expect(report.exitCode).toBe(1);
   });
 

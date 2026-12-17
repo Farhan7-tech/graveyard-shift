@@ -254,14 +254,43 @@ function renderMessage(message: Message): string {
   return `[user]\n${textOf(message)}`;
 }
 
+function placeholderFor(schema: unknown): JsonValue {
+  const type = isRecord(schema) ? schema["type"] : undefined;
+  if (type === "integer" || type === "number") return 1;
+  if (type === "boolean") return true;
+  if (type === "array") return ["<text>"];
+  return "<text>";
+}
+
+/** A sample `arguments` object built from the schema: the required properties, or the first one when none is required. */
+function exampleArguments(schema: JsonObject): JsonObject {
+  const properties = isRecord(schema["properties"]) ? schema["properties"] : {};
+  const required = Array.isArray(schema["required"]) ? schema["required"].filter((k): k is string => typeof k === "string") : [];
+  const names = required.length > 0 ? required : Object.keys(properties).slice(0, 1);
+  const example: Record<string, JsonValue> = {};
+  for (const name of names) example[name] = placeholderFor(properties[name]);
+  return example;
+}
+
+function describeTool(tool: { name: string; description: string; inputSchema: JsonObject }): string {
+  const call = { tool_call: { name: tool.name, arguments: exampleArguments(tool.inputSchema) } };
+  return [
+    `- ${tool.name}: ${tool.description}`,
+    `  arguments schema: ${JSON.stringify(tool.inputSchema)}`,
+    `  example call: ${JSON.stringify(call)}`,
+  ].join("\n");
+}
+
 function protocolText(tools: readonly { name: string; description: string; inputSchema: JsonObject }[]): string {
-  const lines = tools.map((t) => `- ${t.name}: ${t.description}\n  arguments schema: ${JSON.stringify(t.inputSchema)}`);
   return [
     "Tool protocol. Reply with exactly one JSON object and nothing else:",
     '- {"tool_call": {"name": <tool name>, "arguments": {...}}} to call ONE tool; its result is returned to you next;',
     '- {"final": <your final answer, in the format your instructions require>} once you can answer.',
+    "Every tool listed below is available in every turn until you give your final answer. Never write that a tool was unavailable, " +
+      "and never present work as done by a tool you did not call: when you need a tool, call it.",
+    'A failed call comes back as {"ok":false,"error":...} with the correct usage: read it, fix the arguments and call again.',
     "Available tools:",
-    ...lines,
+    ...tools.map(describeTool),
   ].join("\n");
 }
 

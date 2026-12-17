@@ -5,23 +5,25 @@
  *
  * <certificate-name> and --clone are names inside the work root (environment variable GRAVEYARD_WORK_ROOT,
  * default .work under the current directory), never free paths. A certificate is looked up in the work root and
- * then in the repository's certificates/ folder. REPRODUCED needs Docker, the verifier image (or its Dockerfile)
- * and the reproduction adapter src/certificate/reproduce-adapter.ts; no model call and no credential is used.
+ * then in the repository's certificates/ folder. REPRODUCED needs Git, Docker and the verifier image (or the
+ * archived Dockerfile to build it, which needs the network once); no model call and no credential is used.
+ * When Git or Docker cannot do their part, REPRODUCED is reported as "could not run", never as reproduced.
  *
  * Exit codes: 0 INTEGRITY and REPRODUCED passed (INTEGRITY alone with --integrity-only), 1 a check failed or
  * could not run, 2 usage error.
  */
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { findCertificateDir, formatReport, loadCertificate, verifyCertificate } from "../src/certificate/verify.js";
+import { createDockerReproducer } from "../src/certificate/docker-reproducer.js";
 import type { ReproducePort } from "../src/certificate/reproduce-port.js";
+import { findCertificateDir, formatReport, loadCertificate, verifyCertificate } from "../src/certificate/verify.js";
 import { resolveInWorkspace, WorkspacePathError, workRoot } from "../src/fs/workspace.js";
 import { workDirProblem } from "../src/pit/maven.js";
+import { parseTargetConfig } from "../src/pit/target.js";
 
 const USAGE = "usage: verify-certificate <certificate-name> [--integrity-only] [--clone <name>]";
-const ADAPTER = ["src", "certificate", "reproduce-adapter.ts"];
 
 class UsageError extends Error {}
 
@@ -29,21 +31,11 @@ function repositoryRoot(): string {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..");
 }
 
-/**
- * Loads the adapter the integration step provides. It must export `createReproducePort(): ReproducePort`.
- * Returns null when it is not installed; the verifier then reports REPRODUCED as unavailable (never as passed).
- */
-async function loadPort(root: string): Promise<ReproducePort | null> {
-  const file = join(root, ...ADAPTER);
-  if (!existsSync(file)) {
-    return null;
-  }
-  const module: unknown = await import(pathToFileURL(file).href);
-  const factory = (module as { createReproducePort?: unknown }).createReproducePort;
-  if (typeof factory !== "function") {
-    throw new Error(`${ADAPTER.join("/")} does not export createReproducePort()`);
-  }
-  return (factory as () => ReproducePort)();
+/** The Git and Docker backed port. The target configuration is read only if the image has to be built. */
+function dockerPort(root: string): ReproducePort {
+  return createDockerReproducer({
+    loadConfig: () => parseTargetConfig(JSON.parse(readFileSync(join(root, "config", "target.json"), "utf8"))),
+  });
 }
 
 function parseCommandLine(argv: readonly string[]): { name: string; integrityOnly: boolean; clone: string | null } {
@@ -83,7 +75,7 @@ async function main(): Promise<number> {
   let port: ReproducePort | null = null;
   let workDir: string | null = null;
   if (!args.integrityOnly) {
-    port = await loadPort(root);
+    port = dockerPort(root);
     const doc = loadCertificate(certDir);
     workDir = typeof doc === "string" ? null : freshWorkDir(doc.certificate_id);
   }

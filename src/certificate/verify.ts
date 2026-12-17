@@ -37,7 +37,12 @@ import {
   type CertificateMutation,
 } from "./certificate.js";
 import { canonicalize } from "./jcs.js";
-import type { ReproduceObservation, ReproducePort, ReproduceRequest } from "./reproduce-port.js";
+import {
+  ReproduceInfrastructureError,
+  type ReproduceObservation,
+  type ReproducePort,
+  type ReproduceRequest,
+} from "./reproduce-port.js";
 
 export type ResultStatus = "PASS" | "FAIL" | "NOT RUN" | "UNAVAILABLE";
 
@@ -521,7 +526,14 @@ async function verifyReproduced(certDir: string, doc: CertificateFile, options: 
       ],
     };
   } catch (error) {
-    return { status: "FAIL", lines: [`reproduction failed: ${redactSecrets(error instanceof Error ? error.message : String(error))}`] };
+    const message = redactSecrets(error instanceof Error ? error.message : String(error));
+    if (error instanceof ReproduceInfrastructureError) {
+      return {
+        status: "UNAVAILABLE",
+        lines: [`could not run: ${message}`, "nothing was reproduced and nothing was contradicted; fix the environment and run it again"],
+      };
+    }
+    return { status: "FAIL", lines: [`reproduction failed: ${message}`] };
   }
 }
 
