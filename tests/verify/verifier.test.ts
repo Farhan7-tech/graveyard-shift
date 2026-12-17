@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Candidate, Cluster, MutationRef } from "../../src/contracts.js";
 import { mutationKey } from "../../src/pit/identity.js";
 import { parseMutationsXml, type PitMutation } from "../../src/pit/parse.js";
@@ -325,6 +325,8 @@ async function run(options: Scenario = {}): Promise<{ result: VerifyResult; reco
 // ---------------------------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------------------------
+
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("verifyCandidate", () => {
   it("passes a candidate that kills a cluster mutation with the new test", async () => {

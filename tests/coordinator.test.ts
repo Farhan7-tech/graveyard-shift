@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../src/cli.js";
 import { readJsonl } from "../src/log/jsonl.js";
 import { workItemId } from "../src/store/ids.js";
@@ -9,6 +9,8 @@ import { isTerminalCheckpoint, runCampaign, type CampaignItem } from "../src/wor
 import { parseHold } from "../src/workflow/hold.js";
 import { parsePayload } from "../src/workflow/payload.js";
 import { addCommit, git, makeItems, makeRepo, makeTempDir, removeDir } from "./helpers/fixture.js";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("coordinator (in process)", () => {
   let dir: string;

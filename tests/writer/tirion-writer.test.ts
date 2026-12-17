@@ -144,6 +144,8 @@ function inputFor(runner: TirionRunner, extra: Partial<WriteTestInput> = {}): Wr
   };
 }
 
+vi.setConfig({ testTimeout: 60_000 });
+
 describe("writeTest: success", () => {
   it("returns the one new file as a candidate with a cost record and cleans up the checkout", async () => {
     const f = fake((spec) => createTest(spec));

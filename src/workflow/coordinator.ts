@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentWorkflowCheckpoint } from "@future-agi/omega-core";
+import type { AgentWorkflow, AgentWorkflowCheckpoint, AgentWorkflowRunner } from "@future-agi/omega-core";
 import { redactSecrets } from "../env.js";
 import type { JsonValue } from "../json.js";
-import { JsonlLog, readJsonl } from "../log/jsonl.js";
+import { JsonlLog, readJsonl, type JsonlLogOptions } from "../log/jsonl.js";
 import { Ledger, StaleLeaseError, type Fence, type WorkItem } from "../store/ledger.js";
-import { DrillHold, type HoldSpec } from "./hold.js";
+import { DrillHold, type HoldAction, type HoldSpec } from "./hold.js";
 import { buildItemWorkflow, createItemRunner } from "./item-workflow.js";
 import type { ItemContext } from "./step-runner.js";
 
@@ -15,12 +15,42 @@ export interface CampaignItem {
   readonly payload: JsonValue;
 }
 
+/** What the coordinator hands to the optional hooks of a campaign run. */
+export interface CampaignEnv {
+  readonly ledger: Ledger;
+  readonly fence: Fence;
+  readonly log: JsonlLog;
+  readonly stateDir: string;
+  readonly hold: DrillHold;
+}
+
+/** A different item workflow: its graph and how its runner is built for one item. */
+export interface ItemRuntime {
+  readonly workflow: AgentWorkflow;
+  readonly createRunner: (ctx: ItemContext) => AgentWorkflowRunner | Promise<AgentWorkflowRunner>;
+}
+
 export interface CoordinatorOptions {
   readonly campaignId: string;
   readonly items: readonly CampaignItem[];
   readonly stateDir: string;
   /** Recovery drill only. */
   readonly hold?: HoldSpec;
+  /** Test seam: runs at the hold point instead of waiting forever (throw to simulate a crash). */
+  readonly holdAction?: HoldAction;
+  /** Replaces the built-in item workflow (select, verify, publish, report). */
+  readonly runtime?: ItemRuntime;
+  /** Builds the run log, for a log that also shows its records live. */
+  readonly createLog?: (path: string, options: JsonlLogOptions) => JsonlLog;
+  /**
+   * Called once the lease is held and dead attempts are marked unknown, before items are enqueued. It may do
+   * campaign-level work (itself durable) and returns more items to enqueue after `items`.
+   */
+  readonly prepare?: (env: CampaignEnv) => Promise<readonly CampaignItem[]>;
+  /** Process only the items named by `items` and `prepare`, not every item the ledger holds for the campaign. */
+  readonly onlyListed?: boolean;
+  /** Asked before each item; a text answer stops the campaign (the item and the rest stay queued) and is logged. */
+  readonly admit?: (item: WorkItem, env: CampaignEnv) => string | undefined;
   readonly leaseTtlMs?: number;
   /** How long to wait for a live owner's lease before giving up. Defaults to the lease TTL plus one second. */
   readonly leaseWaitMs?: number;
@@ -71,8 +101,14 @@ function errorText(error: unknown): string {
 }
 
 /** Opens the run log and the ledger; the log is closed again if the ledger cannot be opened. */
-function openLogAndLedger(stateDir: string, runId: string, campaignId: string): { log: JsonlLog; ledger: Ledger } {
-  const log = new JsonlLog(join(stateDir, LOG_FILE), { runId, campaign: campaignId });
+function openLogAndLedger(
+  stateDir: string,
+  runId: string,
+  campaignId: string,
+  createLog: CoordinatorOptions["createLog"],
+): { log: JsonlLog; ledger: Ledger } {
+  const logOptions: JsonlLogOptions = { runId, campaign: campaignId };
+  const log = createLog === undefined ? new JsonlLog(join(stateDir, LOG_FILE), logOptions) : createLog(join(stateDir, LOG_FILE), logOptions);
   try {
     return { log, ledger: Ledger.open(join(stateDir, LEDGER_FILE)) };
   } catch (error) {
@@ -112,8 +148,8 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
   const stateDir = resolve(options.stateDir);
   const runId = options.runId ?? `run_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
   const ttl = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
-  const { log, ledger } = openLogAndLedger(stateDir, runId, options.campaignId);
-  const hold = new DrillHold(options.hold, log);
+  const { log, ledger } = openLogAndLedger(stateDir, runId, options.campaignId, options.createLog);
+  const hold = new DrillHold(options.hold, log, options.holdAction);
   const outcomes: CampaignSummary["outcomes"] = [];
   let heartbeat: NodeJS.Timeout | undefined;
   let leaseLost = false;
@@ -151,20 +187,33 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
       );
     }
 
-    for (const wanted of options.items) {
+    const env: CampaignEnv = { ledger, fence: held, log, stateDir, hold };
+    const extra = options.prepare === undefined ? [] : await options.prepare(env);
+    const listed = new Set<string>();
+    for (const wanted of [...options.items, ...extra]) {
       const { item, created } = ledger.enqueue(held, wanted.key, wanted.payload);
+      listed.add(item.id);
       if (created) {
         log.append("item.enqueued", { key: item.key }, item.id);
       }
     }
 
-    const workflow = buildItemWorkflow();
-    const hooksDir = join(stateDir, "empty-git-hooks");
+    const runtime: ItemRuntime = options.runtime ?? defaultRuntime(join(stateDir, "empty-git-hooks"));
     for (const item of ledger.listItems(options.campaignId)) {
       if (leaseLost) {
         throw new StaleLeaseError(options.campaignId, held.token);
       }
-      const outcome = await processItem({ ledger, fence: held, log, item, stateDir, hold }, workflow, hooksDir);
+      if (options.onlyListed === true && !listed.has(item.id)) {
+        continue;
+      }
+      const current = ledger.getItem(item.id) ?? item;
+      const finished = current.status === "completed" || current.status === "parked";
+      const stopReason = finished ? undefined : options.admit?.(current, env);
+      if (stopReason !== undefined) {
+        log.append("campaign.stopped", { reason: stopReason, next_item: item.key });
+        break;
+      }
+      const outcome = await processItem({ ledger, fence: held, log, item, stateDir, hold }, runtime);
       outcomes.push({ key: item.key, item: item.id, ...outcome });
     }
     const counts = ledger.itemStatusCounts(options.campaignId);
@@ -183,11 +232,12 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
   }
 }
 
-async function processItem(
-  ctx: ItemContext,
-  workflow: ReturnType<typeof buildItemWorkflow>,
-  hooksDir: string,
-): Promise<{ outcome: ItemOutcome; error?: string }> {
+function defaultRuntime(hooksDir: string): ItemRuntime {
+  return { workflow: buildItemWorkflow(), createRunner: (ctx) => createItemRunner(ctx, { hooksDir }) };
+}
+
+async function processItem(ctx: ItemContext, runtime: ItemRuntime): Promise<{ outcome: ItemOutcome; error?: string }> {
+  const { workflow } = runtime;
   const { ledger, fence, log } = ctx;
   const current: WorkItem = ledger.getItem(ctx.item.id) ?? ctx.item;
   if (current.status === "completed" || current.status === "parked") {
@@ -214,7 +264,7 @@ async function processItem(
     current.id,
   );
   try {
-    const runner = createItemRunner(itemCtx, { hooksDir });
+    const runner = await runtime.createRunner(itemCtx);
     const input = { campaign: current.campaignId, item: current.id, key: current.key };
     const output =
       checkpoint === undefined

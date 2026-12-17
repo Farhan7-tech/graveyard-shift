@@ -1,0 +1,133 @@
+/**
+ * The crew's run log and its live view.
+ *
+ * Every stage writes structured events to run.jsonl (redacted, one fsynced line each). The same events, as they
+ * are written, are shown on standard output as readable lines with a UTC time. Nothing is shown that was not
+ * logged, except the Java code the Writer produced, which is shown but kept out of the log.
+ */
+import { redactSecrets } from "../env.js";
+import { JsonlLog, type JsonlLogOptions, type LogFields } from "../log/jsonl.js";
+
+type Print = (line: string) => void;
+
+/** Time of day in UTC with milliseconds, e.g. "15:44:30.123Z". */
+export function utcClock(date: Date): string {
+  return `${date.toISOString().slice(11, 23)}Z`;
+}
+
+function str(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return "?";
+}
+
+function plain(value: unknown): string {
+  if (value === undefined) return "";
+  return typeof value === "object" ? JSON.stringify(value) : str(value);
+}
+
+function usd(value: unknown): string {
+  return typeof value === "number" ? `$${value.toFixed(4)}` : "unknown";
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? (value as unknown[]) : [];
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** One or more display lines for an event, or none when the event is not part of the live view. */
+export function describeEvent(event: string, f: Record<string, unknown>): string[] {
+  switch (event) {
+    case "scout.selected":
+      return [`scout      cluster ${str(f["cluster"])}: ${str(f["class"])}#${str(f["method"])}, ${str(f["mutations"])} mutation(s), ${str(f["already_killed"])} already killed`];
+    case "triage.completed":
+      return [
+        `triage     decision ${str(f["decision"])}${f["defer_reason"] === null || f["defer_reason"] === undefined ? "" : ` (${str(f["defer_reason"])})`}`,
+        ...list(f["assessments"]).map((a) => {
+          const x = record(a);
+          return `           ${str(x["key"]).slice(0, 10)} ${str(x["assessment"])}: ${str(x["reason"])}`;
+        }),
+      ];
+    case "writer.started":
+      return [`writer     round ${str(f["round"])} started`];
+    case "writer.tool":
+      return [`writer     tool ${str(f["tool"])} ${f["path"] === null ? "" : str(f["path"])}`.trimEnd()];
+    case "writer.completed":
+      return [`writer     round ${str(f["round"])} ${str(f["outcome"])} (session ${str(f["session"])}, cost ${usd(f["cost_usd"])})`];
+    case "writer.adopted":
+      return [`writer     adopted the finished round ${str(f["round"])} of a dead run (session ${str(f["session"])})`];
+    case "writer.outcome_unknown":
+      return [`writer     outcome of round ${str(f["round"])} unknown after a crash; cost kept as unknown, one new attempt follows`];
+    case "verify.phase":
+      return [`verify     ${str(f["phase"])}: ${str(f["result"])} in ${str(f["seconds"])} s${f["reused"] === true ? " (reused)" : ""}`];
+    case "verify.rule":
+      return [`${f["passed"] === true ? "[PASS]" : "[FAIL]"} ${str(f["rule"])}${f["detail"] === "" || f["detail"] === undefined ? "" : `: ${str(f["detail"])}`}`];
+    case "verify.verdict":
+      return [`verify     round ${str(f["round"])} ${f["passed"] === true ? "passed" : `rejected at stage ${str(f["stage"])}`}`];
+    case "mutation.result":
+      return [
+        `mutation   ${str(f["key"])} ${str(f["class"])} line ${str(f["line"])} ${str(f["mutator"])}: ${str(f["before"])} -> ${str(f["after"])}${f["killed_by_new_test"] === true ? " (killed by the new test)" : ""}`,
+      ];
+    case "audit.assertion":
+      return [`audit      ${str(f["id"])} line ${str(f["line"])}: ${str(f["disposition"])} (${str(f["source"])})`];
+    case "audit.completed":
+      return [`audit      overall ${str(f["overall"])}${f["fail_closed_reason"] === null || f["fail_closed_reason"] === undefined ? "" : ` (${str(f["fail_closed_reason"])})`}`];
+    case "certificate.created":
+      return [`certify    certificate ${str(f["id"])} commit ${str(f["commit"])}`];
+    case "item.disposition":
+      return [`item       ${str(f["disposition"])}${list(f["reasons"]).length === 0 ? "" : `: ${list(f["reasons"]).map(str).join("; ")}`}`];
+    case "cost.recorded":
+      return [`cost       ${str(f["agent"])} ${usd(f["cost_usd"])} (${str(f["cost_source"])}), charged ${usd(f["charged_usd"])}`];
+    case "model.started":
+    case "model.completed":
+    case "model.reused":
+    case "model.failed":
+    case "model.outcome_unknown":
+      return [`${event.padEnd(10)} ${str(f["agent"])} key ${str(f["key"])}`];
+    case "route.chosen":
+      return [`route      ${str(f["from"])} -> ${str(f["to"])}: ${str(f["reason"])}`];
+    case "campaign.started":
+    case "campaign.finished":
+    case "campaign.stopped":
+    case "item.started":
+    case "item.resumed":
+    case "item.completed":
+    case "item.failed":
+      return [`${event.padEnd(10)} ${["key", "reason", "error", "counts"].map((k) => plain(f[k])).filter((s) => s !== "").join(" ")}`.trimEnd()];
+    default:
+      return [];
+  }
+}
+
+/** A JsonlLog that also prints the events it writes. */
+export class CrewLog extends JsonlLog {
+  readonly #print: Print;
+
+  constructor(path: string, options: JsonlLogOptions, print: Print) {
+    super(path, options);
+    this.#print = print;
+  }
+
+  override append(event: string, fields: LogFields = {}, item?: string): void {
+    super.append(event, fields, item);
+    const clock = utcClock(new Date());
+    for (const line of describeEvent(event, fields as Record<string, unknown>)) {
+      // The rule lines start with [PASS] or [FAIL]; every other line starts with the time.
+      this.#print(redactSecrets(line.startsWith("[") ? line : `${clock}  ${line}`));
+    }
+  }
+
+  /** Shows text that is not logged (the Writer's Java code). Redacted like everything else. */
+  display(lines: readonly string[]): void {
+    for (const line of lines) this.#print(redactSecrets(line));
+  }
+}
+
+/** The code a Writer round produced, framed for the live view. */
+export function codeBlock(title: string, code: string): string[] {
+  const body = code.replace(/\r\n/g, "\n").trimEnd().split("\n");
+  return [`----- ${title} -----`, ...body.map((l, i) => `${String(i + 1).padStart(4)} | ${l}`), "----- end -----"];
+}

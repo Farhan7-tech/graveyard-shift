@@ -1,0 +1,268 @@
+/**
+ * The mutation crew: wires the plan, the durable providers, the item workflow and the coordinator together.
+ */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { createAgentProvider } from "../agents/provider-factory.js";
+import { AUDITOR_AGENT_ID, AUDITOR_FINAL_SCHEMA, auditorModel as configuredAuditorModel } from "../agents/auditor.js";
+import { createDurableProvider, reconcileModelCalls } from "../agents/durable-provider.js";
+import { MAX_AGENT_MODEL_CALLS } from "../agents/run-agent.js";
+import { TRIAGER_AGENT_ID, TRIAGER_FINAL_SCHEMA, triagerModel as configuredTriagerModel } from "../agents/triager.js";
+import { CostLedger } from "../cost/ledger.js";
+import { writeJsonAtomic } from "../fs/atomic.js";
+import type { LogFields } from "../log/jsonl.js";
+import type { PitMutation } from "../pit/parse.js";
+import { buildCorpus, createGitReader } from "../sources/corpus.js";
+import { runPhase as realRunPhase, type PhaseResult, type RunPhaseInput } from "../verify/docker.js";
+import { createGitSource, type VerifierGit } from "../verify/verifier.js";
+import type { SourceDoc } from "../contracts.js";
+import { LEDGER_FILE, runCampaign, type CampaignItem, type CampaignSummary } from "../workflow/coordinator.js";
+import { parseHold, type HoldAction, type HoldSpec } from "../workflow/hold.js";
+import type { TirionRunner } from "../writer/tirion-writer.js";
+import { BASELINE_ITEM_KEY, FRESH_BASELINE, readBaselineFile, runFreshBaseline } from "./baseline-step.js";
+import { loadFixedInputs, resolveBaselineTestCount, type FixedInputs } from "./config.js";
+import type { ClusterPayload, CrewDeps, CrewSettings, ProviderPair } from "./context.js";
+import { CostRecorder } from "./costs.js";
+import { CrewLog } from "./crew-log.js";
+import { OutcomesStore } from "./outcomes.js";
+import { buildPlan } from "./plan.js";
+import { computeReport, renderMarkdown, type Report } from "./report.js";
+import { crewRuntime } from "./workflow.js";
+
+export const COST_FILE = "cost.sqlite";
+export const CREW_CONFIG_FILE = "crew-config.json";
+
+export interface CrewOptions {
+  readonly campaign: string;
+  readonly stateDir: string;
+  readonly workRoot: string;
+  readonly targetRepo: string;
+  /** A name in the work root, or "fresh". */
+  readonly baseline: string;
+  readonly classes?: readonly string[];
+  readonly cluster?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly limitUsd: number;
+  readonly openingUsd?: number;
+  readonly maxRounds?: number;
+  readonly baselineTests?: number | undefined;
+  readonly allowMissingReferences?: boolean;
+  readonly hold?: string | undefined;
+  /** Test seam: simulate a crash at the hold point by throwing. */
+  readonly holdAction?: HoldAction | undefined;
+  readonly out?: (line: string) => void;
+  /** Worst-case cost of one Triager or Auditor call, and of one Writer round. */
+  readonly callBudgetUsd?: number;
+  readonly writerRoundUsd?: number;
+  readonly writerTimeoutSeconds?: number;
+  readonly leaseTtlMs?: number;
+  // ---- seams for tests and drills ----
+  readonly fixed?: FixedInputs;
+  readonly runPhase?: (input: RunPhaseInput) => Promise<PhaseResult>;
+  readonly tirionRunner?: TirionRunner;
+  readonly git?: VerifierGit;
+  readonly corpus?: (className: string) => Promise<readonly SourceDoc[]>;
+  readonly providers?: (itemId: string, env: ProviderEnv) => ProviderPair;
+  readonly now?: () => Date;
+  readonly isProcessAlive?: (pid: number) => boolean;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly userSettingsPath?: string;
+  readonly tirionPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+}
+
+/** What a provider factory needs to be durable. */
+export interface ProviderEnv {
+  readonly store: OutcomesStore;
+  readonly costs: CostRecorder;
+  readonly log: (event: string, fields: LogFields) => void;
+  readonly settings: CrewSettings;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Worst case of one item: the Triager and the Auditor at the call ceiling, plus every Writer round. */
+export function worstCaseItemUsd(s: Pick<CrewSettings, "callBudgetUsd" | "writerRoundUsd" | "maxRounds">): number {
+  return (MAX_AGENT_MODEL_CALLS + 1) * s.callBudgetUsd + s.maxRounds * s.writerRoundUsd;
+}
+
+function defaultProviders(itemId: string, env: ProviderEnv, extraEnv: NodeJS.ProcessEnv | undefined): ProviderPair {
+  const s = env.settings;
+  const schemas = { [TRIAGER_AGENT_ID]: TRIAGER_FINAL_SCHEMA, [AUDITOR_AGENT_ID]: AUDITOR_FINAL_SCHEMA };
+  const make = (model: string): ReturnType<typeof createDurableProvider> =>
+    createDurableProvider({
+      createInner: (hooks) =>
+        createAgentProvider({
+          model,
+          finalSchemas: schemas,
+          maxBudgetUsd: s.callBudgetUsd,
+          onCost: hooks.onCost,
+          reserve: hooks.reserve,
+          item: itemId,
+          ...(extraEnv === undefined ? {} : { env: extraEnv }),
+        }),
+      store: env.store,
+      costs: env.costs,
+      log: env.log,
+      finalSchemas: schemas,
+      item: itemId,
+    });
+  const triager = make(s.triagerModel);
+  return { triager, auditor: s.auditorModel === s.triagerModel ? triager : make(s.auditorModel) };
+}
+
+function resolveSettings(options: CrewOptions, fixed: FixedInputs): CrewSettings {
+  const maxRounds = options.maxRounds ?? 3;
+  if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > 3) throw new Error("--max-rounds must be 1, 2 or 3");
+  return {
+    campaignId: options.campaign,
+    stateDir: options.stateDir,
+    targetRepo: options.targetRepo,
+    hooksDir: join(options.stateDir, "empty-git-hooks"),
+    target: fixed.target,
+    verifier: fixed.verifier,
+    baselineTestCount: resolveBaselineTestCount(options.baselineTests, fixed.target.baseCommit),
+    maxRounds,
+    triagerModel: configuredTriagerModel(options.env ?? process.env),
+    auditorModel: configuredAuditorModel(options.env ?? process.env),
+    callBudgetUsd: options.callBudgetUsd ?? 0.75,
+    writerRoundUsd: options.writerRoundUsd ?? 2,
+    writerTimeoutSeconds: options.writerTimeoutSeconds ?? 600,
+  };
+}
+
+function corpusFor(options: CrewOptions, fixed: FixedInputs, settings: CrewSettings) {
+  const cache = new Map<string, Promise<readonly SourceDoc[]>>();
+  return (className: string): Promise<readonly SourceDoc[]> => {
+    let docs = cache.get(className);
+    if (docs === undefined) {
+      docs = buildCorpus({
+        className,
+        baseCommit: settings.target.baseCommit,
+        git: createGitReader(settings.targetRepo, settings.target.baseCommit),
+        workRoot: options.workRoot,
+        config: fixed.sources,
+        lock: fixed.lock,
+        allowMissingReferences: options.allowMissingReferences === true,
+      }).then((c) => c.docs);
+      cache.set(className, docs);
+    }
+    return docs;
+  };
+}
+
+export interface CrewRun {
+  readonly summary: CampaignSummary;
+  readonly report: Report;
+}
+
+/** Runs (or resumes) a campaign. */
+export async function runCrew(options: CrewOptions): Promise<CrewRun> {
+  const fixed = options.fixed ?? loadFixedInputs();
+  const settings = resolveSettings(options, fixed);
+  const print = options.out ?? ((line: string) => console.log(line));
+  mkdirSync(options.stateDir, { recursive: true });
+  const holder: { log: CrewLog | undefined } = { log: undefined };
+  const logFn = (event: string, fields: LogFields, item?: string): void => holder.log?.append(event, fields, item);
+  const store = OutcomesStore.open(join(options.stateDir, LEDGER_FILE));
+  const costLedger = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: options.limitUsd });
+  try {
+    if ((options.openingUsd ?? 0) > 0 && costLedger.summary().openingUsd === 0) {
+      costLedger.recordOpening(`campaign-${options.campaign}`, options.openingUsd ?? 0, "spend before this campaign");
+    }
+    const costs = new CostRecorder(costLedger, store, logFn);
+    let baselineMutations: readonly PitMutation[] = [];
+    const providerEnv = (itemId: string): ProviderEnv => ({ store, costs, log: (e, f) => logFn(e, f, itemId), settings });
+    const deps: CrewDeps = {
+      settings,
+      store,
+      costs,
+      get baselineMutations() {
+        return baselineMutations;
+      },
+      corpus: options.corpus ?? corpusFor(options, fixed, settings),
+      git: options.git ?? createGitSource(settings.targetRepo),
+      runPhase: options.runPhase ?? ((input) => realRunPhase(input)),
+      tirionRunner: options.tirionRunner,
+      tirionPath: options.tirionPath,
+      userSettingsPath: options.userSettingsPath,
+      env: options.env,
+      providers: (itemId) =>
+        options.providers === undefined ? defaultProviders(itemId, providerEnv(itemId), options.env) : options.providers(itemId, providerEnv(itemId)),
+      now: options.now ?? (() => new Date()),
+      isProcessAlive: options.isProcessAlive ?? isAlive,
+      sleep: options.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms))),
+    };
+    writeJsonAtomic(join(options.stateDir, CREW_CONFIG_FILE), {
+      campaign: options.campaign,
+      limitUsd: options.limitUsd,
+      openingUsd: options.openingUsd ?? 0,
+      maxRounds: settings.maxRounds,
+      triagerModel: settings.triagerModel,
+      auditorModel: settings.auditorModel,
+    });
+    const holdSpec: HoldSpec | undefined = options.hold === undefined ? undefined : parseHold(options.hold);
+    const worstCase = worstCaseItemUsd(settings);
+    const summary = await runCampaign({
+      campaignId: options.campaign,
+      items: [],
+      stateDir: options.stateDir,
+      runtime: crewRuntime(deps),
+      onlyListed: true,
+      ...(holdSpec === undefined ? {} : { hold: holdSpec }),
+      ...(options.holdAction === undefined ? {} : { holdAction: options.holdAction }),
+      ...(options.leaseTtlMs === undefined ? {} : { leaseTtlMs: options.leaseTtlMs }),
+      createLog: (path, logOptions) => {
+        holder.log = new CrewLog(path, logOptions, print);
+        return holder.log;
+      },
+      prepare: async (env) => {
+        store.bindFence(env.fence);
+        reconcileModelCalls(store, costs, (e, f) => logFn(e, f));
+        const xml = options.baseline === FRESH_BASELINE ? await runFreshBaseline(env, deps) : readBaselineFile(options.workRoot, options.baseline);
+        const plan = buildPlan(xml, options.campaign, { classes: options.classes ?? [], cluster: options.cluster, limit: options.limit });
+        baselineMutations = plan.mutations;
+        for (const p of plan.all) store.registerMutations(options.campaign, p.cluster.id, p.cluster.mutations);
+        env.log.append("plan.built", { clusters: plan.all.length, selected: plan.selected.length, worst_case_item_usd: worstCase }, undefined);
+        return plan.selected.map<CampaignItem>((p) => ({ key: p.itemKey, payload: { kind: "cluster", cluster: p.cluster } satisfies ClusterPayload as unknown as CampaignItem["payload"] }));
+      },
+      admit: (item) => {
+        const remaining = costs.remainingUsd();
+        return remaining < worstCase
+          ? `the remaining budget ${remaining.toFixed(4)} USD is below the worst case of one item (${worstCase.toFixed(4)} USD)`
+          : undefined;
+      },
+    });
+    return { summary, report: reportOf(store, options.campaign, costLedger) };
+  } finally {
+    holder.log = undefined;
+    store.close();
+    costLedger.close();
+  }
+}
+
+export function reportOf(store: OutcomesStore, campaign: string, costLedger: CostLedger | null): Report {
+  const summary = costLedger?.summary();
+  return computeReport({
+    campaign,
+    items: store.items(campaign),
+    mutations: store.mutations(campaign),
+    acceptedTests: store.acceptedTests(campaign),
+    costsByAgent: store.costsByAgent(),
+    stageTotals: store.stageTotals(campaign),
+    openClusters: store.openClusterCount(campaign),
+    budget:
+      summary === undefined
+        ? null
+        : { limitUsd: summary.limitUsd, openingUsd: summary.openingUsd, spentUsd: summary.spentUsd, remainingUsd: summary.remainingUsd },
+  });
+}
+
+export { renderMarkdown, BASELINE_ITEM_KEY };

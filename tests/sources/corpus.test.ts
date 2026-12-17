@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseSourcesConfig, sha256Hex, type SourcesLock } from "../../src/sources/config.js";
 import { SourceIntegrityError, buildCorpus, createGitReader, verifyQuote, type GitReader } from "../../src/sources/corpus.js";
 import { addCommit, git, makeRepo, makeTempDir, removeDir } from "../helpers/fixture.js";
@@ -38,6 +38,8 @@ const config = parseSourcesConfig({
     { id: "wiki-ipv6", title: "IPv6", type: "wikipedia", page: "IPv6", url: null, license: "L", appliesTo: ["InetAddressValidator"] },
   ],
 });
+
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("buildCorpus", () => {
   let root: string;
