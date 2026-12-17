@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "wiki-isin",
+      "url": "https://en.wikipedia.org/w/index.php?title=International_Securities_Identification_Number&oldid=1361719201",
+      "revision": "1361719201",
+      "retrievedAt": "2026-12-17T17:47:56.357Z",
+      "sha256": "ec2a63da4b51fa12ea6226144fcd08994b07e449cedcf918c6ae737b9a07a5f0",
+      "license": "CC BY-SA 4.0",
+      "bytes": 9156
+    },
+    {
+      "id": "wiki-iso-3166-1-alpha-2",
+      "url": "https://en.wikipedia.org/w/index.php?title=ISO_3166-1_alpha-2&oldid=1389478937",
+      "revision": "1389478937",
+      "retrievedAt": "2026-12-17T17:47:57.071Z",
+      "sha256": "63b7955031d39684edec381b0a64e88f012f6a813706f28f7e8ab9ba2b7685df",
+      "license": "CC BY-SA 4.0",
+      "bytes": 10984
+    },
+    {
+      "id": "wiki-iban",
+      "url": "https://en.wikipedia.org/w/index.php?title=International_Bank_Account_Number&oldid=1383718960",
+      "revision": "1383718960",
+      "retrievedAt": "2026-12-17T17:47:58.003Z",
+      "sha256": "652fed738a566fa1e3d671fc53efedcfe44e9e36e94bd9331df749e3b7d3c236",
+      "license": "CC BY-SA 4.0",
+      "bytes": 22499
+    },
+    {
+      "id": "wiki-issn",
+      "url": "https://en.wikipedia.org/w/index.php?title=ISSN&oldid=1372580803",
+      "revision": "1372580803",
+      "retrievedAt": "2026-12-17T17:47:58.374Z",
+      "sha256": "6a01e02dc09a00219ec78bfc648cf3423db1100771101e876fdc10055c2b5323",
+      "license": "CC BY-SA 4.0",
+      "bytes": 10331
+    },
+    {
+      "id": "wiki-isbn",
+      "url": "https://en.wikipedia.org/w/index.php?title=ISBN&oldid=1389009114",
+      "revision": "1389009114",
+      "retrievedAt": "2026-12-17T17:47:59.006Z",
+      "sha256": "0e60cf9c9ed1aaa3a3492d53c2f53987b48cfe670c04a4d59b2118107f5ea81a",
+      "license": "CC BY-SA 4.0",
+      "bytes": 25924
+    },
+    {
+      "id": "wiki-luhn",
+      "url": "https://en.wikipedia.org/w/index.php?title=Luhn_algorithm&oldid=1390929528",
+      "revision": "1390929528",
+      "retrievedAt": "2026-12-17T17:47:59.786Z",
+      "sha256": "e999f23f2d8a0d3c03d6ea8d849f5ab528e42107d215b155f4bdf9dc7d98e7a9",
+      "license": "CC BY-SA 4.0",
+      "bytes": 5559
+    },
+    {
+      "id": "wiki-sedol",
+      "url": "https://en.wikipedia.org/w/index.php?title=SEDOL&oldid=1318440105",
+      "revision": "1318440105",
+      "retrievedAt": "2026-12-17T17:48:00.297Z",
+      "sha256": "92626a56374e7b9a8c89f3d5f4cd4feb4055b42860f6e10fda41e579980e8986",
+      "license": "CC BY-SA 4.0",
+      "bytes": 3062
+    },
+    {
+      "id": "wiki-cusip",
+      "url": "https://en.wikipedia.org/w/index.php?title=CUSIP&oldid=1389526352",
+      "revision": "1389526352",
+      "retrievedAt": "2026-12-17T17:48:00.679Z",
+      "sha256": "e4afbc861b823bbbb26c297cff06f9bed7ab4eeeb2b7b7fd7c0a9c37bf261329",
+      "license": "CC BY-SA 4.0",
+      "bytes": 8870
+    },
+    {
+      "id": "wiki-cas-registry-number",
+      "url": "https://en.wikipedia.org/w/index.php?title=CAS_Registry_Number&oldid=1355194893",
+      "revision": "1355194893",
+      "retrievedAt": "2026-12-17T17:48:01.090Z",
+      "sha256": "9fc3aea32b0eced6a5f648f51c2a56f31b3e3a8acc6765b8d0c0f84c379aa1b8",
+      "license": "CC BY-SA 4.0",
+      "bytes": 7216
+    },
+    {
+      "id": "wiki-european-community-number",
+      "url": "https://en.wikipedia.org/w/index.php?title=European_Community_number&oldid=1349692151",
+      "revision": "1349692151",
+      "retrievedAt": "2026-12-17T17:48:01.783Z",
+      "sha256": "dae04010d74ff237f59c6a11153f9bc23fb9d6a8c44b0f922aa845f4c2956d55",
+      "license": "CC BY-SA 4.0",
+      "bytes": 2463
+    },
+    {
+      "id": "wiki-aba-routing-transit-number",
+      "url": "https://en.wikipedia.org/w/index.php?title=Routing_transit_number&oldid=1376931544",
+      "revision": "1376931544",
+      "retrievedAt": "2026-12-17T17:48:02.334Z",
+      "sha256": "b92304b18ef274bc56ca4c36212815637005ee46057b4a1003a406adc8228c2d",
+      "license": "CC BY-SA 4.0",
+      "bytes": 14801
+    },
+    {
+      "id": "wiki-payment-card-number",
+      "url": "https://en.wikipedia.org/w/index.php?title=Payment_card_number&oldid=1388918296",
+      "revision": "1388918296",
+      "retrievedAt": "2026-12-17T17:48:03.050Z",
+      "sha256": "fe89b94e216069d80d512d2c397e84855ffe550bcef02cdfc831195c0f03bc55",
+      "license": "CC BY-SA 4.0",
+      "bytes": 7514
+    },
+    {
+      "id": "wiki-ipv6-address",
+      "url": "https://en.wikipedia.org/w/index.php?title=IPv6_address&oldid=1391135002",
+      "revision": "1391135002",
+      "retrievedAt": "2026-12-17T17:48:03.966Z",
+      "sha256": "2791d26e7b2c24fce1b2f31f3f7a4f0f270bcb2667483e6b730ef36e0b025adf",
+      "license": "CC BY-SA 4.0",
+      "bytes": 42419
+    },
+    {
+      "id": "rfc-4291",
+      "url": "https://www.rfc-editor.org/rfc/rfc4291.txt",
+      "revision": "RFC4291",
+      "retrievedAt": "2026-12-17T17:48:04.510Z",
+      "sha256": "4d58dff6b432d5d524bf3a3b7f0337a4177fa65f92ed72f2a92e97b471de48b2",
+      "license": "IETF Trust Legal Provisions: RFC text",
+      "bytes": 52897
+    }
+  ]
+}

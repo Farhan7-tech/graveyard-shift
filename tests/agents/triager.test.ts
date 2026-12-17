@@ -1,0 +1,301 @@
+import { describe, expect, it } from "vitest";
+import { createClaudeCliProvider, type CliRunner } from "../../src/agents/claude-cli-provider.js";
+import { MAX_AGENT_MODEL_CALLS } from "../../src/agents/run-agent.js";
+import {
+  CONTRACT_KINDS,
+  DEFAULT_TRIAGER_MODEL,
+  TRIAGER_FINAL_SCHEMA,
+  TRIAGER_TOOL_NAMES,
+  TriagerError,
+  buildTriagerTools,
+  checkBrief,
+  renderTriagerInput,
+  runTriager,
+  triagerModel,
+  triagerSpec,
+} from "../../src/agents/triager.js";
+import { parseTestBrief, type CostRecord, type TestBrief } from "../../src/contracts.js";
+import { ScriptedProvider, finalTurn, makeBrief, makeCluster, makeDocs, toolTurn } from "../helpers/agent-fixtures.js";
+
+const MODEL = "claude-sonnet-5-5";
+const METHOD = "public boolean isValid(final String code) { return code != null; }";
+
+function run(provider: ScriptedProvider) {
+  return runTriager({ cluster: makeCluster(), methodSource: METHOD, docs: makeDocs(), item: "item-1", provider, model: MODEL });
+}
+
+const toolNames = (): string[] => buildTriagerTools(makeDocs()).map((t) => t.name);
+
+describe("triager configuration", () => {
+  it("defaults to claude-sonnet-5-5 and reads TRIAGER_MODEL", () => {
+    expect(DEFAULT_TRIAGER_MODEL).toBe("claude-sonnet-5-5");
+    expect(triagerModel({})).toBe("claude-sonnet-5-5");
+    expect(triagerModel({ TRIAGER_MODEL: "  other-model " })).toBe("other-model");
+    expect(triagerModel({ TRIAGER_MODEL: "" })).toBe("claude-sonnet-5-5");
+  });
+
+  it("exposes a spec for agentStep that names exactly the read-only tools", () => {
+    const spec = triagerSpec(MODEL);
+    expect(spec).toMatchObject({ id: "triager", model: MODEL });
+    expect(spec.tools).toEqual([...TRIAGER_TOOL_NAMES]);
+    expect(toolNames()).toEqual([...TRIAGER_TOOL_NAMES]);
+    for (const tool of buildTriagerTools(makeDocs())) expect(tool.annotations?.readOnly).toBe(true);
+    expect(spec.instructions).toMatch(/Do not assume the implementation is correct/);
+    expect(spec.instructions).toMatch(/likely_equivalent/);
+    expect(spec.instructions).toMatch(/check_code/);
+  });
+
+  it("describes the brief in a schema that requires every field", () => {
+    expect(TRIAGER_FINAL_SCHEMA["required"]).toEqual([
+      "clusterId", "decision", "deferReason", "behaviorAtRisk", "contract", "mutationAssessments", "suggestedCases",
+    ]);
+  });
+
+  it("renders the cluster, the mutations with their status, and the method", () => {
+    const text = renderTriagerInput(makeCluster(), METHOD);
+    expect(text).toContain("Cluster cluster-1");
+    expect(text).toContain("key m1");
+    expect(text).toContain("NEGATE_CONDITIONALS");
+    expect(text).toContain("[SURVIVED]");
+    expect(text).toContain(METHOD);
+  });
+});
+
+describe("triager tools", () => {
+  const tools = new Map(buildTriagerTools(makeDocs()).map((t) => [t.name, t]));
+  const call = async (name: string, args: Record<string, unknown>): Promise<any> =>
+    (tools.get(name) as { execute: (a: unknown, c: unknown) => unknown }).execute(args, {});
+
+  it("lists sources", async () => {
+    const result = await call("list_sources", {});
+    expect(result.sources.map((s: { id: string }) => s.id)).toContain("javadoc-ISBNValidator");
+    expect(result.sources[0]).toHaveProperty("kind");
+  });
+
+  it("searches by words and ranks lines with more matching words first", async () => {
+    const result = await call("search_sources", { query: "check digit correct" });
+    expect(result.matches[0]).toMatchObject({ sourceId: "javadoc-ISBNValidator", line: 2 });
+    expect(await call("search_sources", { query: "?" })).toEqual({ matches: [] });
+  });
+
+  it("reads a slice of a source and refuses an unknown one", async () => {
+    const result = await call("read_source", { id: "javadoc-ISBNValidator", start: 2, lines: 1 });
+    expect(result).toMatchObject({ start: 2, end: 2, totalLines: 5 });
+    expect(result.text).toContain("Validate an ISBN-10 or ISBN-13 code");
+    await expect(call("read_source", { id: "nope" })).rejects.toThrow(/unknown source/);
+  });
+
+  it("returns the existing tests only", async () => {
+    const result = await call("read_existing_tests", {});
+    expect(result.tests).toHaveLength(1);
+    expect(result.tests[0]).toMatchObject({ id: "test-ISBNValidatorTest", truncated: false });
+  });
+
+  it("checks code with the independent oracle", async () => {
+    const good = await call("check_code", { text: "0306406152" });
+    expect(good.satisfies).toContain("isbn10");
+    const bad = await call("check_code", { text: "0306406153" });
+    expect(bad.failsChecksum).toContain("isbn10");
+    expect(bad.findings.find((f: { scheme: string }) => f.scheme === "isbn10").expectedCheck).toBe("2");
+  });
+});
+
+describe("runTriager through OmegaRuntime", () => {
+  it("runs the tool loop and returns a verified brief", async () => {
+    const provider = new ScriptedProvider(MODEL, [
+      toolTurn(MODEL, "list_sources", {}),
+      toolTurn(MODEL, "search_sources", { query: "check digit" }),
+      toolTurn(MODEL, "check_code", { text: "0306406153" }),
+      finalTurn(MODEL, makeBrief()),
+    ]);
+    const result = await run(provider);
+    expect(result.brief.decision).toBe("write");
+    expect(result.brief.contract).toHaveLength(1);
+    expect(result.warnings).toEqual([]);
+    expect(result.modelCalls).toBe(4);
+    expect(result.servedModels).toEqual([MODEL]);
+
+    expect(provider.requests[0]?.tools.map((t) => t.name)).toEqual([...TRIAGER_TOOL_NAMES]);
+    const lastMessages = provider.requests[3]?.messages ?? [];
+    const toolResults = lastMessages.filter((m) => m.role === "tool").map((m) => String(m.content));
+    expect(toolResults).toHaveLength(3);
+    expect(toolResults[0]).toContain("javadoc-ISBNValidator");
+    expect(toolResults[2]).toContain("isbn10");
+  });
+
+  it("sends the instructions and the cluster to the model", async () => {
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, makeBrief())]);
+    await run(provider);
+    const request = provider.requests[0];
+    const system = request?.messages.find((m) => m.role === "system");
+    expect(String(system?.content)).toContain("Do not assume the implementation is correct");
+    expect(JSON.stringify(request?.messages)).toContain("key m2");
+  });
+
+  it("stops at the turn limit instead of looping", async () => {
+    const provider = new ScriptedProvider(MODEL, [toolTurn(MODEL, "list_sources", {})], true);
+    await expect(run(provider)).rejects.toMatchObject({ name: "TriagerError", message: expect.stringMatching(/limit/) });
+    expect(provider.requests.length).toBeLessThanOrEqual(MAX_AGENT_MODEL_CALLS);
+    expect(MAX_AGENT_MODEL_CALLS).toBe(8);
+  });
+
+  it("lets the model see a tool error and recover", async () => {
+    const provider = new ScriptedProvider(MODEL, [
+      toolTurn(MODEL, "read_source", { id: "missing" }),
+      finalTurn(MODEL, makeBrief()),
+    ]);
+    const result = await run(provider);
+    expect(result.brief.decision).toBe("write");
+    const toolMessage = provider.requests[1]?.messages.find((m) => m.role === "tool");
+    expect(String(toolMessage?.content)).toMatch(/unknown source/);
+  });
+
+  it("does not run a tool call that breaks the tool's schema", async () => {
+    const provider = new ScriptedProvider(MODEL, [
+      toolTurn(MODEL, "search_sources", { query: 42 }),
+      finalTurn(MODEL, makeBrief()),
+    ]);
+    await run(provider);
+    const toolMessage = provider.requests[1]?.messages.find((m) => m.role === "tool");
+    expect(String(toolMessage?.content)).toMatch(/query|string|invalid/i);
+  });
+
+  it.each([
+    ["an answer that is not JSON", "Here is my brief: it is fine."],
+    ["a brief for another cluster", makeBrief({ clusterId: "other" })],
+    ["a brief missing an assessment", makeBrief({ mutationAssessments: [{ key: "m1", assessment: "uncertain", reason: "r" }] })],
+    ["a brief with an unknown field", { ...makeBrief(), extra: true }],
+    ["a defer without a reason", makeBrief({ decision: "defer", deferReason: null })],
+  ])("fails with a TriagerError for %s", async (_name, answer) => {
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, answer)]);
+    await expect(run(provider)).rejects.toBeInstanceOf(TriagerError);
+  });
+
+  it("accepts a fenced JSON answer from a plain API model", async () => {
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, "```json\n" + JSON.stringify(makeBrief()) + "\n```")]);
+    expect((await run(provider)).brief.decision).toBe("write");
+  });
+
+  it("wraps a provider failure and refuses a provider for another model", async () => {
+    await expect(run(new ScriptedProvider(MODEL, [new Error("network down")]))).rejects.toBeInstanceOf(TriagerError);
+    await expect(run(new ScriptedProvider("someone-else", [finalTurn(MODEL, makeBrief())]))).rejects.toThrow(/serves someone-else/);
+  });
+
+  it("does not retry a failed call", async () => {
+    const provider = new ScriptedProvider(MODEL, [new Error("HTTP 503 upstream"), finalTurn(MODEL, makeBrief())]);
+    await expect(run(provider)).rejects.toBeInstanceOf(TriagerError);
+    expect(provider.requests).toHaveLength(1);
+  });
+});
+
+describe("checkBrief", () => {
+  const parse = (over: Partial<Record<keyof TestBrief, unknown>> = {}): TestBrief => {
+    const parsed = parseTestBrief(makeBrief(over), makeCluster());
+    if (!parsed.ok) throw new Error(parsed.error);
+    return parsed.value;
+  };
+
+  it("keeps verified quotes and a write decision", () => {
+    const checked = checkBrief(parse(), makeDocs());
+    expect(checked.brief.decision).toBe("write");
+    expect(checked.warnings).toEqual([]);
+  });
+
+  it("drops a quote that is not in the source and defers when nothing verified remains", () => {
+    const brief = parse({ contract: [{ sourceId: "javadoc-ISBNValidator", quote: "rejects every code containing the letter Q", location: "x" }] });
+    const checked = checkBrief(brief, makeDocs());
+    expect(checked.brief.decision).toBe("defer");
+    expect(checked.brief.deferReason).toMatch(/No documented contract/);
+    expect(checked.brief.contract).toEqual([]);
+    expect(checked.brief.suggestedCases).toEqual([]);
+    expect(checked.warnings.join(" ")).toMatch(/not found/);
+  });
+
+  it("drops a quote citing an unknown source", () => {
+    const checked = checkBrief(parse({ contract: [{ sourceId: "ghost", quote: "returning true only when the check digit", location: "x" }] }), makeDocs());
+    expect(checked.brief.decision).toBe("defer");
+    expect(checked.warnings.join(" ")).toMatch(/unknown source/);
+  });
+
+  it("defers when the only support is the implementation or its comments", () => {
+    for (const [id, quote] of [
+      ["implementation-ISBNValidator", "return code != null;"],
+      ["comments-ISBNValidator", "strip hyphens before checking"],
+    ] as const) {
+      const checked = checkBrief(parse({ contract: [{ sourceId: id, quote, location: "x" }] }), makeDocs());
+      expect(checked.brief.decision).toBe("defer");
+      expect(checked.brief.contract).toHaveLength(1);
+    }
+    expect(CONTRACT_KINDS).toEqual(["javadoc", "specification", "established-test"]);
+  });
+
+  it("accepts a specification or an established test as the contract", () => {
+    for (const [id, quote] of [
+      ["reference-wiki-isbn", "weighted sum of the ten digits is divisible by eleven"],
+      ["test-ISBNValidatorTest", 'assertFalse(validator.isValid("0306406153"))'],
+    ] as const) {
+      expect(checkBrief(parse({ contract: [{ sourceId: id, quote, location: "x" }] }), makeDocs()).brief.decision).toBe("write");
+    }
+  });
+
+  it("defers when every mutation is likely equivalent", () => {
+    const assessments = [
+      { key: "m1", assessment: "likely_equivalent", reason: "dead branch" },
+      { key: "m2", assessment: "likely_equivalent", reason: "same result" },
+    ];
+    const checked = checkBrief(parse({ mutationAssessments: assessments }), makeDocs());
+    expect(checked.brief.decision).toBe("defer");
+    expect(checked.brief.deferReason).toMatch(/equivalent/);
+  });
+
+  it("keeps a defer decision and still removes unverified quotes", () => {
+    const checked = checkBrief(
+      parse({ decision: "defer", deferReason: "no contract", contract: [{ sourceId: "ghost", quote: "some invented quotation", location: "x" }] }),
+      makeDocs(),
+    );
+    expect(checked.brief.decision).toBe("defer");
+    expect(checked.brief.deferReason).toBe("no contract");
+    expect(checked.brief.contract).toEqual([]);
+  });
+});
+
+describe("triager over the Claude CLI provider", () => {
+  it("emits one cost record per model call, including tool turns", async () => {
+    const answers = [
+      { tool_call: { name: "list_sources", arguments: {} } },
+      { final: makeBrief() },
+    ];
+    let index = 0;
+    const runner: CliRunner = async () => ({
+      exitCode: 0,
+      stderr: "",
+      timedOut: false,
+      failure: null,
+      stdout: JSON.stringify({
+        is_error: false,
+        subtype: "success",
+        total_cost_usd: 0.01,
+        session_id: `s${index}`,
+        structured_output: answers[index++],
+        modelUsage: { [MODEL]: { inputTokens: 10, outputTokens: 5, costUSD: 0.01 } },
+      }),
+    });
+    const costs: CostRecord[] = [];
+    const provider = createClaudeCliProvider({
+      model: MODEL,
+      finalSchemas: { triager: TRIAGER_FINAL_SCHEMA },
+      maxBudgetUsd: 1,
+      item: "item-9",
+      onCost: (r) => costs.push(r),
+      runner,
+      executable: "/fixed/claude",
+    });
+    const result = await runTriager({ cluster: makeCluster(), methodSource: METHOD, docs: makeDocs(), item: "item-9", provider, model: MODEL });
+    expect(result.brief.decision).toBe("write");
+    expect(result.modelCalls).toBe(2);
+    expect(costs.map((c) => [c.agent, c.item, c.outcome, c.costUsd])).toEqual([
+      ["triager", "item-9", "ok", 0.01],
+      ["triager", "item-9", "ok", 0.01],
+    ]);
+  });
+});

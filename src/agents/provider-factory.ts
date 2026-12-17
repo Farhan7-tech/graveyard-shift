@@ -1,0 +1,129 @@
+/**
+ * Chooses the model provider for an agent. The default is the local Claude CLI. Omega's own
+ * AnthropicMessagesProvider is used only when GRAVEYARD_MODEL_PROVIDER is explicitly set to "anthropic-api"
+ * (a server with ANTHROPIC_API_KEY); the key is handed to the provider as a resolver and never printed.
+ *
+ * The API route has no price table here, so its calls are recorded with unknown cost: the ledger then keeps
+ * the full reservation counted as spent.
+ */
+import { randomUUID } from "node:crypto";
+import { AnthropicMessagesProvider, type JsonObject, type ModelProvider, type ModelRequest, type ModelResponse } from "@future-agi/omega-core";
+import { AGENTS, type Agent, type CallOutcome, type CostRecord } from "../contracts.js";
+import { ClaudeCliError, createClaudeCliProvider, type CliRunner } from "./claude-cli-provider.js";
+
+export const PROVIDER_VARIABLE = "GRAVEYARD_MODEL_PROVIDER";
+export const API_KEY_VARIABLE = "ANTHROPIC_API_KEY";
+
+export type ProviderKind = "claude-cli" | "anthropic-api";
+
+export interface AgentProviderOptions {
+  /** Model for the agent; also the provider id. */
+  readonly model: string;
+  /** JSON schema of each agent's final answer, by agent id (used by the CLI route). */
+  readonly finalSchemas: Readonly<Record<string, JsonObject>>;
+  /** Worst-case cost of one call: the CLI's per-call budget and the amount reserved. */
+  readonly maxBudgetUsd: number;
+  readonly onCost: (record: CostRecord) => void;
+  readonly reserve?: (callId: string, worstCaseUsd: number) => void;
+  readonly item?: string;
+  readonly timeoutMs?: number;
+  readonly env?: NodeJS.ProcessEnv;
+  /** Test seam for the CLI route. */
+  readonly runner?: CliRunner;
+}
+
+/** "claude-cli" unless the explicit setting asks for the API. Any other value is an error. */
+export function selectProviderKind(env: NodeJS.ProcessEnv = process.env): ProviderKind {
+  const setting = env[PROVIDER_VARIABLE];
+  if (setting === undefined || setting === "" || setting === "claude-cli") return "claude-cli";
+  if (setting === "anthropic-api") return "anthropic-api";
+  throw new Error(`${PROVIDER_VARIABLE} must be "claude-cli" or "anthropic-api", not ${JSON.stringify(setting)}.`);
+}
+
+function asAgent(id: string): Agent {
+  if (!(AGENTS as readonly string[]).includes(id)) throw new Error(`Agent id ${JSON.stringify(id)} is not one of ${AGENTS.join(", ")}.`);
+  return id as Agent;
+}
+
+function recordFor(
+  request: ModelRequest,
+  options: AgentProviderOptions,
+  callId: string,
+  startedAt: string,
+  outcome: CallOutcome,
+  response: ModelResponse | null,
+): CostRecord {
+  const usage = response?.usage;
+  const item = request.metadata?.["item"];
+  return {
+    callId,
+    agent: asAgent(request.agent.id),
+    item: typeof item === "string" && item !== "" ? item : (options.item ?? "unknown"),
+    provider: "anthropic-api",
+    configuredModel: options.model,
+    servedModels: response === null ? [] : [options.model],
+    sessionId: null,
+    inputTokens: usage?.inputTokens ?? null,
+    outputTokens: usage?.outputTokens ?? null,
+    cacheReadTokens: usage?.cacheReadInputTokens ?? null,
+    cacheWriteTokens: usage?.cacheWriteInputTokens ?? null,
+    costUsd: null,
+    costSource: "unknown",
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    outcome,
+  };
+}
+
+/** Wraps Omega's Anthropic provider so every call is reserved, recorded and tagged with its served model. */
+export function recordedApiProvider(inner: ModelProvider, options: AgentProviderOptions): ModelProvider {
+  return Object.create(inner, {
+    generate: {
+      value: async (request: ModelRequest): Promise<ModelResponse> => {
+        asAgent(request.agent.id);
+        const callId = randomUUID();
+        options.reserve?.(callId, options.maxBudgetUsd);
+        const startedAt = new Date().toISOString();
+        let response: ModelResponse | null = null;
+        let outcome: CallOutcome = "error";
+        try {
+          response = await inner.generate(request);
+          outcome = "ok";
+          return { ...response, metadata: { ...response.metadata, servedModels: [options.model], callId } };
+        } finally {
+          options.onCost(recordFor(request, options, callId, startedAt, outcome, response));
+        }
+      },
+    },
+  }) as ModelProvider;
+}
+
+/** The provider for `options.model`, by the explicit setting. */
+export function createAgentProvider(options: AgentProviderOptions): ModelProvider {
+  const env = options.env ?? process.env;
+  if (selectProviderKind(env) === "claude-cli") {
+    return createClaudeCliProvider({
+      model: options.model,
+      finalSchemas: options.finalSchemas,
+      maxBudgetUsd: options.maxBudgetUsd,
+      onCost: options.onCost,
+      env,
+      ...(options.reserve === undefined ? {} : { reserve: options.reserve }),
+      ...(options.item === undefined ? {} : { item: options.item }),
+      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+      ...(options.runner === undefined ? {} : { runner: options.runner }),
+    });
+  }
+  const key = env[API_KEY_VARIABLE];
+  if (key === undefined || key === "") {
+    throw new ClaudeCliError(`${PROVIDER_VARIABLE}=anthropic-api needs ${API_KEY_VARIABLE} to be set.`, "executable");
+  }
+  const inner = new AnthropicMessagesProvider({
+    id: options.model,
+    model: options.model,
+    authMode: "apiKey",
+    token: () => key,
+    ...(options.timeoutMs === undefined ? {} : { totalTimeoutMs: options.timeoutMs }),
+  });
+  return recordedApiProvider(inner, options);
+}
