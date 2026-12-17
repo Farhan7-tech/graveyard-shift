@@ -144,6 +144,23 @@ describe("createClaudeCliProvider", () => {
     expect(h.reservations).toEqual([["call-fixed", 0.75]]);
   });
 
+  it("states the tool protocol with an example call per tool and says that every tool stays available", async () => {
+    const h = harness(ok(cliJson()));
+    const checkTool: ModelToolSchema = {
+      name: "check_code",
+      description: "Check literals.",
+      inputSchema: { type: "object", properties: { texts: { type: "array", items: { type: "string" } } }, required: ["texts"] },
+    };
+    await h.provider.generate(request({ tools: [SEARCH_TOOL, checkTool] }));
+    const args = h.invocations[0]?.args ?? [];
+    const system = args[args.indexOf("--system-prompt") + 1] ?? "";
+    expect(system).toContain('example call: {"tool_call":{"name":"search_sources","arguments":{"query":"<text>"}}}');
+    expect(system).toContain('example call: {"tool_call":{"name":"check_code","arguments":{"texts":["<text>"]}}}');
+    expect(system).toContain("Every tool listed below is available in every turn");
+    expect(system).toContain("Never write that a tool was unavailable");
+    expect(system).toContain('{"ok":false,"error":...}');
+  });
+
   it("allows a tool call or a final answer in the schema when tools are offered, final only otherwise", async () => {
     const withTools = harness(ok(cliJson()));
     await withTools.provider.generate(request());

@@ -12,7 +12,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,21 +23,22 @@ import { findForbiddenStrings } from "../src/pit/evidence.js";
 import { parseTargetConfig, type TargetConfig } from "../src/pit/target.js";
 import { gitExecutable } from "../src/tools/executables.js";
 import { GIT_VERBATIM_ARCHIVE } from "../src/verify/verifier.js";
+import { runDockerCommand } from "../src/verify/docker.js";
 import {
-  normalizeLineEndings,
-  parseBaseImage,
-  runDockerCommand,
-  verifierConfigEnv,
-  verifierImageHashes,
-  verifierImageTag,
-  type VerifierImageHashes,
-} from "../src/verify/docker.js";
+  baseImageDigest,
+  buildVerifierImage,
+  defineImage,
+  dockerText,
+  IMAGE_SHORT_TIMEOUT_MS,
+  inspectImage,
+  writeBuildContext,
+  type ImageDefinition,
+} from "../src/verify/image.js";
 
 class UsageError extends Error {}
 
 const SCHEMA = "gs.verifier-image.v1";
-const BUILD_TIMEOUT_MS = 60 * 60 * 1000;
-const SHORT_TIMEOUT_MS = 2 * 60 * 1000;
+const SHORT_TIMEOUT_MS = IMAGE_SHORT_TIMEOUT_MS;
 
 function say(message: string): void {
   console.error(`[build-verifier-image] ${message}`);
@@ -90,8 +91,7 @@ function sha256Of(data: Uint8Array): string {
 }
 
 interface ContextFiles {
-  readonly dockerfile: string;
-  readonly hashes: VerifierImageHashes;
+  readonly definition: ImageDefinition;
   readonly sourceTarBytes: number;
   readonly sourceTarSha256: string;
 }
@@ -99,85 +99,31 @@ interface ContextFiles {
 /** Writes the Docker build context: the three defining files (LF endings) and the base-commit source archive. */
 function assembleContext(setup: Setup): ContextFiles {
   const dir = join(repositoryRoot(), "docker", "verifier");
-  const dockerfile = normalizeLineEndings(readFileSync(join(dir, "Dockerfile"), "utf8"));
-  const jobScript = normalizeLineEndings(readFileSync(join(dir, "job.sh"), "utf8"));
-  const configEnv = verifierConfigEnv(setup.config);
-  const hashes = verifierImageHashes({ dockerfile, jobScript, configEnv });
+  const definition = defineImage(
+    readFileSync(join(dir, "Dockerfile"), "utf8"),
+    readFileSync(join(dir, "job.sh"), "utf8"),
+    setup.config,
+  );
 
   git(setup.target, ["cat-file", "-e", `${setup.config.baseCommit}^{commit}`]);
   const archive = git(setup.target, ["archive", "--format=tar", setup.config.baseCommit]);
-
-  rmSync(setup.contextDir, { recursive: true, force: true });
-  mkdirSync(setup.contextDir, { recursive: true });
-  writeFileSync(join(setup.contextDir, "Dockerfile"), dockerfile);
-  writeFileSync(join(setup.contextDir, "job.sh"), jobScript);
-  writeFileSync(join(setup.contextDir, "config.env"), configEnv);
-  writeFileSync(join(setup.contextDir, "target-src.tar"), archive);
-  return { dockerfile, hashes, sourceTarBytes: archive.length, sourceTarSha256: sha256Of(archive) };
-}
-
-function buildArguments(config: TargetConfig): string[] {
-  const values: ReadonlyArray<readonly [string, string]> = [
-    ["BASE_COMMIT", config.baseCommit],
-    ["PIT_VERSION", config.pitVersion],
-    ["PIT_JUNIT5_PLUGIN_VERSION", config.pitJunit5PluginVersion],
-    ["COMMONS_TEXT_VERSION", config.commonsTextVersion],
-    ["COMMONS_LANG3_VERSION", config.commonsLang3Version],
-  ];
-  return values.flatMap(([key, value]) => ["--build-arg", `${key}=${value}`]);
+  writeBuildContext(setup.contextDir, definition, archive);
+  return { definition, sourceTarBytes: archive.length, sourceTarSha256: sha256Of(archive) };
 }
 
 async function docker(argv: readonly string[], timeoutMs: number, what: string): Promise<string> {
-  const result = await runDockerCommand(argv, timeoutMs, 128 * 1024 * 1024);
-  if (result.spawnError !== null || result.timedOut || result.exitCode !== 0) {
-    const detail = result.spawnError?.message ?? result.stderr.slice(-1500);
-    throw new Error(`${what} failed (exit ${result.exitCode}, timed out: ${result.timedOut}): ${detail}`);
-  }
-  return result.stdout.toString("utf8");
+  return dockerText(runDockerCommand, argv, timeoutMs, what);
 }
 
 async function buildImage(setup: Setup, tag: string): Promise<void> {
   say(`docker build ${tag} (online; this runs the target's full build once)`);
-  const result = await runDockerCommand(
-    [
-      "build",
-      "--progress=plain",
-      "--tag",
-      tag,
-      ...buildArguments(setup.config),
-      "--file",
-      join(setup.contextDir, "Dockerfile"),
-      setup.contextDir,
-    ],
-    BUILD_TIMEOUT_MS,
-    256 * 1024 * 1024,
-  );
-  writeFileSync(setup.logFile, `${result.stdout.toString("utf8")}\n${result.stderr}`);
-  if (result.spawnError !== null || result.timedOut || result.exitCode !== 0) {
-    throw new Error(`docker build failed (exit ${result.exitCode}); see ${setup.logFile.slice(setup.root.length + 1)}`);
-  }
-}
-
-interface ImageFacts {
-  readonly id: string;
-  readonly sizeBytes: number;
-  readonly created: string;
-  readonly os: string;
-  readonly architecture: string;
-}
-
-async function inspectImage(tag: string): Promise<ImageFacts> {
-  const text = await docker(
-    ["image", "inspect", "--format", "{{.Id}}|{{.Size}}|{{.Created}}|{{.Os}}|{{.Architecture}}", tag],
-    SHORT_TIMEOUT_MS,
-    "docker image inspect",
-  );
-  const [id, size, created, os, architecture] = text.trim().split("|");
-  const sizeBytes = Number(size);
-  if (!id || !/^sha256:[0-9a-f]{64}$/.test(id) || !Number.isSafeInteger(sizeBytes) || !created || !os || !architecture) {
-    throw new Error("docker image inspect returned an unexpected answer");
-  }
-  return { id, sizeBytes, created, os, architecture };
+  await buildVerifierImage({
+    contextDir: setup.contextDir,
+    tag,
+    config: setup.config,
+    logFile: setup.logFile,
+    logLabel: setup.logFile.slice(setup.root.length + 1),
+  });
 }
 
 /** `key=value` lines from /opt/seed-info/versions.txt inside the image. */
@@ -205,10 +151,9 @@ async function readSeedVersions(imageId: string): Promise<Record<string, string>
 async function main(): Promise<number> {
   const setup = readSetup();
   const context = assembleContext(setup);
-  const tag = verifierImageTag(context.hashes);
-  const baseReference = parseBaseImage(context.dockerfile);
+  const { hashes, tag, baseReference } = context.definition;
   await buildImage(setup, tag);
-  const facts = await inspectImage(tag);
+  const facts = await inspectImage(tag, runDockerCommand);
   const versions = await readSeedVersions(facts.id);
   const serverVersion = (
     await docker(["version", "--format", "{{.Server.Version}}"], SHORT_TIMEOUT_MS, "docker version")
@@ -225,13 +170,13 @@ async function main(): Promise<number> {
       os: facts.os,
       architecture: facts.architecture,
     },
-    base: { reference: baseReference, digest: baseReference.slice(baseReference.indexOf("@") + 1) },
+    base: { reference: baseReference, digest: baseImageDigest(baseReference) },
     contentHash: {
-      short: context.hashes.shortHash,
-      combinedSha256: context.hashes.combinedSha256,
-      dockerfileSha256: context.hashes.dockerfileSha256,
-      jobScriptSha256: context.hashes.jobScriptSha256,
-      configSha256: context.hashes.configSha256,
+      short: hashes.shortHash,
+      combinedSha256: hashes.combinedSha256,
+      dockerfileSha256: hashes.dockerfileSha256,
+      jobScriptSha256: hashes.jobScriptSha256,
+      configSha256: hashes.configSha256,
     },
     target: {
       repository: setup.config.repository,

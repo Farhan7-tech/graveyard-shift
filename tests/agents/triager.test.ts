@@ -9,7 +9,10 @@ import {
   TriagerError,
   buildTriagerTools,
   checkBrief,
+  codeLikeLiterals,
+  literalFactsOf,
   renderTriagerInput,
+  wrongChecksumWarnings,
   runTriager,
   triagerModel,
   triagerSpec,
@@ -98,6 +101,100 @@ describe("triager tools", () => {
     expect(bad.failsChecksum).toContain("isbn10");
     expect(bad.findings.find((f: { scheme: string }) => f.scheme === "isbn10").expectedCheck).toBe("2");
   });
+
+  it("checks several literals in one call", async () => {
+    const result = await call("check_code", { texts: ["0306406152", "0306406153"] });
+    expect(result.results).toHaveLength(2);
+    expect(result.results[0].satisfies).toContain("isbn10");
+    expect(result.results[1].findings.find((f: { scheme: string }) => f.scheme === "isbn10").corrected).toBe("0306406152");
+  });
+
+  it.each([
+    ["neither text nor texts", {}],
+    ["both text and texts", { text: "0306406152", texts: ["0306406152"] }],
+    ["an empty list", { texts: [] }],
+    ["a list with a non-string", { texts: ["0306406152", 5] }],
+    ["too many texts", { texts: Array.from({ length: 21 }, () => "0306406152") }],
+  ])("refuses %s and names the correct usage", async (_name, args) => {
+    await expect(call("check_code", args)).rejects.toThrow(/Correct usage: check_code needs `text`.*texts/s);
+  });
+
+  it("adds the correct usage to an error of any other tool", async () => {
+    await expect(call("read_source", { id: "nope" })).rejects.toThrow(/unknown source[\s\S]*Correct usage: read_source needs a string `id`/);
+  });
+});
+
+describe("literal facts", () => {
+  const brief = (cases: Array<{ input: string; expected: string; rationale: string }>, behaviorAtRisk = "The ISBN check digit must be verified.") => {
+    const parsed = parseTestBrief(makeBrief({ suggestedCases: cases, behaviorAtRisk }), makeCluster());
+    if (!parsed.ok) throw new Error(parsed.error);
+    return parsed.value;
+  };
+  const WRONG = "0306406153";
+  const RIGHT = "0306406152";
+
+  it("extracts code-like strings from quoted text, bare tokens and whole fields", () => {
+    expect(codeLikeLiterals(RIGHT)).toEqual([RIGHT]);
+    expect(codeLikeLiterals(`isValid("${RIGHT}") returns true`)).toContain(RIGHT);
+    expect(codeLikeLiterals(`Check ${RIGHT} and ${WRONG}.`)).toEqual(expect.arrayContaining([RIGHT, WRONG]));
+    expect(codeLikeLiterals("DE89 3704 0044 0532 0130 00")).toContain("DE89 3704 0044 0532 0130 00");
+    expect(codeLikeLiterals("hello world")).toEqual(["hello world"]);
+    expect(codeLikeLiterals("")).toEqual([]);
+  });
+
+  it("attaches the oracle's facts for every code-like string, even if the model never called check_code", () => {
+    const facts = literalFactsOf(brief([{ input: WRONG, expected: "false", rationale: `Compare with ${RIGHT}.` }]));
+    expect(facts.map((f) => [f.caseNumber, f.field, f.literal])).toEqual([
+      [1, "input", WRONG],
+      [1, "rationale", RIGHT],
+    ]);
+    expect(facts[0]?.explanation.failsChecksum).toContain("isbn10");
+    expect(facts[1]?.explanation.satisfies).toContain("isbn10");
+  });
+
+  it("warns the Writer when the rationale presents a string with a wrong checksum as valid", () => {
+    const b = brief([{ input: WRONG, expected: "true", rationale: "A ten character code with a valid check digit that is accepted." }]);
+    const warnings = wrongChecksumWarnings(b, makeCluster(), literalFactsOf(b));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(`"${WRONG}"`);
+    expect(warnings[0]).toContain(`"${RIGHT}"`);
+    expect(warnings[0]).toMatch(/presents it as having a valid check digit/);
+  });
+
+  it("warns, without the accusation, when the case is about something else", () => {
+    const b = brief([{ input: WRONG, expected: "false", rationale: "Rejects codes that are too short after stripping." }]);
+    const warnings = wrongChecksumWarnings(b, makeCluster(), literalFactsOf(b));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/does not isolate it/);
+    expect(warnings[0]).not.toMatch(/presents it/);
+  });
+
+  it("does not warn for a deliberately wrong check digit, a correct string or a scheme the case is not about", () => {
+    const deliberate = brief([{ input: WRONG, expected: "false", rationale: "Only the check digit is wrong." }]);
+    expect(wrongChecksumWarnings(deliberate, makeCluster(), literalFactsOf(deliberate))).toEqual([]);
+    const correct = brief([{ input: RIGHT, expected: "true", rationale: "A valid check digit is accepted." }]);
+    expect(wrongChecksumWarnings(correct, makeCluster(), literalFactsOf(correct))).toEqual([]);
+    const other = { ...makeCluster(), className: "org.example.Widget", method: "accepts" };
+    const unrelated = brief([{ input: WRONG, expected: "true", rationale: "A numeric id is accepted." }], "Numeric ids are accepted.");
+    expect(wrongChecksumWarnings(unrelated, other, literalFactsOf(unrelated))).toEqual([]);
+  });
+
+  it("puts the facts and the warnings on the result of a run", async () => {
+    const answer = makeBrief({ suggestedCases: [{ input: WRONG, expected: "true", rationale: "A code with a valid check digit is accepted." }] });
+    const result = await run(new ScriptedProvider(MODEL, [finalTurn(MODEL, answer)]));
+    expect(result.brief.decision).toBe("write");
+    expect(result.literalFacts.map((f) => f.literal)).toEqual([WRONG]);
+    expect(result.writerWarnings).toHaveLength(1);
+    expect(result.warnings).toEqual(result.writerWarnings);
+  });
+
+  it("keeps the facts of a deferral but sends the Writer no warning, because no test is written", async () => {
+    const answer = makeBrief({ decision: "defer", deferReason: "no contract", suggestedCases: [{ input: WRONG, expected: "true", rationale: "A valid check digit is accepted." }] });
+    const result = await run(new ScriptedProvider(MODEL, [finalTurn(MODEL, answer)]));
+    expect(result.brief.decision).toBe("defer");
+    expect(result.literalFacts.map((f) => f.literal)).toEqual([WRONG]);
+    expect(result.writerWarnings).toEqual([]);
+  });
 });
 
 describe("runTriager through OmegaRuntime", () => {
@@ -148,6 +245,31 @@ describe("runTriager through OmegaRuntime", () => {
     expect(result.brief.decision).toBe("write");
     const toolMessage = provider.requests[1]?.messages.find((m) => m.role === "tool");
     expect(String(toolMessage?.content)).toMatch(/unknown source/);
+  });
+
+  it("never injects runtime budget text that tells the model to stop using tools", async () => {
+    const names = ["list_sources", "search_sources", "read_existing_tests", "list_sources", "read_existing_tests", "list_sources", "read_existing_tests"];
+    const steps = [...names.map((name, i) => toolTurn(MODEL, name, name === "search_sources" ? { query: "digit" } : {}, `call-${i}`)), finalTurn(MODEL, makeBrief())];
+    const provider = new ScriptedProvider(MODEL, steps);
+    await run(provider);
+    expect(provider.requests).toHaveLength(8);
+    for (const request of provider.requests) {
+      expect(JSON.stringify(request.messages)).not.toMatch(/\[BUDGET\]|STOP exploring|parallel tool calls/);
+      expect(request.tools.map((t) => t.name)).toContain("check_code");
+    }
+  });
+
+  it("returns the correct usage to a call with the wrong argument name, and the model can recover", async () => {
+    const provider = new ScriptedProvider(MODEL, [
+      toolTurn(MODEL, "check_code", { literal: "0306406153" }),
+      toolTurn(MODEL, "check_code", { texts: ["0306406153"] }),
+      finalTurn(MODEL, makeBrief()),
+    ]);
+    await run(provider);
+    const refused = provider.requests[1]?.messages.filter((m) => m.role === "tool").map((m) => String(m.content)).join("\n");
+    expect(refused).toMatch(/Correct usage: check_code needs `text`/);
+    const accepted = provider.requests[2]?.messages.filter((m) => m.role === "tool").map((m) => String(m.content)).at(-1);
+    expect(accepted).toContain("isbn10");
   });
 
   it("does not run a tool call that breaks the tool's schema", async () => {

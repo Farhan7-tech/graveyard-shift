@@ -83,6 +83,18 @@ export interface ReproduceObservation {
   readonly pitWithTest: readonly ObservedMutation[];
 }
 
+/**
+ * Thrown by a port when the rebuild could not be carried out at all: Docker or Git missing or failing, the
+ * network gone, a timeout, an image that could not be built. It is not a finding about the certificate, so
+ * `verify.ts` reports REPRODUCED as "could not run" and never as reproduced or as a mismatch.
+ */
+export class ReproduceInfrastructureError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ReproduceInfrastructureError";
+  }
+}
+
 export interface ReproducePort {
   reproduce(request: ReproduceRequest): Promise<ReproduceObservation>;
 }

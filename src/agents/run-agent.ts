@@ -56,11 +56,26 @@ function servedModelsOf(response: ModelResponse): string[] {
   return Array.isArray(served) ? served.filter((m): m is string => typeof m === "string") : [];
 }
 
-/** A view of `provider` that counts calls and remembers the models that served them. */
-function observe(provider: ModelProvider, served: Set<string>, counter: { calls: number }): ModelProvider {
+/** The run asked for one more model call than its ceiling allows. The call was not made. */
+export class ModelCallCeilingError extends Error {
+  override readonly name = "ModelCallCeilingError";
+  constructor(readonly limit: number) {
+    super(`The agent reached its limit of ${limit} model calls.`);
+  }
+}
+
+/**
+ * A view of `provider` that counts calls, remembers the models that served them and enforces the ceiling. The
+ * ceiling is enforced here and not through the runtime's `maxModelCalls`: that option makes the runtime inject
+ * `[BUDGET]` pacing text ("stop exploratory reads now, execute all remaining writes", "issue parallel tool calls")
+ * into the prompt. A read-only investigator reads that as an order to stop using tools, and the Claude CLI
+ * protocol allows one tool call per turn anyway.
+ */
+function observe(provider: ModelProvider, served: Set<string>, counter: { calls: number }, ceiling: number): ModelProvider {
   return Object.create(provider, {
     generate: {
       value: async (request: ModelRequest): Promise<ModelResponse> => {
+        if (counter.calls >= ceiling) throw new ModelCallCeilingError(ceiling);
         counter.calls += 1;
         const response = await provider.generate(request);
         for (const model of servedModelsOf(response)) served.add(model);
@@ -70,18 +85,24 @@ function observe(provider: ModelProvider, served: Set<string>, counter: { calls:
   }) as ModelProvider;
 }
 
-function describeFailure(error: unknown): { message: string; reason: AgentRunFailure } {
+function isLimitError(error: unknown, depth = 0): boolean {
+  if (error instanceof ModelCallCeilingError) return true;
   const code = isRecord(error) ? error["code"] : undefined;
+  if (typeof code === "string" && code.startsWith("OMEGA_") && code.endsWith("_LIMIT")) return true;
+  const cause = isRecord(error) ? error["cause"] : undefined;
+  return depth < 4 && cause !== undefined && isLimitError(cause, depth + 1);
+}
+
+function describeFailure(error: unknown): { message: string; reason: AgentRunFailure } {
   const message = error instanceof Error ? error.message : String(error);
-  const limit = typeof code === "string" && code.startsWith("OMEGA_") && code.endsWith("_LIMIT");
-  return { message, reason: limit ? "limit" : "runtime" };
+  return { message, reason: isLimitError(error) ? "limit" : "runtime" };
 }
 
 export async function runAgentOnce(settings: AgentRunSettings): Promise<AgentRunResult> {
   const served = new Set<string>();
   const counter = { calls: 0 };
   const limit = settings.maxModelCalls ?? MAX_AGENT_MODEL_CALLS;
-  const providers = new ProviderRegistry().register(observe(settings.provider, served, counter));
+  const providers = new ProviderRegistry().register(observe(settings.provider, served, counter, limit));
   const tools = new ToolRegistry({ validateInput: true });
   for (const definition of settings.tools) tools.register(definition);
   const runtime = new OmegaRuntime({
@@ -89,19 +110,22 @@ export async function runAgentOnce(settings: AgentRunSettings): Promise<AgentRun
     tools,
     maxTurns: limit,
     onTurnLimit: "error",
-    maxModelCalls: limit,
-    onModelCallLimit: "throw",
     modelRetry: false,
     autoTracing: false,
     contextCapture: "off",
     preFinishCheck: false,
   });
   try {
-    const output = await runtime.run(settings.spec, {
-      input: settings.input,
-      metadata: { item: settings.item },
-      ...(settings.signal === undefined ? {} : { signal: settings.signal }),
-    });
+    const output = await runtime.run(
+      settings.spec,
+      {
+        input: settings.input,
+        metadata: { item: settings.item },
+        ...(settings.signal === undefined ? {} : { signal: settings.signal }),
+      },
+      // No runtime `[BUDGET] ... STOP exploring and CONCLUDE NOW` text: the agents state their own turn plan.
+      { budgetWarning: false },
+    );
     if (typeof output.content !== "string" || output.content.trim() === "") {
       throw new AgentRunError("The agent returned no text answer.", "output");
     }
