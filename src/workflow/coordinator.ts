@@ -70,6 +70,38 @@ function errorText(error: unknown): string {
   return redactSecrets(error instanceof Error ? error.message : String(error));
 }
 
+/** Opens the run log and the ledger; the log is closed again if the ledger cannot be opened. */
+function openLogAndLedger(stateDir: string, runId: string, campaignId: string): { log: JsonlLog; ledger: Ledger } {
+  const log = new JsonlLog(join(stateDir, LOG_FILE), { runId, campaign: campaignId });
+  try {
+    return { log, ledger: Ledger.open(join(stateDir, LEDGER_FILE)) };
+  } catch (error) {
+    log.close();
+    throw error;
+  }
+}
+
+/** Takes the campaign lease, retrying until `waitMs` has passed while a live owner holds it. */
+async function acquireLeaseWithWait(
+  ledger: Ledger,
+  campaignId: string,
+  owner: string,
+  ttl: number,
+  waitMs: number,
+): Promise<NonNullable<ReturnType<Ledger["acquireLease"]>>> {
+  const deadline = Date.now() + waitMs;
+  let lease = ledger.acquireLease(campaignId, owner, ttl, isDeadLocalOwner);
+  while (lease === undefined) {
+    if (Date.now() >= deadline) {
+      const holder = ledger.currentLease(campaignId);
+      throw new LeaseHeldError(`Campaign ${campaignId} is leased by a live owner (${holder?.owner ?? "unknown"}).`);
+    }
+    await sleep(200);
+    lease = ledger.acquireLease(campaignId, owner, ttl, isDeadLocalOwner);
+  }
+  return lease;
+}
+
 /**
  * Processes every work item of a campaign, one at a time, in stable order, under the campaign
  * lease. Restarting with the same campaign continues where the last run stopped: completed
@@ -80,14 +112,7 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
   const stateDir = resolve(options.stateDir);
   const runId = options.runId ?? `run_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
   const ttl = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
-  const log = new JsonlLog(join(stateDir, LOG_FILE), { runId, campaign: options.campaignId });
-  let ledger: Ledger;
-  try {
-    ledger = Ledger.open(join(stateDir, LEDGER_FILE));
-  } catch (error) {
-    log.close();
-    throw error;
-  }
+  const { log, ledger } = openLogAndLedger(stateDir, runId, options.campaignId);
   const hold = new DrillHold(options.hold, log);
   const outcomes: CampaignSummary["outcomes"] = [];
   let heartbeat: NodeJS.Timeout | undefined;
@@ -104,17 +129,7 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
       });
     }
     ledger.ensureCampaign(options.campaignId);
-    const owner = `${hostname()}:${process.pid}:${runId}`;
-    const deadline = Date.now() + (options.leaseWaitMs ?? ttl + 1000);
-    let lease = ledger.acquireLease(options.campaignId, owner, ttl, isDeadLocalOwner);
-    while (lease === undefined) {
-      if (Date.now() >= deadline) {
-        const holder = ledger.currentLease(options.campaignId);
-        throw new LeaseHeldError(`Campaign ${options.campaignId} is leased by a live owner (${holder?.owner ?? "unknown"}).`);
-      }
-      await sleep(200);
-      lease = ledger.acquireLease(options.campaignId, owner, ttl, isDeadLocalOwner);
-    }
+    const lease = await acquireLeaseWithWait(ledger, options.campaignId, `${hostname()}:${process.pid}:${runId}`, ttl, options.leaseWaitMs ?? ttl + 1000);
     const held: Fence = { campaignId: lease.campaignId, token: lease.token };
     log.append("campaign.started", { pid: process.pid, fencing_token: held.token, lease_ttl_ms: ttl });
     heartbeat = setInterval(() => {

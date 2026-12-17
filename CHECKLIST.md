@@ -3,7 +3,7 @@
 Only items that exist today are ticked.
 
 ## P0 milestones
-- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. Pending: SonarQube gate on the merged Day 1 code (PR 1 at d958838 failed the gate, not merged). Other G1 parts are evidenced in the section below (2026-12-17).
+- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. Pending: SonarQube gate on main. Other G1 parts are evidenced in the section below (2026-12-17).
 - [ ] G2 (18 Dec): at least one verified test replays successfully; ten groups measured
 - [ ] G3 (19 Dec): one draft PR checked on its final commit; recovery from clean checkout; real log and report
 - [ ] G4 (20 Dec): six consecutive unattended hours with complete log and Gazette
@@ -29,7 +29,9 @@ Only items that exist today are ticked.
 - [x] Restricted Writer: four forbidden actions each attempted and denied, tree unchanged
 - [x] Recovery drill, first version: three interruption points passed outside the sandbox (`evidence/recovery/2026-12-17T14-18-44-602Z.json`)
 - [x] SonarQube feedback loop run once: gate ERROR on d17115f, fixed, gate OK on f406e90
-- [ ] SonarQube gate on the merged Day 1 code (PR 1 at d958838: gate ERROR, 38 findings, not merged)
+- [x] SonarQube gate on PR 1: head 5e642c9 passed the gate (earlier head d958838 failed, 38 findings)
+- [x] Official recovery drill evidence for 5e642c9: `evidence/recovery/2026-12-17T15-42-50-744Z.json` (Windows), `evidence/recovery/2026-12-17T14-50-36-384Z.json` (Linux container)
+- [ ] Gate on main
 
 ## Event submission
 - [ ] Public repository with license, README, setup steps, AI tool disclosures
