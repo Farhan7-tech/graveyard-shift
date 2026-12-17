@@ -128,12 +128,14 @@ describe("no repeated paid call after a simulated crash", () => {
     setup();
     const error = await crashAtHold("baseline:after-effect", "fresh");
     expect(error).toBeInstanceOf(Crash);
+    expect(h.calls.phases["baseline"]).toBe(1);
     await h.run({ limit: 1, baseline: "fresh" });
-    expect(h.calls.phases["baseline"]).toBeGreaterThanOrEqual(1);
+    // The finished container run is adopted after the kill, not repeated.
+    expect(h.calls.phases["baseline"]).toBe(1);
+    expect(names()).toContain("attempt.recovered");
     // A third start reuses the finished baseline.
-    const before = h.calls.phases["baseline"];
     await h.run({ limit: 1, baseline: "fresh" });
-    expect(h.calls.phases["baseline"]).toBe(before);
+    expect(h.calls.phases["baseline"]).toBe(1);
     expect(h.calls).toMatchObject({ triager: 1, writer: 1, auditor: 1 });
   });
 });

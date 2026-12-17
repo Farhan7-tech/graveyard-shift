@@ -49,17 +49,25 @@ npm run cli -- status --state <name>
 
 Items file: a JSON array of `{ "key": string, "payload": { "verify": { "argv": [...], "timeoutMs": n }, "publish": { "repoPath": string, "commit": string } } }`. State directory: `ledger.sqlite`, `run.jsonl`, `artifacts/`. Each item creates `refs/graveyard/<campaign>/<item id>` in the local repository named by its payload.
 
-Recovery drill (also `scripts/pull-the-plug.sh`): starts the real coordinator as its own process for three interruption points, kills it with SIGKILL, restarts it and writes `evidence/recovery/<UTC timestamp>.json`. It exits non-zero if any check fails.
-
-```
-npm run drill
-```
-
 Record a Tirion session:
 
 ```
 npx tsx scripts/record-tirion-session.ts --task <label> --started <ISO UTC> --finished <ISO UTC> --files a,b < result.json
 ```
+
+## Pull-the-plug test
+
+Both drills start the real coordinator as its own OS process, wait for the real `drill.hold` record in `run.jsonl`, kill that process with SIGKILL, restart it with the same campaign and measure the result from `run.jsonl`, the SQLite ledgers, the cost ledger and Git. Each writes `evidence/recovery/<UTC timestamp>.json` and exits non-zero if any check fails.
+
+- **Coordinator drill** (`npm run drill`, also `scripts/pull-the-plug.sh`): three interruption points on a small fixture campaign without paid work.
+- **Crew drill** (`npm run drill:crew`): one real campaign with one real work item, killed three times so paid work happens once: at `baseline:after-effect` (baseline container finished), at `writer:after-effect` (Tirion finished, our ledger not yet updated) and at `certify:before-effect` (verification and audit done, no certificate yet); a fourth start must finish. It checks that the baseline phase ran once with an unchanged report hash, that no model request key was paid twice, that each writer round has one Tirion session (adopted, not repeated, after the kill), that completed verifier phases did not run again, that the charged cost equals the sum of the unique calls, that there is one certificate, one branch ref and one commit, that the target clone is clean, that a final disposition was reached and that no `gs-verify-` container is left running. If the item ends held or rejected, the recovery checks still apply and no certificate is expected. It writes `evidence/recovery/<UTC timestamp>-crew.json` and refuses a non-empty `--state`.
+
+```
+npm run drill
+npm run drill:crew -- --state <name> --target <name> --limit-usd <n> [--class <SimpleName>]... [--cluster <id>]
+```
+
+`--state` and `--target` are names inside the work root (see above). The crew drill spends real money and needs Docker, the verifier image and Tirion.
 
 ## Security boundaries
 
