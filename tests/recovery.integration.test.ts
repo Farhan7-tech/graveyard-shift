@@ -41,7 +41,8 @@ describe("recovery: the real coordinator process is killed with SIGKILL during v
     writeFileSync(itemsFile, JSON.stringify(items));
     const ids = Object.fromEntries(items.map((item) => [item.key, workItemId("it", item.key)]));
 
-    const first = startCoordinator({ repoRoot: REPO_ROOT, campaign: "it", itemsFile, stateDir: state, hold: "verify:running:item-2" });
+    const names = { repoRoot: REPO_ROOT, workRoot: dir, campaign: "it", itemsName: "items.json", stateName: "state" };
+    const first = startCoordinator({ ...names, hold: "verify:running:item-2" });
     const hold = await waitForLogEvent(state, (r) => r.event === "drill.hold", { timeoutMs: 90_000, process: first });
     expect(hold.item).toBe(ids["item-2"]);
     const childStarted = readJsonl(join(state, "run.jsonl")).records.find((r) => r.event === "verify.child.started" && r.item === ids["item-2"]);
@@ -56,7 +57,7 @@ describe("recovery: the real coordinator process is killed with SIGKILL during v
       process.kill(childPid, "SIGKILL"); // the orphaned child; clean it up
     }
 
-    const second = startCoordinator({ repoRoot: REPO_ROOT, campaign: "it", itemsFile, stateDir: state });
+    const second = startCoordinator(names);
     expect((await waitForExit(second, 150_000)).code).toBe(0);
 
     const records = readJsonl(join(state, "run.jsonl")).records;

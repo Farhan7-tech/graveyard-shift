@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { redactSecrets } from "./env.js";
+import { resolveInWorkspace, workRoot } from "./fs/workspace.js";
 import { isRecord } from "./json.js";
 import { Ledger } from "./store/ledger.js";
 import { LEDGER_FILE, LeaseHeldError, readRunLog, runCampaign, type CampaignItem } from "./workflow/coordinator.js";
@@ -16,8 +17,12 @@ export interface CliIo {
 const CAMPAIGN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 const USAGE = `Usage:
-  cli run --campaign <id> --items <file.json> --state <dir> [--hold <step>:<before-effect|after-effect|running>[:<item key>]]
-  cli status --state <dir> [--campaign <id>]
+  cli run --campaign <id> --items <name.json> --state <name> [--hold <step>:<before-effect|after-effect|running>[:<item key>]]
+  cli status --state <name> [--campaign <id>]
+
+--items and --state are names inside the work root, never free paths. The work root is the
+environment variable GRAVEYARD_WORK_ROOT, or .work under the current directory. Each segment of a
+name must match [A-Za-z0-9][A-Za-z0-9._-]*; segments are separated by "/".
 
 --hold exists only for the recovery drill (scripts/pull-the-plug.ts): at that point the
 coordinator logs "drill.hold" and waits forever so it can be killed. It is off by default.`;
@@ -26,12 +31,12 @@ coordinator logs "drill.hold" and waits forever so it can be killed. It is off b
 export function loadItems(path: string): CampaignItem[] {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(parsed)) {
-    throw new Error("The items file must contain a JSON array.");
+    throw new TypeError("The items file must contain a JSON array.");
   }
   const seen = new Set<string>();
   return parsed.map((entry: unknown, index) => {
     if (!isRecord(entry) || typeof entry.key !== "string" || entry.key === "" || !("payload" in entry)) {
-      throw new Error(`Item ${index} must be an object with a non-empty string "key" and a "payload".`);
+      throw new TypeError(`Item ${index} must be an object with a non-empty string "key" and a "payload".`);
     }
     if (seen.has(entry.key)) {
       throw new Error(`Duplicate item key "${entry.key}".`);
@@ -41,7 +46,7 @@ export function loadItems(path: string): CampaignItem[] {
   });
 }
 
-async function runCommand(values: Record<string, string | undefined>, io: CliIo): Promise<number> {
+async function runCommand(values: Record<string, string | undefined>, io: CliIo, root: string): Promise<number> {
   const { campaign, items, state, hold } = values;
   if (campaign === undefined || items === undefined || state === undefined) {
     io.err(`run needs --campaign, --items and --state.\n${USAGE}\n`);
@@ -52,23 +57,24 @@ async function runCommand(values: Record<string, string | undefined>, io: CliIo)
     return 2;
   }
   const holdSpec = hold === undefined ? undefined : parseHold(hold);
+  mkdirSync(root, { recursive: true });
   const summary = await runCampaign({
     campaignId: campaign,
-    items: loadItems(resolve(items)),
-    stateDir: resolve(state),
+    items: loadItems(resolveInWorkspace(root, items)),
+    stateDir: resolveInWorkspace(root, state),
     ...(holdSpec === undefined ? {} : { hold: holdSpec }),
   });
   io.out(`${JSON.stringify(summary, null, 2)}\n`);
   return summary.outcomes.every((entry) => entry.outcome !== "failed" && entry.outcome !== "parked") ? 0 : 1;
 }
 
-function statusCommand(values: Record<string, string | undefined>, io: CliIo): number {
+function statusCommand(values: Record<string, string | undefined>, io: CliIo, root: string): number {
   const { state, campaign } = values;
   if (state === undefined) {
     io.err(`status needs --state.\n${USAGE}\n`);
     return 2;
   }
-  const stateDir = resolve(state);
+  const stateDir = resolveInWorkspace(root, state);
   if (!existsSync(join(stateDir, LEDGER_FILE))) {
     io.err(`No ledger found in the state directory.\n`);
     return 2;
@@ -103,8 +109,12 @@ function statusCommand(values: Record<string, string | undefined>, io: CliIo): n
   }
 }
 
-/** Runs the CLI and returns the process exit code. */
-export async function main(argv: readonly string[], io: CliIo): Promise<number> {
+/** Runs the CLI and returns the process exit code. `env` supplies GRAVEYARD_WORK_ROOT. */
+export async function main(
+  argv: readonly string[],
+  io: CliIo,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<number> {
   const [command, ...rest] = argv;
   try {
     if (command !== "run" && command !== "status") {
@@ -121,7 +131,8 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       },
       strict: true,
     });
-    return command === "run" ? await runCommand(values, io) : statusCommand(values, io);
+    const root = workRoot(env);
+    return command === "run" ? await runCommand(values, io, root) : statusCommand(values, io, root);
   } catch (error) {
     io.err(`${redactSecrets(error instanceof Error ? error.message : String(error))}\n`);
     return error instanceof LeaseHeldError ? 3 : 2;

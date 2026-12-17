@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "../compare.js";
 import { redactDeep, redactSecrets } from "../env.js";
 
 /** Allowlisted permission summary; nothing else from result.permissions is kept. */
@@ -90,8 +91,7 @@ export function servedModels(providerRequests: unknown): string[] {
     }
   }
   // Code-unit order: deterministic and independent of the machine's locale.
-  // Entries come from a Set, so two elements are never equal.
-  return [...models].sort((a, b) => (a < b ? -1 : 1));
+  return [...models].sort(compareCodeUnits);
 }
 
 const USAGE_TURN_KEYS = [

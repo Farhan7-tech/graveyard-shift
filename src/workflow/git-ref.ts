@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { redactSecrets } from "../env.js";
+import { gitExecutable } from "../tools/executables.js";
 
 const GIT_TIMEOUT_MS = 30_000;
 
@@ -41,7 +42,7 @@ export class GitRepo {
     const full = ["-c", `core.hooksPath=${this.#hooksDir}`, "-C", this.#repoPath, ...args];
     return new Promise((resolve, reject) => {
       execFile(
-        "git",
+        gitExecutable(),
         full,
         { env: gitEnv(), timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
         (error, stdout, stderr) => {

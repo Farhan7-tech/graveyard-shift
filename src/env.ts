@@ -37,16 +37,16 @@ const START = String.raw`(?:(?<![A-Za-z0-9])|(?<=\x5c[nrtbf])|(?<=\x5cu[0-9a-fA-
 /** Token-shaped patterns, replaced whole by the redaction marker. */
 const TOKEN_PATTERNS: readonly RegExp[] = [
   // Anthropic, OpenAI and similar sk- keys (sk-ant-..., sk-proj-...).
-  new RegExp(`${START}sk-[\\w-]{16,}`, "g"),
+  new RegExp(String.raw`${START}sk-[\w-]{16,}`, "g"),
   // GitHub fine-grained personal access tokens.
-  new RegExp(`${START}github_pat_\\w{20,}`, "g"),
+  new RegExp(String.raw`${START}github_pat_\w{20,}`, "g"),
   // GitHub classic tokens: ghp_, gho_, ghu_, ghs_, ghr_.
   new RegExp(`${START}gh[pousr]_[A-Za-z0-9]{20,}`, "g"),
   // SonarQube tokens: project, user and analysis tokens.
   new RegExp(`${START}sq[pua]_[A-Za-z0-9]{20,}`, "g"),
 ];
 
-const BEARER = new RegExp(`${START}Bearer\\s+[\\w.~+/=-]{8,}`, "gi");
+const BEARER = new RegExp(String.raw`${START}Bearer\s+[\w.~+/=-]{8,}`, "gi");
 
 /** Removes secret-shaped substrings from text destined for logs or evidence files. */
 export function redactSecrets(text: string): string {

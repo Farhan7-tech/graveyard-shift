@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gitExecutable } from "../../src/tools/executables.js";
 
 /** Creates a fresh temporary directory; the caller removes it. */
 export function makeTempDir(prefix: string): string {
@@ -13,13 +14,13 @@ export function removeDir(path: string): void {
 }
 
 export function git(repo: string, args: string[]): string {
-  return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", windowsHide: true }).trim();
+  return execFileSync(gitExecutable(), ["-C", repo, ...args], { encoding: "utf8", windowsHide: true }).trim();
 }
 
 /** A local Git repository with one commit. Returns the commit id. */
 export function makeRepo(repo: string): string {
   mkdirSync(repo, { recursive: true });
-  execFileSync("git", ["init", "--quiet", repo], { windowsHide: true });
+  execFileSync(gitExecutable(), ["init", "--quiet", repo], { windowsHide: true });
   writeFileSync(join(repo, "README.txt"), "fixture\n");
   git(repo, ["add", "README.txt"]);
   git(repo, [

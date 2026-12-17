@@ -1,8 +1,10 @@
+import { compareCodeUnits } from "../compare.js";
 import {
   buildWorkItems,
   compareRuns,
   countByStatus,
   mutatorFamily,
+  mutatorsObserved,
   selectCandidates,
   statusDigest,
   type RunComparison,
@@ -60,6 +62,7 @@ function comparisonEvidence(base: RunInput, other: RunInput, c: RunComparison) {
     otherRun: other.run,
     stable: c.stable,
     keySetsEqual: c.keySetsEqual,
+    mutatorSetsEqual: c.mutatorSetsEqual,
     digestsEqual: c.digestA === c.digestB,
     missingKeys: c.missingKeys,
     extraKeys: c.extraKeys,
@@ -79,7 +82,7 @@ function perClassCounts(mutations: readonly PitMutation[]): Record<string, Statu
     }
   }
   const out: Record<string, StatusCounts> = {};
-  for (const name of [...byClass.keys()].sort()) {
+  for (const name of [...byClass.keys()].sort(compareCodeUnits)) {
     const list = byClass.get(name) ?? [];
     out[name] = countByStatus(list);
   }
@@ -162,6 +165,7 @@ export function buildBaselineEvidence(input: BaselineEvidenceInput) {
       partial: r.report.partial,
       unknownFields: r.report.unknownFields,
       mutationCount: r.report.mutations.length,
+      mutatorsObserved: mutatorsObserved(r.report.mutations),
       counts: countByStatus(r.report.mutations),
       digest: statusDigest(r.report.mutations),
     })),

@@ -41,9 +41,11 @@ npm run check
 Run and inspect a campaign (restart with the same command):
 
 ```
-npm run cli -- run --campaign <id> --items <file.json> --state <dir>
-npm run cli -- status --state <dir>
+npm run cli -- run --campaign <id> --items <name.json> --state <name>
+npm run cli -- status --state <name>
 ```
+
+`--items` and `--state` are names inside one fixed work root, never free paths: the environment variable `GRAVEYARD_WORK_ROOT`, or `.work/` under the current directory (git-ignored). Each segment of a name must match `[A-Za-z0-9][A-Za-z0-9._-]*`, segments are separated by `/`, and `..`, absolute paths, drive letters and links that leave the root are refused. `scripts/pit-baseline.ts` takes `--target` and `--work` the same way. Git is found through `GRAVEYARD_GIT` (absolute path) or a fixed install location (`C:\Program Files\Git\cmd\git.exe`, `/usr/bin/git`, `/usr/local/bin/git`, `/opt/homebrew/bin/git`), never through `PATH`.
 
 Items file: a JSON array of `{ "key": string, "payload": { "verify": { "argv": [...], "timeoutMs": n }, "publish": { "repoPath": string, "commit": string } } }`. State directory: `ledger.sqlite`, `run.jsonl`, `artifacts/`. Each item creates `refs/graveyard/<campaign>/<item id>` in the local repository named by its payload.
 

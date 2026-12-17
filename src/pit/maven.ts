@@ -68,8 +68,8 @@ export function dependencyGetCommand(c: MavenCoordinate): string {
 
 /** Version of `<artifactId>-<version>.jar` among class path entries, or null when no entry matches. */
 export function classpathArtifactVersion(entries: readonly string[], artifactId: string): string | null {
-  const escaped = artifactId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(?:^|[\\\\/])${escaped}-(\\d[^\\\\/]*)\\.jar$`);
+  const escaped = artifactId.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const pattern = new RegExp(String.raw`(?:^|[\\/])${escaped}-(\d[^\\/]*)\.jar$`);
   for (const entry of entries) {
     const match = pattern.exec(entry);
     if (match?.[1] !== undefined) {

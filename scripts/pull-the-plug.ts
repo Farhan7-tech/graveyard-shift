@@ -2,12 +2,16 @@
  * Recovery drill ("pull the plug"). For each of three interruption points it starts the real
  * coordinator as a separate OS process, waits for the real log event, kills it abruptly,
  * restarts it with the same campaign and measures what happened from the run log, the ledger
- * and Git. Nothing is hardcoded: every number comes from those three sources.
+ * and Git. Nothing is hardcoded: every number comes from those three sources, and every "actual"
+ * text of a check is derived from the measurement that decided it.
+ *
+ * Each scenario gets its own temporary directory, which is the coordinator's work root
+ * (GRAVEYARD_WORK_ROOT); the items file and the state directory are passed to it by name.
  *
  * Usage: npm run drill
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,19 +19,24 @@ import { writeJsonAtomic } from "../src/fs/atomic.js";
 import { readJsonl, type LogRecord } from "../src/log/jsonl.js";
 import { workItemId } from "../src/store/ids.js";
 import { Ledger, type StepAttempt } from "../src/store/ledger.js";
+import { gitExecutable } from "../src/tools/executables.js";
 import {
   isAlive,
   killAndConfirm,
   startCoordinator,
   waitForExit,
   waitForLogEvent,
+  type CoordinatorProcess,
 } from "./lib/coordinator-process.js";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CAMPAIGN = "drill";
+const ITEMS_NAME = "items.json";
+const STATE_NAME = "state";
 const ITEM_KEYS = ["item-1", "item-2", "item-3"] as const;
 const TARGET_KEY = "item-2";
 const STEPS = ["select", "verify", "publish", "report"] as const;
+type StepName = (typeof STEPS)[number];
 
 interface Scenario {
   readonly id: string;
@@ -35,7 +44,7 @@ interface Scenario {
   readonly description: string;
   readonly hold: string;
   /** Step expected to be the only one repeated after the restart. */
-  readonly interruptedStep: (typeof STEPS)[number];
+  readonly interruptedStep: StepName;
   /** How long item 2's real verify child runs, in ms. */
   readonly targetVerifyMs: number;
 }
@@ -74,13 +83,15 @@ interface Check {
   readonly actual: string;
 }
 
+type AddCheck = (name: string, pass: boolean, expected: string, actual: string) => void;
+
 function git(repo: string, args: string[]): string {
-  return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", windowsHide: true }).trim();
+  return execFileSync(gitExecutable(), ["-C", repo, ...args], { encoding: "utf8", windowsHide: true }).trim();
 }
 
 function makeRepo(repo: string): string {
   mkdirSync(repo, { recursive: true });
-  execFileSync("git", ["init", "--quiet", repo], { windowsHide: true });
+  execFileSync(gitExecutable(), ["init", "--quiet", repo], { windowsHide: true });
   writeFileSync(join(repo, "README.txt"), "drill fixture\n");
   git(repo, ["add", "README.txt"]);
   git(repo, [
@@ -140,7 +151,7 @@ function snapshotLedger(stateDir: string, itemIds: Record<string, string>): Snap
       checkpointCounts[item.key] = ledger.countCheckpoints(thread);
       const latest = ledger.latestCheckpoint(thread);
       latestCheckpointNodes[item.key] =
-        latest === undefined ? [] : ((JSON.parse(latest.body) as { completedNodeIds: string[] }).completedNodeIds);
+        latest === undefined ? [] : (JSON.parse(latest.body) as { completedNodeIds: string[] }).completedNodeIds;
     }
     const effects: Record<string, string> = {};
     for (const effect of ledger.listEffects()) {
@@ -166,11 +177,19 @@ function snapshotLedger(stateDir: string, itemIds: Record<string, string>): Snap
 const countBy = (records: LogRecord[], event: string, key: string, item: string, field = "step"): number =>
   records.filter((r) => r.event === event && r.item === item && r[field] === key).length;
 
-async function runScenario(scenario: Scenario, tempRoot: string): Promise<Record<string, unknown>> {
+/** Everything one scenario needs that is created before the first coordinator starts. */
+interface Fixture {
+  readonly dir: string;
+  readonly stateDir: string;
+  readonly repo: string;
+  readonly commit: string;
+  readonly itemIds: Record<string, string>;
+  readonly targetId: string;
+}
+
+function prepareFixture(scenario: Scenario, tempRoot: string): Fixture {
   const dir = mkdtempSync(join(tempRoot, `scenario-${scenario.id}-`));
-  const stateDir = join(dir, "state");
   const repo = join(dir, "repo");
-  const itemsFile = join(dir, "items.json");
   const commit = makeRepo(repo);
   const itemIds: Record<string, string> = Object.fromEntries(ITEM_KEYS.map((key) => [key, workItemId(CAMPAIGN, key)]));
   const items = ITEM_KEYS.map((key) => {
@@ -186,119 +205,310 @@ async function runScenario(scenario: Scenario, tempRoot: string): Promise<Record
       },
     };
   });
-  writeFileSync(itemsFile, JSON.stringify(items, null, 2));
-  const targetId = itemIds[TARGET_KEY] ?? "";
-  const checks: Check[] = [];
-  const check = (name: string, pass: boolean, expected: string, actual: string): void => {
-    checks.push({ name, pass, expected, actual });
+  writeFileSync(join(dir, ITEMS_NAME), JSON.stringify(items, null, 2));
+  return { dir, stateDir: join(dir, STATE_NAME), repo, commit, itemIds, targetId: itemIds[TARGET_KEY] ?? "" };
+}
+
+function coordinatorOptions(fixture: Fixture): Parameters<typeof startCoordinator>[0] {
+  return {
+    repoRoot: REPO_ROOT,
+    workRoot: fixture.dir,
+    campaign: CAMPAIGN,
+    itemsName: ITEMS_NAME,
+    stateName: STATE_NAME,
   };
+}
 
-  // ---- first run, held at the interruption point ----
-  const first = startCoordinator({ repoRoot: REPO_ROOT, campaign: CAMPAIGN, itemsFile, stateDir, hold: scenario.hold });
-  const holdEvent = await waitForLogEvent(stateDir, (r) => r.event === "drill.hold" && r.item === targetId, {
-    timeoutMs: 90_000,
-    process: first,
-  });
-  const firstRunId = holdEvent.run_id;
-  const beforeKillLog = readJsonl(join(stateDir, "run.jsonl")).records;
-  const preKill: Record<string, unknown> = {};
-  if (scenario.id === "A") {
-    const saved = beforeKillLog.some((r) => r.event === "checkpoint.saved" && r.item === targetId && r.step === "select");
-    const live = snapshotLedger(stateDir, itemIds);
-    check("select checkpoint of item 2 saved before the kill", saved && (live.latestCheckpointNodes[TARGET_KEY] ?? []).includes("select"), "saved", saved ? "saved" : "missing");
-    check("verify of item 2 not finished at the kill", !(live.latestCheckpointNodes[TARGET_KEY] ?? []).includes("verify"), "not finished", "not finished");
-  } else if (scenario.id === "B") {
-    const started = beforeKillLog.find((r) => r.event === "verify.child.started" && r.item === targetId);
-    const childPid = typeof started?.child_pid === "number" ? started.child_pid : -1;
-    const alive = childPid > 0 && isAlive(childPid);
-    preKill.childPidRecorded = childPid > 0;
-    preKill.childAliveAtKill = alive;
-    check("verify child of item 2 was running at the kill", alive, "child pid recorded and alive", alive ? "alive" : "not alive");
-  } else {
-    const refsNow = listRefs(repo).get(targetId) ?? [];
-    const live = snapshotLedger(stateDir, itemIds);
-    check("ref of item 2 existed at the kill", refsNow.length === 1, "1 ref", `${refsNow.length} refs`);
-    check(
-      "publish checkpoint of item 2 not saved at the kill",
-      !(live.latestCheckpointNodes[TARGET_KEY] ?? []).includes("publish"),
-      "no publish checkpoint",
-      (live.latestCheckpointNodes[TARGET_KEY] ?? []).includes("publish") ? "saved" : "none",
-    );
-  }
+function childPidOf(records: LogRecord[], targetId: string): number | undefined {
+  const started = records.find((r) => r.event === "verify.child.started" && r.item === targetId);
+  return typeof started?.child_pid === "number" ? started.child_pid : undefined;
+}
 
-  // ---- kill and confirm ----
-  const childPidToClean = (() => {
-    const started = beforeKillLog.find((r) => r.event === "verify.child.started" && r.item === targetId);
-    return typeof started?.child_pid === "number" ? started.child_pid : undefined;
-  })();
-  const kill = await killAndConfirm(first);
-  check("coordinator process is dead after SIGKILL", kill.confirmedDead, "dead", kill.confirmedDead ? "dead" : "alive or unconfirmed");
-  let orphanTerminated = false;
-  if (childPidToClean !== undefined && isAlive(childPidToClean)) {
-    // The orphaned verify child outlives its coordinator; stop it so the drill leaves nothing behind.
-    try {
-      process.kill(childPidToClean, "SIGKILL");
-      orphanTerminated = true;
-    } catch {
-      orphanTerminated = false;
-    }
-  }
-
-  // ---- snapshot, restart, measure ----
-  const before = snapshotLedger(stateDir, itemIds);
-  const second = startCoordinator({ repoRoot: REPO_ROOT, campaign: CAMPAIGN, itemsFile, stateDir });
-  const secondExit = await waitForExit(second, 180_000);
-  check("restart exits with code 0", secondExit.code === 0, "exit code 0", `exit code ${String(secondExit.code)}`);
-
-  const logRead = readJsonl(join(stateDir, "run.jsonl"));
-  const all = logRead.records;
-  const run1 = all.filter((r) => r.run_id === firstRunId);
-  const run2 = all.filter((r) => r.run_id !== firstRunId);
-  const after = snapshotLedger(stateDir, itemIds);
-  const refs = listRefs(repo);
-
-  const completedBefore = before.completedItems;
-  const completedAfter = after.completedItems;
+/** Scenario A: the select checkpoint is saved and verify has not finished. */
+function checkBeforeKillA(fixture: Fixture, log: LogRecord[], check: AddCheck): void {
+  const loggedSaved = log.some((r) => r.event === "checkpoint.saved" && r.item === fixture.targetId && r.step === "select");
+  const nodes = snapshotLedger(fixture.stateDir, fixture.itemIds).latestCheckpointNodes[TARGET_KEY] ?? [];
+  const ledgerSaved = nodes.includes("select");
   check(
-    "items completed before the kill stay completed with the same ids",
-    completedBefore.every((key) => completedAfter.includes(key)),
-    "completed-before is a subset of completed-after",
-    `before=[${completedBefore.join(",")}] after=[${completedAfter.join(",")}]`,
+    "select checkpoint of item 2 saved before the kill",
+    loggedSaved && ledgerSaved,
+    "saved in the log and in the ledger",
+    `log ${loggedSaved ? "has" : "lacks"} checkpoint.saved for select, ledger ${ledgerSaved ? "has" : "lacks"} the select node`,
   );
-  const reexecutedCompleted = run2.filter(
-    (r) => r.event === "step.executed" && before.completedAttempts.some((c) => itemIds[c.item] === r.item && c.step === r.step),
+  const verifyFinished = nodes.includes("verify");
+  check("verify of item 2 not finished at the kill", !verifyFinished, "not finished", verifyFinished ? "finished" : "not finished");
+}
+
+/** Scenario B: the real verify child is alive. Returns facts for the evidence. */
+function checkBeforeKillB(fixture: Fixture, log: LogRecord[], check: AddCheck): Record<string, unknown> {
+  const childPid = childPidOf(log, fixture.targetId) ?? -1;
+  const alive = childPid > 0 && isAlive(childPid);
+  check(
+    "verify child of item 2 was running at the kill",
+    alive,
+    "child pid recorded and alive",
+    childPid > 0 ? `child pid recorded, ${alive ? "alive" : "not alive"}` : "no child pid recorded",
   );
-  check("completed steps repeated", reexecutedCompleted.length === 0, "0", String(reexecutedCompleted.length));
-  const rerunSteps = STEPS.flatMap((step) =>
+  return { childPidRecorded: childPid > 0, childAliveAtKill: alive };
+}
+
+/** Scenario C: the Git ref exists but its checkpoint was not saved. */
+function checkBeforeKillC(fixture: Fixture, check: AddCheck): void {
+  const refsNow = listRefs(fixture.repo).get(fixture.targetId) ?? [];
+  check("ref of item 2 existed at the kill", refsNow.length === 1, "1 ref", `${refsNow.length} refs`);
+  const nodes = snapshotLedger(fixture.stateDir, fixture.itemIds).latestCheckpointNodes[TARGET_KEY] ?? [];
+  const publishSaved = nodes.includes("publish");
+  check(
+    "publish checkpoint of item 2 not saved at the kill",
+    !publishSaved,
+    "no publish checkpoint",
+    publishSaved ? "saved" : "none",
+  );
+}
+
+function checkBeforeKill(scenario: Scenario, fixture: Fixture, log: LogRecord[], check: AddCheck): Record<string, unknown> {
+  if (scenario.id === "A") {
+    checkBeforeKillA(fixture, log, check);
+    return {};
+  }
+  if (scenario.id === "B") {
+    return checkBeforeKillB(fixture, log, check);
+  }
+  checkBeforeKillC(fixture, check);
+  return {};
+}
+
+/** The orphaned verify child outlives its coordinator; stop it so the drill leaves nothing behind. */
+function terminateOrphan(childPid: number | undefined): boolean {
+  if (childPid === undefined || !isAlive(childPid)) {
+    return false;
+  }
+  try {
+    process.kill(childPid, "SIGKILL");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Reruns of a step: steps executed in both the first and the second run, as "<item key>:<step>". */
+function rerunStepsOf(run1: LogRecord[], run2: LogRecord[], itemIds: Record<string, string>): string[] {
+  return STEPS.flatMap((step) =>
     ITEM_KEYS.filter((key) => {
       const id = itemIds[key] ?? "";
       return countBy(run1, "step.executed", step, id) > 0 && countBy(run2, "step.executed", step, id) > 0;
     }).map((key) => `${key}:${step}`),
   );
-  const expectedRerun = `${TARGET_KEY}:${scenario.interruptedStep}`;
-  check("only the interrupted step ran again", rerunSteps.length === 1 && rerunSteps[0] === expectedRerun, expectedRerun, rerunSteps.join(",") || "none");
+}
+
+interface PerItemMeasurements {
+  readonly stepExecutedTotals: Record<string, Record<string, number>>;
+  readonly refsPerItem: Record<string, number>;
+  readonly createdPerItem: Record<string, number>;
+}
+
+/** Per-item checks: exactly one ref at the expected commit, one effect.created, a report on disk. */
+function checkItems(fixture: Fixture, all: LogRecord[], check: AddCheck): PerItemMeasurements {
+  const refs = listRefs(fixture.repo);
   const stepExecutedTotals: Record<string, Record<string, number>> = {};
   const refsPerItem: Record<string, number> = {};
   const createdPerItem: Record<string, number> = {};
   for (const key of ITEM_KEYS) {
-    const id = itemIds[key] ?? "";
+    const id = fixture.itemIds[key] ?? "";
+    const commits = refs.get(id) ?? [];
     stepExecutedTotals[key] = Object.fromEntries(STEPS.map((step) => [step, countBy(all, "step.executed", step, id)]));
-    refsPerItem[key] = (refs.get(id) ?? []).length;
+    refsPerItem[key] = commits.length;
     createdPerItem[key] = all.filter((r) => r.event === "effect.created" && r.item === id).length;
-    check(`refs for ${key}`, refsPerItem[key] === 1 && (refs.get(id) ?? [])[0] === commit, "exactly 1 ref at the expected commit", `${refsPerItem[key]} ref(s)`);
+    const refOk = commits.length === 1 && commits[0] === fixture.commit;
+    check(
+      `refs for ${key}`,
+      refOk,
+      "exactly 1 ref at the expected commit",
+      commits.length === 1 ? `1 ref, ${commits[0] === fixture.commit ? "at the expected commit" : "at another commit"}` : `${commits.length} refs`,
+    );
     check(`effect.created events for ${key}`, createdPerItem[key] === 1, "1", String(createdPerItem[key]));
-    check(`report written for ${key}`, existsSync(join(stateDir, "artifacts", id, "report.json")), "report.json present", "checked on disk");
+    const reportPresent = existsSync(join(fixture.stateDir, "artifacts", id, "report.json"));
+    check(`report written for ${key}`, reportPresent, "report.json present", reportPresent ? "report.json present" : "report.json missing");
   }
-  const finalStatus = after.itemStatus;
+  return { stepExecutedTotals, refsPerItem, createdPerItem };
+}
+
+interface RestartMeasurements {
+  readonly before: Snapshot;
+  readonly after: Snapshot;
+  readonly run1: LogRecord[];
+  readonly run2: LogRecord[];
+  readonly reexecutedCompleted: LogRecord[];
+  readonly rerunSteps: string[];
+  readonly unknownMarked: string[];
+  readonly items: PerItemMeasurements;
+  readonly torn: boolean;
+  readonly corrupt: number;
+}
+
+/** Checks everything that must hold after the restart finished and returns what was measured. */
+function checkAfterRestart(
+  scenario: Scenario,
+  fixture: Fixture,
+  before: Snapshot,
+  firstRunId: unknown,
+  restartExitCode: number | null,
+  check: AddCheck,
+): RestartMeasurements {
+  check("restart exits with code 0", restartExitCode === 0, "exit code 0", `exit code ${String(restartExitCode)}`);
+  const logRead = readJsonl(join(fixture.stateDir, "run.jsonl"));
+  const all = logRead.records;
+  const run1 = all.filter((r) => r.run_id === firstRunId);
+  const run2 = all.filter((r) => r.run_id !== firstRunId);
+  const after = snapshotLedger(fixture.stateDir, fixture.itemIds);
+
+  check(
+    "items completed before the kill stay completed with the same ids",
+    before.completedItems.every((key) => after.completedItems.includes(key)),
+    "completed-before is a subset of completed-after",
+    `before=[${before.completedItems.join(",")}] after=[${after.completedItems.join(",")}]`,
+  );
+  const reexecutedCompleted = run2.filter(
+    (r) =>
+      r.event === "step.executed" &&
+      before.completedAttempts.some((c) => fixture.itemIds[c.item] === r.item && c.step === r.step),
+  );
+  check("completed steps repeated", reexecutedCompleted.length === 0, "0", String(reexecutedCompleted.length));
+  const rerunSteps = rerunStepsOf(run1, run2, fixture.itemIds);
+  const expectedRerun = `${TARGET_KEY}:${scenario.interruptedStep}`;
+  check(
+    "only the interrupted step ran again",
+    rerunSteps.length === 1 && rerunSteps[0] === expectedRerun,
+    expectedRerun,
+    rerunSteps.join(",") || "none",
+  );
+  const items = checkItems(fixture, all, check);
   check(
     "all items completed after the restart",
-    ITEM_KEYS.every((key) => finalStatus[key] === "completed"),
+    ITEM_KEYS.every((key) => after.itemStatus[key] === "completed"),
     "completed x3",
-    ITEM_KEYS.map((key) => `${key}=${finalStatus[key] ?? "missing"}`).join(","),
+    ITEM_KEYS.map((key) => `${key}=${after.itemStatus[key] ?? "missing"}`).join(","),
   );
   const unknownMarked = run2.filter((r) => r.event === "attempt.unknown").map((r) => `${String(r.step)}#${String(r.attempt)}`);
-  check("the attempt left open by the dead run was marked unknown", unknownMarked.length >= 1, ">= 1 attempt.unknown", unknownMarked.join(",") || "none");
-  check("run log has no torn or corrupt line after the restart", !logRead.tornLastLine && logRead.corruptLines <= 1, "no torn tail, at most one cut line", `torn=${String(logRead.tornLastLine)} corrupt=${logRead.corruptLines}`);
+  check(
+    "the attempt left open by the dead run was marked unknown",
+    unknownMarked.length >= 1,
+    ">= 1 attempt.unknown",
+    unknownMarked.join(",") || "none",
+  );
+  check(
+    "run log has no torn or corrupt line after the restart",
+    !logRead.tornLastLine && logRead.corruptLines <= 1,
+    "no torn tail, at most one cut line",
+    `torn=${String(logRead.tornLastLine)} corrupt=${logRead.corruptLines}`,
+  );
+  return {
+    before,
+    after,
+    run1,
+    run2,
+    reexecutedCompleted,
+    rerunSteps,
+    unknownMarked,
+    items,
+    torn: logRead.tornLastLine,
+    corrupt: logRead.corruptLines,
+  };
+}
+
+const elapsed = (fromTs: string | undefined, toTs: string | undefined): number | null =>
+  fromTs === undefined || toTs === undefined ? null : Date.parse(toTs) - Date.parse(fromTs);
+
+/** Total time per step name between "step.executed" and "step.completed" of the same attempt, from log timestamps. */
+function stepDurations(records: LogRecord[]): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const started of records.filter((r) => r.event === "step.executed")) {
+    const done = records.find(
+      (r) => r.event === "step.completed" && r.item === started.item && r.step === started.step && r.attempt === started.attempt,
+    );
+    const ms = elapsed(started.ts, done?.ts);
+    if (ms !== null) {
+      const step = String(started.step);
+      totals[step] = (totals[step] ?? 0) + ms;
+    }
+  }
+  return totals;
+}
+
+/** Wall-clock marks taken by the drill around one scenario, in ms from `performance.now()`. */
+interface Marks {
+  readonly firstSpawned: number;
+  readonly holdSeen: number;
+  readonly killStarted: number;
+  readonly killConfirmed: number;
+  readonly restartSpawned: number;
+  readonly restartExited: number;
+  /** Date.now() at the first and the second spawn, to compare with log timestamps. */
+  readonly firstSpawnedEpoch: number;
+  readonly restartSpawnedEpoch: number;
+}
+
+/**
+ * Real durations of one scenario. "start_to_hold" runs from spawning the first coordinator to seeing its
+ * drill.hold record; "kill_to_restart_finished" from the kill to the restart's exit. The rest splits those
+ * spans with the run log's own timestamps: process start-up, lease acquisition and work.
+ */
+function timingOf(marks: Marks, run1: LogRecord[], run2: LogRecord[]): Record<string, unknown> {
+  const first1 = run1[0]?.ts;
+  const first2 = run2[0]?.ts;
+  const started2 = run2.find((r) => r.event === "campaign.started")?.ts;
+  const finished2 = run2.find((r) => r.event === "campaign.finished")?.ts;
+  const msSince = (epoch: number, ts: string | undefined): number | null => (ts === undefined ? null : Date.parse(ts) - epoch);
+  return {
+    start_to_hold_ms: Math.round(marks.holdSeen - marks.firstSpawned),
+    kill_to_restart_finished_ms: Math.round(marks.restartExited - marks.killStarted),
+    scenario_total_ms: Math.round(marks.restartExited - marks.firstSpawned),
+    first_process_spawn_to_first_log_ms: msSince(marks.firstSpawnedEpoch, first1),
+    kill_confirm_ms: Math.round(marks.killConfirmed - marks.killStarted),
+    restart_spawn_to_first_log_ms: msSince(marks.restartSpawnedEpoch, first2),
+    restart_first_log_to_lease_held_ms: elapsed(first2, started2),
+    restart_lease_held_to_finished_ms: elapsed(started2, finished2),
+    restart_spawn_to_exit_ms: Math.round(marks.restartExited - marks.restartSpawned),
+    first_run_step_ms: stepDurations(run1),
+    restart_step_ms: stepDurations(run2),
+  };
+}
+
+async function runScenario(scenario: Scenario, tempRoot: string): Promise<Record<string, unknown>> {
+  const fixture = prepareFixture(scenario, tempRoot);
+  const checks: Check[] = [];
+  const check: AddCheck = (name, pass, expected, actual) => {
+    checks.push({ name, pass, expected, actual });
+  };
+  const options = coordinatorOptions(fixture);
+
+  // ---- first run, held at the interruption point ----
+  const firstSpawnedEpoch = Date.now();
+  const firstSpawned = performance.now();
+  const first: CoordinatorProcess = startCoordinator({ ...options, hold: scenario.hold });
+  const holdEvent = await waitForLogEvent(fixture.stateDir, (r) => r.event === "drill.hold" && r.item === fixture.targetId, {
+    timeoutMs: 90_000,
+    process: first,
+  });
+  const holdSeen = performance.now();
+  const beforeKillLog = readJsonl(join(fixture.stateDir, "run.jsonl")).records;
+  const preKill = checkBeforeKill(scenario, fixture, beforeKillLog, check);
+
+  // ---- kill and confirm ----
+  const killStarted = performance.now();
+  const kill = await killAndConfirm(first);
+  const killConfirmed = performance.now();
+  check("coordinator process is dead after SIGKILL", kill.confirmedDead, "dead", kill.confirmedDead ? "dead" : "alive or unconfirmed");
+  const orphanTerminated = terminateOrphan(childPidOf(beforeKillLog, fixture.targetId));
+
+  // ---- snapshot, restart, measure ----
+  const before = snapshotLedger(fixture.stateDir, fixture.itemIds);
+  const restartSpawnedEpoch = Date.now();
+  const restartSpawned = performance.now();
+  const second = startCoordinator(options);
+  const secondExit = await waitForExit(second, 180_000);
+  const restartExited = performance.now();
+  const measured = checkAfterRestart(scenario, fixture, before, holdEvent.run_id, secondExit.code, check);
 
   const result = {
     id: scenario.id,
@@ -306,6 +516,11 @@ async function runScenario(scenario: Scenario, tempRoot: string): Promise<Record
     description: scenario.description,
     hold: scenario.hold,
     pass: checks.every((c) => c.pass),
+    timing: timingOf(
+      { firstSpawned, holdSeen, killStarted, killConfirmed, restartSpawned, restartExited, firstSpawnedEpoch, restartSpawnedEpoch },
+      measured.run1,
+      measured.run2,
+    ),
     kill: {
       waited_for_log_event: "drill.hold",
       held_at: { step: holdEvent.step ?? null, point: holdEvent.point ?? null },
@@ -318,25 +533,25 @@ async function runScenario(scenario: Scenario, tempRoot: string): Promise<Record
     },
     restart: { exit_code: secondExit.code, exit_signal: secondExit.signal },
     measurements: {
-      completed_items_before: completedBefore,
-      completed_items_after: completedAfter,
-      completed_steps_repeated: reexecutedCompleted.length,
-      steps_rerun: rerunSteps,
-      attempts_marked_unknown_on_restart: unknownMarked,
-      step_executed_per_item: stepExecutedTotals,
-      refs_per_item: refsPerItem,
-      effect_created_per_item: createdPerItem,
-      effects_in_ledger: after.effects,
-      checkpoints_per_item_before: before.checkpointCounts,
-      checkpoints_per_item_after: after.checkpointCounts,
-      final_status: finalStatus,
-      log_records_run1: run1.length,
-      log_records_run2: run2.length,
-      torn_last_line: logRead.tornLastLine,
+      completed_items_before: measured.before.completedItems,
+      completed_items_after: measured.after.completedItems,
+      completed_steps_repeated: measured.reexecutedCompleted.length,
+      steps_rerun: measured.rerunSteps,
+      attempts_marked_unknown_on_restart: measured.unknownMarked,
+      step_executed_per_item: measured.items.stepExecutedTotals,
+      refs_per_item: measured.items.refsPerItem,
+      effect_created_per_item: measured.items.createdPerItem,
+      effects_in_ledger: measured.after.effects,
+      checkpoints_per_item_before: measured.before.checkpointCounts,
+      checkpoints_per_item_after: measured.after.checkpointCounts,
+      final_status: measured.after.itemStatus,
+      log_records_run1: measured.run1.length,
+      log_records_run2: measured.run2.length,
+      torn_last_line: measured.torn,
     },
     checks,
   };
-  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  rmSync(fixture.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   return result;
 }
 
@@ -349,7 +564,7 @@ function versions(): Record<string, string> {
     platform: `${process.platform}-${process.arch}`,
     sqlite: process.versions.sqlite ?? "unknown",
     omega_core: omega.version,
-    git: execFileSync("git", ["--version"], { encoding: "utf8", windowsHide: true }).trim(),
+    git: execFileSync(gitExecutable(), ["--version"], { encoding: "utf8", windowsHide: true }).trim(),
   };
 }
 
@@ -361,29 +576,36 @@ function assertNoAbsolutePaths(text: string): void {
   }
 }
 
+/** Runs one scenario; an error inside it becomes a failed scenario entry instead of stopping the drill. */
+async function runScenarioSafely(scenario: Scenario, tempRoot: string): Promise<Record<string, unknown>> {
+  console.log(`\n== Scenario ${scenario.id}: ${scenario.description}`);
+  try {
+    const result = await runScenario(scenario, tempRoot);
+    for (const c of result.checks as Check[]) {
+      console.log(`  [${c.pass ? "PASS" : "FAIL"}] ${c.name} (expected ${c.expected}; actual ${c.actual})`);
+    }
+    const timing = result.timing as Record<string, unknown>;
+    console.log(`  timing: start->hold ${String(timing.start_to_hold_ms)} ms, kill->restart finished ${String(timing.kill_to_restart_finished_ms)} ms`);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.log(`  [FAIL] scenario error: ${message.split("\n")[0]}`);
+    return {
+      id: scenario.id,
+      name: scenario.name,
+      pass: false,
+      error: message.replaceAll(tempRoot, "<tmp>").slice(0, 600),
+    };
+  }
+}
+
 async function main(): Promise<number> {
   const startedAt = new Date();
   const tempRoot = mkdtempSync(join(tmpdir(), "gs-drill-"));
   const scenarios: Record<string, unknown>[] = [];
   try {
     for (const scenario of SCENARIOS) {
-      console.log(`\n== Scenario ${scenario.id}: ${scenario.description}`);
-      try {
-        const result = await runScenario(scenario, tempRoot);
-        scenarios.push(result);
-        for (const c of result.checks as Check[]) {
-          console.log(`  [${c.pass ? "PASS" : "FAIL"}] ${c.name} (expected ${c.expected}; actual ${c.actual})`);
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        console.log(`  [FAIL] scenario error: ${message.split("\n")[0]}`);
-        scenarios.push({
-          id: scenario.id,
-          name: scenario.name,
-          pass: false,
-          error: message.replaceAll(tempRoot, "<tmp>").slice(0, 600),
-        });
-      }
+      scenarios.push(await runScenarioSafely(scenario, tempRoot));
     }
   } finally {
     rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -399,8 +621,7 @@ async function main(): Promise<number> {
     pass,
     scenarios,
   };
-  const text = JSON.stringify(evidence, null, 2);
-  assertNoAbsolutePaths(text);
+  assertNoAbsolutePaths(JSON.stringify(evidence, null, 2));
   const relative = `evidence/recovery/${stamp}.json`;
   writeJsonAtomic(join(REPO_ROOT, relative), evidence);
   console.log(`\nDrill ${pass ? "PASSED" : "FAILED"}; evidence written to ${relative}`);

@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
+import { WORK_ROOT_VARIABLE } from "../../src/fs/workspace.js";
 import { readJsonl, type LogRecord } from "../../src/log/jsonl.js";
 
 /** A coordinator running as its own OS process (the real CLI, not an in-process call). */
@@ -14,9 +15,13 @@ export interface CoordinatorProcess {
 export interface StartOptions {
   /** Repository root: where tsx and src/cli.ts are resolved from. */
   readonly repoRoot: string;
+  /** Work root handed to the child as GRAVEYARD_WORK_ROOT; the names below are resolved inside it. */
+  readonly workRoot: string;
   readonly campaign: string;
-  readonly itemsFile: string;
-  readonly stateDir: string;
+  /** Name (not a path) of the items file inside the work root. */
+  readonly itemsName: string;
+  /** Name (not a path) of the state directory inside the work root. */
+  readonly stateName: string;
   readonly hold?: string;
 }
 
@@ -30,13 +35,14 @@ export function startCoordinator(options: StartOptions): CoordinatorProcess {
     "--campaign",
     options.campaign,
     "--items",
-    options.itemsFile,
+    options.itemsName,
     "--state",
-    options.stateDir,
+    options.stateName,
     ...(options.hold === undefined ? [] : ["--hold", options.hold]),
   ];
   const child = spawn(process.execPath, args, {
     cwd: options.repoRoot,
+    env: { ...process.env, [WORK_ROOT_VARIABLE]: options.workRoot },
     shell: false,
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],

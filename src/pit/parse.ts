@@ -1,4 +1,5 @@
 import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { compareCodeUnits } from "../compare.js";
 import { mutationKey, shortId } from "./identity.js";
 
 /** Every status PIT 1.31 can write. Each one stays distinct; an unknown status is a parse error. */
@@ -92,7 +93,7 @@ function isXmlChar(cp: number): boolean {
  * Rewrite each reference in a single pass so `&amp;#38;` stays the literal text `&#38;`.
  */
 function normalizeCharRefs(xml: string): string {
-  return xml.replace(/&#(x[0-9A-Fa-f]+|[0-9]+);/g, (_match, body: string) => {
+  return xml.replace(/&#(x[0-9A-Fa-f]+|\d+);/g, (_match, body: string) => {
     const cp = body.startsWith("x") ? Number.parseInt(body.slice(1), 16) : Number.parseInt(body, 10);
     if (!Number.isSafeInteger(cp) || !isXmlChar(cp)) {
       throw new PitParseError(`invalid character reference &#${body};`);
@@ -209,49 +210,56 @@ function testList(text: string): string[] {
   return text === "" ? [] : text.split("|");
 }
 
+/** Records attributes and child elements of a <mutation> that this parser does not know. */
+function collectUnknownMutationFields(raw: XmlNode, unknown: Set<string>): void {
+  for (const k of Object.keys(raw)) {
+    if (k === TEXT) {
+      continue;
+    }
+    if (!k.startsWith(ATTR)) {
+      if (!(REQUIRED_FIELDS as readonly string[]).includes(k)) {
+        unknown.add(k);
+      }
+    } else if (!KNOWN_ATTRIBUTES.has(k.slice(ATTR.length))) {
+      unknown.add(`@${k.slice(ATTR.length)}`);
+    }
+  }
+}
+
+function parseStatus(status: string, where: string): MutationStatus {
+  if (!STATUS_SET.has(status)) {
+    throw new PitParseError(`${where}: unknown status ${JSON.stringify(status)}`);
+  }
+  return status as MutationStatus;
+}
+
+function nonEmptyField(node: XmlNode, name: string, where: string): string {
+  const value = field(node, name, where);
+  if (value === "") {
+    throw new PitParseError(`${where}: <${name}> is empty`);
+  }
+  return value;
+}
+
 function parseMutation(raw: unknown, position: number, unknown: Set<string>): PitMutation {
   const where = `mutation #${position}`;
   if (!isNode(raw)) {
     throw new PitParseError(`${where}: empty element, every field is missing`);
   }
   assertOnlyWhitespaceText(raw, where);
-  for (const k of Object.keys(raw)) {
-    if (k === TEXT) {
-      continue;
-    }
-    if (k.startsWith(ATTR)) {
-      if (!KNOWN_ATTRIBUTES.has(k.slice(ATTR.length))) {
-        unknown.add(`@${k.slice(ATTR.length)}`);
-      }
-    } else if (!(REQUIRED_FIELDS as readonly string[]).includes(k)) {
-      unknown.add(k);
-    }
-  }
+  collectUnknownMutationFields(raw, unknown);
 
-  const status = attribute(raw, "status", where);
-  if (!STATUS_SET.has(status)) {
-    throw new PitParseError(`${where}: unknown status ${JSON.stringify(status)}`);
-  }
+  const status = parseStatus(attribute(raw, "status", where), where);
   const detectedText = attribute(raw, "detected", where);
   if (detectedText !== "true" && detectedText !== "false") {
     throw new PitParseError(`${where}: detected must be true or false, got ${JSON.stringify(detectedText)}`);
   }
   const numberOfTestsRun = integer(attribute(raw, "numberOfTestsRun", where), "numberOfTestsRun", where);
 
-  const mutatedClass = field(raw, "mutatedClass", where);
-  const mutatedMethod = field(raw, "mutatedMethod", where);
-  const methodDescription = field(raw, "methodDescription", where);
-  const mutator = field(raw, "mutator", where);
-  for (const [label, value] of [
-    ["mutatedClass", mutatedClass],
-    ["mutatedMethod", mutatedMethod],
-    ["methodDescription", methodDescription],
-    ["mutator", mutator],
-  ] as const) {
-    if (value === "") {
-      throw new PitParseError(`${where}: <${label}> is empty`);
-    }
-  }
+  const mutatedClass = nonEmptyField(raw, "mutatedClass", where);
+  const mutatedMethod = nonEmptyField(raw, "mutatedMethod", where);
+  const methodDescription = nonEmptyField(raw, "methodDescription", where);
+  const mutator = nonEmptyField(raw, "mutator", where);
   const indexes = integerList(raw, "indexes", "index", where);
   if (indexes.length === 0) {
     throw new PitParseError(`${where}: <indexes> is empty, so the mutation has no identity`);
@@ -268,7 +276,7 @@ function parseMutation(raw: unknown, position: number, unknown: Set<string>): Pi
     mutator,
     indexes,
     blocks,
-    status: status as MutationStatus,
+    status,
     detected: detectedText === "true",
     numberOfTestsRun,
     killingTests: testList(field(raw, "killingTests", where)),
@@ -287,6 +295,14 @@ export function parseMutationsXml(xml: string): PitReport {
   assertWellFormed(source);
   const normalized = normalizeCharRefs(source);
 
+  const root = findRoot(parseXmlDocument(normalized));
+  const unknown = new Set<string>();
+  const { partial, rawMutations } = readRoot(root, unknown);
+  const mutations = parseMutationList(rawMutations, unknown);
+  return { partial, mutations, unknownFields: [...unknown].sort(compareCodeUnits) };
+}
+
+function parseXmlDocument(xml: string): unknown {
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: ATTR,
@@ -297,12 +313,15 @@ export function parseMutationsXml(xml: string): PitReport {
     processEntities: true,
     isArray: (name, _path, _leaf, isAttribute) => !isAttribute && ARRAY_TAGS.has(name),
   });
-  let doc: unknown;
   try {
-    doc = parser.parse(normalized);
+    return parser.parse(xml);
   } catch (error) {
     throw new PitParseError(`XML parser failure: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** The <mutations> element of a parsed document; nothing but it and the XML declaration may sit at the top. */
+function findRoot(doc: unknown): unknown {
   if (!isNode(doc)) {
     throw new PitParseError("report has no root element");
   }
@@ -315,42 +334,52 @@ export function parseMutationsXml(xml: string): PitReport {
   if (root === undefined) {
     throw new PitParseError("root element <mutations> not found");
   }
-  const unknown = new Set<string>();
-  let partial: boolean | null = null;
-  let rawMutations: unknown[] = [];
+  return root;
+}
+
+function parsePartial(value: unknown): boolean {
+  if (value !== "true" && value !== "false") {
+    throw new PitParseError(`<mutations>: partial must be true or false, got ${JSON.stringify(value)}`);
+  }
+  return value === "true";
+}
+
+/** Reads the attributes of <mutations> and returns its `partial` flag and its raw <mutation> elements. */
+function readRoot(root: unknown, unknown: Set<string>): { partial: boolean | null; rawMutations: unknown[] } {
   if (root === "") {
-    rawMutations = [];
-  } else if (isNode(root)) {
-    assertOnlyWhitespaceText(root, "<mutations>");
-    for (const k of Object.keys(root)) {
-      if (k === "mutation" || k === TEXT) {
-        continue;
-      }
-      if (k === `${ATTR}partial`) {
-        const value = root[k];
-        if (value !== "true" && value !== "false") {
-          throw new PitParseError(`<mutations>: partial must be true or false, got ${JSON.stringify(value)}`);
-        }
-        partial = value === "true";
-      } else if (k.startsWith(ATTR)) {
-        unknown.add(`@${k.slice(ATTR.length)}`);
-      } else {
-        throw new PitParseError(`<mutations>: unexpected child <${k}>`);
-      }
-    }
-    const list = root["mutation"];
-    if (list !== undefined) {
-      if (!Array.isArray(list)) {
-        throw new PitParseError("<mutations>: malformed mutation list");
-      }
-      rawMutations = list;
-    }
-  } else {
+    return { partial: null, rawMutations: [] };
+  }
+  if (!isNode(root)) {
     throw new PitParseError("<mutations> holds unexpected text");
   }
+  assertOnlyWhitespaceText(root, "<mutations>");
+  let partial: boolean | null = null;
+  for (const k of Object.keys(root)) {
+    if (k === "mutation" || k === TEXT) {
+      continue;
+    }
+    if (k === `${ATTR}partial`) {
+      partial = parsePartial(root[k]);
+    } else if (k.startsWith(ATTR)) {
+      unknown.add(`@${k.slice(ATTR.length)}`);
+    } else {
+      throw new PitParseError(`<mutations>: unexpected child <${k}>`);
+    }
+  }
+  const list = root["mutation"];
+  if (list === undefined) {
+    return { partial, rawMutations: [] };
+  }
+  if (!Array.isArray(list)) {
+    throw new PitParseError("<mutations>: malformed mutation list");
+  }
+  return { partial, rawMutations: list };
+}
 
+/** Parses every raw <mutation>; a repeated mutation key is an error. */
+function parseMutationList(rawMutations: readonly unknown[], unknown: Set<string>): PitMutation[] {
   const seen = new Map<string, number>();
-  const mutations = rawMutations.map((raw, i) => {
+  return rawMutations.map((raw, i) => {
     const mutation = parseMutation(raw, i + 1, unknown);
     const first = seen.get(mutation.key);
     if (first !== undefined) {
@@ -361,6 +390,4 @@ export function parseMutationsXml(xml: string): PitReport {
     seen.set(mutation.key, i + 1);
     return mutation;
   });
-
-  return { partial, mutations, unknownFields: [...unknown].sort() };
 }

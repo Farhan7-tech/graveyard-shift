@@ -3,7 +3,7 @@
 Only items that exist today are ticked.
 
 ## P0 milestones
-- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded
+- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. Pending: SonarQube gate on the merged Day 1 code (PR 1 at d958838 failed the gate, not merged). Other G1 parts are evidenced in the section below (2026-12-17).
 - [ ] G2 (18 Dec): at least one verified test replays successfully; ten groups measured
 - [ ] G3 (19 Dec): one draft PR checked on its final commit; recovery from clean checkout; real log and report
 - [ ] G4 (20 Dec): six consecutive unattended hours with complete log and Gazette
@@ -22,6 +22,14 @@ Only items that exist today are ticked.
 - [x] Recovery drill `npm run drill`: three interruption points killed with SIGKILL, restarted; evidence in `evidence/recovery/` (one Windows run recorded; Linux run still open)
 - [ ] Recovery drill on Linux
 - [ ] Drill against the real crew (Triager, Writer, Verifier) instead of the local fixture workflow
+
+## G1 evidence (2026-12-17)
+- [x] Target builds and passes its tests (see EXPERIMENTS.md)
+- [x] Official PIT baseline on explicit DEFAULTS, two stable runs: `evidence/pit/20261217T140932Z-baseline.json`
+- [x] Restricted Writer: four forbidden actions each attempted and denied, tree unchanged
+- [x] Recovery drill, first version: three interruption points passed outside the sandbox (`evidence/recovery/2026-12-17T14-18-44-602Z.json`)
+- [x] SonarQube feedback loop run once: gate ERROR on d17115f, fixed, gate OK on f406e90
+- [ ] SonarQube gate on the merged Day 1 code (PR 1 at d958838: gate ERROR, 38 findings, not merged)
 
 ## Event submission
 - [ ] Public repository with license, README, setup steps, AI tool disclosures

@@ -283,6 +283,8 @@ describe("cli", () => {
     removeDir(dir);
   });
 
+  const env = (): NodeJS.ProcessEnv => ({ ...process.env, GRAVEYARD_WORK_ROOT: dir });
+
   const capture = (): { io: { out: (t: string) => void; err: (t: string) => void }; out: string[]; err: string[] } => {
     const out: string[] = [];
     const err: string[] = [];
@@ -293,14 +295,12 @@ describe("cli", () => {
     const repo = join(dir, "repo");
     const commit = makeRepo(repo);
     const { writeFileSync } = await import("node:fs");
-    const itemsFile = join(dir, "items.json");
-    writeFileSync(itemsFile, JSON.stringify(makeItems(repo, commit, 2)));
-    const state = join(dir, "state");
+    writeFileSync(join(dir, "items.json"), JSON.stringify(makeItems(repo, commit, 2)));
     const run = capture();
-    expect(await main(["run", "--campaign", "cli1", "--items", itemsFile, "--state", state], run.io)).toBe(0);
+    expect(await main(["run", "--campaign", "cli1", "--items", "items.json", "--state", "state"], run.io, env())).toBe(0);
     expect(JSON.parse(run.out.join("")).outcomes).toHaveLength(2);
     const status = capture();
-    expect(await main(["status", "--state", state], status.io)).toBe(0);
+    expect(await main(["status", "--state", "state"], status.io, env())).toBe(0);
     const report = JSON.parse(status.out.join("")) as { campaigns: { counts: { completed: number } }[]; log: { tornLastLine: boolean } };
     expect(report.campaigns[0]?.counts.completed).toBe(2);
     expect(report.log.tornLastLine).toBe(false);
@@ -310,19 +310,28 @@ describe("cli", () => {
     const repo = join(dir, "repo");
     const commit = makeRepo(repo);
     const { writeFileSync } = await import("node:fs");
-    const itemsFile = join(dir, "items.json");
-    writeFileSync(itemsFile, JSON.stringify([{ key: "bad", payload: {} }, ...makeItems(repo, commit, 1)]));
+    writeFileSync(join(dir, "items.json"), JSON.stringify([{ key: "bad", payload: {} }, ...makeItems(repo, commit, 1)]));
     const run = capture();
-    expect(await main(["run", "--campaign", "cli2", "--items", itemsFile, "--state", join(dir, "state")], run.io)).toBe(1);
+    expect(await main(["run", "--campaign", "cli2", "--items", "items.json", "--state", "state"], run.io, env())).toBe(1);
+  });
+
+  it("refuses --items and --state that are paths, not names inside the work root", async () => {
+    const outside = capture();
+    const absolute = join(dir, "items.json");
+    expect(await main(["run", "--campaign", "x", "--items", absolute, "--state", "state"], outside.io, env())).toBe(2);
+    expect(await main(["run", "--campaign", "x", "--items", "../items.json", "--state", "state"], outside.io, env())).toBe(2);
+    expect(await main(["run", "--campaign", "x", "--items", "items.json", "--state", "-state"], outside.io, env())).toBe(2);
+    expect(await main(["status", "--state", join(dir, "state")], outside.io, env())).toBe(2);
+    expect(outside.err.join("")).toMatch(/Invalid name/);
   });
 
   it("rejects bad usage with exit code 2", async () => {
     const a = capture();
     expect(await main([], a.io)).toBe(2);
     expect(await main(["run", "--campaign", "x"], a.io)).toBe(2);
-    expect(await main(["run", "--campaign", "bad id!", "--items", "i", "--state", "s"], a.io)).toBe(2);
-    expect(await main(["status", "--state", join(dir, "missing")], a.io)).toBe(2);
-    expect(await main(["run", "--campaign", "x", "--items", "i", "--state", "s", "--hold", "bogus"], a.io)).toBe(2);
+    expect(await main(["run", "--campaign", "bad id!", "--items", "i", "--state", "s"], a.io, env())).toBe(2);
+    expect(await main(["status", "--state", "missing"], a.io, env())).toBe(2);
+    expect(await main(["run", "--campaign", "x", "--items", "i", "--state", "s", "--hold", "bogus"], a.io, env())).toBe(2);
     expect(await main(["run", "--bogus"], a.io)).toBe(2);
   });
 });

@@ -14,16 +14,25 @@ export interface HoldSpec {
   readonly itemKey?: string;
 }
 
+/** Splits `<step>:<point>[:<item key>]` at the first two colons; missing parts are "" or undefined. */
+function splitHold(text: string): { step: string; point: string; itemKey: string | undefined } {
+  const first = text.indexOf(":");
+  if (first < 0) {
+    return { step: text, point: "", itemKey: undefined };
+  }
+  const second = text.indexOf(":", first + 1);
+  if (second < 0) {
+    return { step: text.slice(0, first), point: text.slice(first + 1), itemKey: undefined };
+  }
+  return { step: text.slice(0, first), point: text.slice(first + 1, second), itemKey: text.slice(second + 1) };
+}
+
 /**
  * Parses `<step>:<point>[:<item key>]`. The point "running" exists only for verify
  * (while its child process runs).
  */
 export function parseHold(text: string): HoldSpec {
-  const first = text.indexOf(":");
-  const second = first < 0 ? -1 : text.indexOf(":", first + 1);
-  const step = first < 0 ? text : text.slice(0, first);
-  const point = first < 0 ? "" : second < 0 ? text.slice(first + 1) : text.slice(first + 1, second);
-  const itemKey = second < 0 ? undefined : text.slice(second + 1);
+  const { step, point, itemKey } = splitHold(text);
   if (!(HOLD_STEPS as readonly string[]).includes(step)) {
     throw new Error(`Invalid --hold step "${step}"; expected one of ${HOLD_STEPS.join(", ")}.`);
   }

@@ -16,4 +16,9 @@
 - **Omega chat memory is not durable workflow recovery:** our recovery uses neither Omega chat memory (`@future-agi/omega-memory`, in-memory by default) nor Omega's built-in run store and tool journal (`journal: false`). Recovery state is only our SQLite ledger, run log and artifacts.
 - **Lease takeover:** the lease owner is `<host>:<pid>:<run id>`; a same-host owner whose pid is gone is taken over at once (a pid could in theory be reused), any other owner is honoured until its lease expires. Fencing tokens reject stale writers in the ledger.
 - **Drill hold:** `--hold <step>:<point>[:<item key>]` exists only for the recovery drill, is off by default and logs `drill.armed` and `drill.hold`.
+- **PIT mutator setting (2026-12-17):** the official setting is explicit DEFAULTS, with the observed mutators recorded in the evidence. Reason: the implicit default is a different set.
+- **Merge rule (2026-12-17):** changes reach main only after the SonarQube gate passes on the PR head commit.
+- **Path and git safety (2026-12-17):** command-line arguments name entries inside one fixed work root (`GRAVEYARD_WORK_ROOT`); free paths are rejected. git runs from a fixed trusted location, not from PATH.
+- **Sort order (2026-12-17):** ids, hashes and evidence are sorted by code-unit order, never locale order.
+- **First real experiment candidate (2026-12-17):** ISINValidator. Survivors include BooleanTrueReturnValsMutator in checkCode (line 451): no existing test notices when the country-code check always passes. The Javadoc of getInstance(boolean checkCountryCode) states the contract.
 - **Coverage caveat:** Automatic Analysis cannot import coverage, so a green gate does not prove coverage. Migrate later to GitHub Actions with LCOV.

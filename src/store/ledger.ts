@@ -149,13 +149,24 @@ CREATE TABLE IF NOT EXISTS leases (
 
 const SCHEMA_VERSION = 1;
 
+/** Text of a stored scalar. Blobs and other objects are never stringified. */
+function scalarText(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
+    return value.toString();
+  }
+  throw new TypeError(`Expected a text or numeric column value, got ${value === null ? "null" : typeof value}.`);
+}
+
 function text(row: Row, column: string): string {
-  return String(row[column]);
+  return scalarText(row[column]);
 }
 
 function optionalText(row: Row, column: string): string | undefined {
   const value = row[column];
-  return value === null || value === undefined ? undefined : String(value);
+  return value === null || value === undefined ? undefined : scalarText(value);
 }
 
 function optionalNumber(row: Row, column: string): number | undefined {

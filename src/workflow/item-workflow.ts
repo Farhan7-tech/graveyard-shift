@@ -39,7 +39,7 @@ const TOOL_NAME: Record<ItemStep, string> = {
 
 function asString(value: unknown, what: string): string {
   if (typeof value !== "string") {
-    throw new Error(`${what} is missing from the recorded plan.`);
+    throw new TypeError(`${what} is missing from the recorded plan.`);
   }
   return value;
 }
@@ -114,7 +114,7 @@ async function verifyStep(ctx: ItemContext): Promise<JsonObject> {
   if (result.output.passed !== true) {
     const output = result.output;
     throw new Error(
-      `Verification failed for ${ctx.item.key}: exit ${String(output.exitCode)}, timed out ${String(output.timedOut)}` +
+      `Verification failed for ${ctx.item.key}: exit ${JSON.stringify(output.exitCode)}, timed out ${JSON.stringify(output.timedOut)}` +
         (typeof output.spawnError === "string" ? `, ${output.spawnError}` : ""),
     );
   }

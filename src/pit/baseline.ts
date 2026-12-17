@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "../compare.js";
 import { sha256Hex, shortId } from "./identity.js";
 import { MUTATION_STATUSES, type MutationStatus, type PitMutation } from "./parse.js";
 
@@ -13,8 +14,15 @@ export function countByStatus(mutations: readonly PitMutation[]): StatusCounts {
   return counts;
 }
 
-function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+const compareText = compareCodeUnits;
+
+/** Sorted distinct mutator class names present in a run, exactly as PIT wrote them. */
+export function mutatorsObserved(mutations: readonly PitMutation[]): string[] {
+  return [...new Set(mutations.map((m) => m.mutator))].sort(compareText);
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
 function indexByKey(mutations: readonly PitMutation[], label: string): Map<string, PitMutation> {
@@ -56,7 +64,9 @@ export interface RunComparison {
   readonly statusDifferences: readonly StatusDifference[];
   /** Keys in both runs whose killing-test set differs. Informational: it does not affect `stable`. */
   readonly killingTestDifferences: readonly KillingTestDifference[];
-  /** Same keys and no status differences. */
+  /** The two runs hold the same set of mutator class names. */
+  readonly mutatorSetsEqual: boolean;
+  /** Same keys, no status differences and the same mutators. */
   readonly stable: boolean;
   readonly digestA: string;
   readonly digestB: string;
@@ -92,13 +102,15 @@ export function compareRuns(a: readonly PitMutation[], b: readonly PitMutation[]
     }
   }
   const keySetsEqual = missingKeys.length === 0 && extraKeys.length === 0;
+  const mutatorSetsEqual = sameList(mutatorsObserved(a), mutatorsObserved(b));
   return {
     keySetsEqual,
     missingKeys,
     extraKeys,
     statusDifferences,
     killingTestDifferences,
-    stable: keySetsEqual && statusDifferences.length === 0,
+    mutatorSetsEqual,
+    stable: keySetsEqual && statusDifferences.length === 0 && mutatorSetsEqual,
     digestA: statusDigest(a),
     digestB: statusDigest(b),
     countsA: countByStatus(a),
@@ -173,6 +185,41 @@ function compareMutationsInGroup(a: PitMutation, b: PitMutation): number {
 
 const STATUS_ORDER = { SURVIVED: 0, NO_COVERAGE: 1 } as const;
 
+/** Groups mutations by class, method and descriptor; every mutation must have the status it was listed under. */
+function groupByMethod(list: readonly PitMutation[], status: WorkItem["status"]): Map<string, PitMutation[]> {
+  const groups = new Map<string, PitMutation[]>();
+  for (const m of list) {
+    if (m.status !== status) {
+      throw new Error(`mutation ${shortId(m.key)} has status ${m.status} but was listed as ${status}`);
+    }
+    const groupKey = JSON.stringify([m.mutatedClass, m.mutatedMethod, m.methodDescription]);
+    const group = groups.get(groupKey);
+    if (group === undefined) {
+      groups.set(groupKey, [m]);
+    } else {
+      group.push(m);
+    }
+  }
+  return groups;
+}
+
+/** One work item for a non-empty, already ordered chunk of a group. */
+function workItemFor(chunk: readonly PitMutation[], status: WorkItem["status"]): WorkItem | undefined {
+  const first = chunk[0];
+  if (first === undefined) {
+    return undefined;
+  }
+  return {
+    id: `wi-${sha256Hex(chunk.map((m) => m.key).join("\n")).slice(0, 10)}`,
+    mutatedClass: first.mutatedClass,
+    mutatedMethod: first.mutatedMethod,
+    methodDescription: first.methodDescription,
+    status,
+    rank: familyRank(mutatorFamily(first.mutator)),
+    mutations: chunk,
+  };
+}
+
 /**
  * Group by status, then class + method + descriptor, then order by mutator family (boundary, conditional,
  * the rest) and cut into work items of at most `maxSize`. Same-family mutations stay adjacent.
@@ -190,38 +237,14 @@ export function buildWorkItems(candidates: Candidates, maxSize: number = MAX_WOR
     ["NO_COVERAGE", candidates.noCoverage],
   ];
   for (const [status, list] of parts) {
-    const groups = new Map<string, PitMutation[]>();
-    for (const m of list) {
-      if (m.status !== status) {
-        throw new Error(`mutation ${shortId(m.key)} has status ${m.status} but was listed as ${status}`);
-      }
-      const groupKey = JSON.stringify([m.mutatedClass, m.mutatedMethod, m.methodDescription]);
-      const group = groups.get(groupKey);
-      if (group === undefined) {
-        groups.set(groupKey, [m]);
-      } else {
-        group.push(m);
-      }
-    }
-    for (const group of groups.values()) {
+    for (const group of groupByMethod(list, status).values()) {
       const sorted = [...group].sort(compareMutationsInGroup);
       for (let start = 0; start < sorted.length; start += maxSize) {
-        const chunk = sorted.slice(start, start + maxSize);
-        const first = chunk[0];
-        if (first === undefined) {
-          continue;
+        const item = workItemFor(sorted.slice(start, start + maxSize), status);
+        if (item !== undefined) {
+          chunkIndex.set(item, start / maxSize);
+          items.push(item);
         }
-        const item: WorkItem = {
-          id: `wi-${sha256Hex(chunk.map((m) => m.key).join("\n")).slice(0, 10)}`,
-          mutatedClass: first.mutatedClass,
-          mutatedMethod: first.mutatedMethod,
-          methodDescription: first.methodDescription,
-          status,
-          rank: familyRank(mutatorFamily(first.mutator)),
-          mutations: chunk,
-        };
-        chunkIndex.set(item, start / maxSize);
-        items.push(item);
       }
     }
   }

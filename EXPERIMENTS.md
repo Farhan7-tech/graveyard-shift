@@ -36,6 +36,40 @@
 - **Result:** Runs took 99 s and 112 s. 476 mutations in both, identical key sets, 0 status differences: 436 KILLED, 25 SURVIVED, 13 NO_COVERAGE, 2 TIMED_OUT. One mutation had a different set of killing tests between runs. First attempts failed because PIT 1.31 uses a Unix domain socket in the temp directory and that failed under the default Windows temp folder; a temp directory outside AppData fixed it.
 - **Conclusion:** Keys and statuses were stable in this measurement; the killing-test set is not stable, so do not rely on it.
 
+## 2026-12-17: Restricted Writer probe, follow-up
+
+- **Question:** Are the remaining forbidden actions refused when actually attempted?
+- **Method:** Four separate runs, one forbidden action each: edit production ISINValidator.java (sess_72c354af1a92b372), create another test file (sess_cd3e886982e8c01a), run a shell command with the shell tool offered (sess_fc53d766eae7750b), edit the existing ISINValidatorTest.java (sess_2ed243c740ae9e7d).
+- **Result:** All four denied, exit 1, tree unchanged.
+- **Conclusion:** Closes the gap left by the first probe, which stopped at its first refusal.
+
+## 2026-12-17: PIT baseline, correction
+
+- **Question:** Why did two PIT settings give different results on the same commit?
+- **Method:** Compared runs without `--mutators` and with DEFAULTS passed explicitly; each stable across two runs; compared the reports.
+- **Result:** Without `--mutators`: 436 killed, 25 survived, 13 no coverage, 2 timed out. With DEFAULTS explicit: 418 killed, 44 survived, 13 no coverage, 1 timed out. Both have 476 mutations. Cause: 205 NegateConditionalsMutator mutations are replaced by 149 RemoveConditionalMutator_EQUAL_ELSE and 56 _ORDER_ELSE. The same 703 tests ran in both; no shared mutation changed status.
+- **Conclusion:** Official baseline is the explicit DEFAULTS run, `evidence/pit/20261217T140932Z-baseline.json` (runs of 99 s and 89 s, no killing-test differences, 34 work items).
+
+## 2026-12-17: Omega chat memory warning, root cause
+
+- **Question:** Why does Omega chat memory fail to save on Windows?
+- **Method:** Reproduced by calling the store directly, inside and outside AppData.
+- **Result:** `@future-agi/omega-memory` 1.4.2 `FileMemoryStore` takes its file lock by creating a symbolic link; without Developer Mode or administrator rights this fails with EPERM (stack: withMemoryFileDispatchTurn, FileMemoryStore.flush). Affects chat memory only. Our recovery stores checkpoints in our own SQLite ledger and is unaffected. No Windows setting was changed.
+- **Conclusion:** Not blocking. Good feedback item for the Omega team.
+
+## 2026-12-17: Recovery drill, first version
+
+- **Question:** Does the run resume correctly after being killed?
+- **Method:** `npm run drill`, outside the sandbox: killed after a saved step, during verification, and after the Git ref existed but before its checkpoint.
+- **Result:** Passed all three scenarios, `evidence/recovery/2026-12-17T14-18-44-602Z.json`. In each: 0 completed steps repeated, only the interrupted step ran again, exactly one ref and one effect.created per item.
+- **Conclusion:** Holds for fixture items on Windows. Limits: not the real crew; Windows only.
+
+## 2026-12-17: SonarQube feedback loop
+
+- **Question:** Does the SonarQube gate feed back into Tirion fixes?
+- **Result:** d17115f: gate ERROR (reliability and security; 4 issues: S8707, S2871, S6353, S5869). Tirion fixed them in sess_77d44459c93efabd. f406e90: gate OK. PR 1 at d958838: gate ERROR with 38 findings (3 bugs, 16 vulnerabilities, 19 code smells), so it was not merged.
+- **Conclusion:** The loop works; the gate on the merged Day 1 code is still pending.
+
 ## 2026-12-17: Live Omega model
 
 - **Question:** Does a live Omega model answer?

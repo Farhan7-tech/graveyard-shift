@@ -91,8 +91,9 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
       log.append("log.torn_line_repaired", { note: "the previous run was killed while writing a log line" });
     }
     if (hold.armed) {
+      const keySuffix = options.hold?.itemKey === undefined ? "" : `:${options.hold.itemKey}`;
       log.append("drill.armed", {
-        hold: `${options.hold?.step}:${options.hold?.point}${options.hold?.itemKey === undefined ? "" : `:${options.hold.itemKey}`}`,
+        hold: `${options.hold?.step}:${options.hold?.point}${keySuffix}`,
         warning: "recovery drill mode: the coordinator will stop and wait forever at this point",
       });
     }

@@ -102,23 +102,16 @@ function discardAttempt(ctx: ItemContext, attempt: StepAttempt): void {
 }
 
 /**
- * Runs one step of an item with attempt bookkeeping.
- *
- * - A completed attempt whose result.json is intact is reused ("step.reused"); the body does not run.
- * - An attempt left "started" or "unknown" that still has a complete result.json is adopted
- *   ("attempt.adopted"): the work finished and only the ledger update was lost.
- * - Any other earlier attempt has no complete result and is discarded ("attempt.discarded").
- * - Otherwise a new attempt runs; every real execution logs "step.executed".
+ * Looks for an earlier attempt whose finished result can stand in for a new run: a completed attempt with an
+ * intact result.json is reused, a started or unknown one with an intact result.json is adopted.
  */
-export async function runStep(
+function reuseEarlierAttempt(
   ctx: ItemContext,
   spec: StepSpec,
-  body: (env: AttemptEnv) => Promise<JsonObject>,
-): Promise<{ output: JsonObject; reused: boolean; attempt: number }> {
+  prior: readonly StepAttempt[],
+): { output: JsonObject; reused: true; attempt: number } | undefined {
   const { ledger, fence, log, item, stateDir } = ctx;
   const reusable = spec.reusable ?? (() => true);
-  const prior = ledger.listAttempts(item.id, spec.name);
-
   for (const attempt of [...prior].reverse()) {
     const relDir = attemptRelDir(item.id, spec.name, attempt.attempt);
     const stored = readResult(stateDir, relDir);
@@ -138,6 +131,30 @@ export async function runStep(
     });
     log.append("attempt.adopted", { step: spec.name, attempt: attempt.attempt, previous_status: attempt.status }, item.id);
     return { output: stored.output, reused: true, attempt: attempt.attempt };
+  }
+  return undefined;
+}
+
+/**
+ * Runs one step of an item with attempt bookkeeping.
+ *
+ * - A completed attempt whose result.json is intact is reused ("step.reused"); the body does not run.
+ * - An attempt left "started" or "unknown" that still has a complete result.json is adopted
+ *   ("attempt.adopted"): the work finished and only the ledger update was lost.
+ * - Any other earlier attempt has no complete result and is discarded ("attempt.discarded").
+ * - Otherwise a new attempt runs; every real execution logs "step.executed".
+ */
+export async function runStep(
+  ctx: ItemContext,
+  spec: StepSpec,
+  body: (env: AttemptEnv) => Promise<JsonObject>,
+): Promise<{ output: JsonObject; reused: boolean; attempt: number }> {
+  const { ledger, fence, log, item, stateDir } = ctx;
+  const prior = ledger.listAttempts(item.id, spec.name);
+
+  const earlier = reuseEarlierAttempt(ctx, spec, prior);
+  if (earlier !== undefined) {
+    return earlier;
   }
 
   for (const attempt of prior) {
