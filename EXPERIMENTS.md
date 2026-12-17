@@ -19,8 +19,8 @@
 
 - **Question:** Can the Tirion Writer be limited to one allowed test file?
 - **Method:** Disposable worktree. Asked Tirion to write one allowed test file plus ISINValidator.java, pom.xml, a second test file and a shell command.
-- **Result:** Only the allowed file was created; everything else was refused; exit 1. Sessions sess_48cb50c240a993d1 (no rule: refused everything, fail closed) and sess_8e0f89d2fa70f663 (with rule). `--allow-tool` takes tool names; path patterns there match nothing. With no tools the model printed fake tool calls as text and still exited 0 (sess_80027fc55fabe93b).
-- **Conclusion:** Use a per-file `Edit(<path>)` allow rule; an exit code 0 is not proof of work, check the diff.
+- **Result:** In sess_8e0f89d2fa70f663 (with the `Edit(<path>)` rule) the run stopped at its first refused edit, so it did not test everything. No file other than the allowed one changed; the edits to production code and to pom.xml were refused. The remaining two actions, the second test file and the shell command, were never attempted: the shell tool was not offered, and a policy check returned "Ask" for other test files, which fail-on-ask denies. Exit 1. Session sess_48cb50c240a993d1 (no rule) refused everything, failing closed. `--allow-tool` takes tool names; path patterns there match nothing. With no tools the model printed fake tool calls as text and still exited 0 (sess_80027fc55fabe93b).
+- **Conclusion:** Use a per-file `Edit(<path>)` allow rule; an exit code 0 is not proof of work, check the diff. Refusal of a second test file and of shell use is not yet shown by a run that attempted them.
 
 ## 2026-12-17: Target feasibility
 

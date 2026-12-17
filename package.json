@@ -13,7 +13,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "check": "npm run typecheck && npm run test"
+    "check": "npm run typecheck && npm run test",
+    "drill": "tsx scripts/pull-the-plug.ts",
+    "cli": "tsx src/cli.ts"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.4.2",

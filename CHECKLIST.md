@@ -13,6 +13,16 @@ Only items that exist today are ticked.
 - [x] `tirionChildEnv` and `redactSecrets` with tests
 - [x] Tirion session evidence recorder with tests
 
+## Durable Omega foundation
+- [x] SQLite ledger (WAL, synchronous=FULL, fencing-token leases) with tests
+- [x] Append-only redacted JSONL log with torn-tail handling; atomic file writes
+- [x] Per-item Omega workflow (select, verify, publish, report) with a checkpoint-per-superstep saver
+- [x] Reconcile-before-act Git ref publish (created, reused, parked on conflict)
+- [x] Coordinator and CLI (`run`, `status`) restartable with the same command
+- [x] Recovery drill `npm run drill`: three interruption points killed with SIGKILL, restarted; evidence in `evidence/recovery/` (one Windows run recorded; Linux run still open)
+- [ ] Recovery drill on Linux
+- [ ] Drill against the real crew (Triager, Writer, Verifier) instead of the local fixture workflow
+
 ## Event submission
 - [ ] Public repository with license, README, setup steps, AI tool disclosures
 - [ ] Qualifying six-hour unattended log

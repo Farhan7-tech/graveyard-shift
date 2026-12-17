@@ -20,6 +20,8 @@ Graveyard Shift is a crew that improves Java tests overnight on a fork of Apache
 | Certifier and Reporter | planned |
 | Environment helpers and secret redaction (`src/env.ts`) | implemented |
 | Tirion session evidence recorder (incl. configured and served models) | implemented |
+| Durable Omega foundation: SQLite ledger, JSONL log, per-item workflow (select, verify, publish, report), coordinator, CLI | implemented, tested with a local fixture; not yet connected to the real crew |
+| Recovery drill (`npm run drill`, three SIGKILL points) | implemented; one Windows run recorded in `evidence/recovery/`; Linux run not yet done |
 
 ## Requirements
 
@@ -34,6 +36,21 @@ npm test
 npm run test:coverage
 npm run build
 npm run check
+```
+
+Run and inspect a campaign (restart with the same command):
+
+```
+npm run cli -- run --campaign <id> --items <file.json> --state <dir>
+npm run cli -- status --state <dir>
+```
+
+Items file: a JSON array of `{ "key": string, "payload": { "verify": { "argv": [...], "timeoutMs": n }, "publish": { "repoPath": string, "commit": string } } }`. State directory: `ledger.sqlite`, `run.jsonl`, `artifacts/`. Each item creates `refs/graveyard/<campaign>/<item id>` in the local repository named by its payload.
+
+Recovery drill (also `scripts/pull-the-plug.sh`): starts the real coordinator as its own process for three interruption points, kills it with SIGKILL, restarts it and writes `evidence/recovery/<UTC timestamp>.json`. It exits non-zero if any check fails.
+
+```
+npm run drill
 ```
 
 Record a Tirion session:
@@ -52,6 +69,7 @@ npx tsx scripts/record-tirion-session.ts --result result.json --task <label> --s
 ## Evidence locations
 
 - `evidence/tirion-sessions.jsonl`: Tirion development sessions
+- `evidence/recovery/`: recovery drill results
 - `runs/<campaign>/`: planned run logs
 - `CHECKLIST.md`, `DECISIONS.md`, `EXPERIMENTS.md`, `BLOCKERS.md`
 
