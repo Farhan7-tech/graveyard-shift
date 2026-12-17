@@ -56,7 +56,7 @@ npm run drill
 Record a Tirion session:
 
 ```
-npx tsx scripts/record-tirion-session.ts --result result.json --task <label> --started <ISO UTC> --finished <ISO UTC> --files a,b
+npx tsx scripts/record-tirion-session.ts --task <label> --started <ISO UTC> --finished <ISO UTC> --files a,b < result.json
 ```
 
 ## Security boundaries

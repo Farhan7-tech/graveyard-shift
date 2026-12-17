@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactSecrets, tirionChildEnv } from "../src/env.js";
+import { redactDeep, redactSecrets, tirionChildEnv } from "../src/env.js";
 
 // Fake secrets are assembled at runtime so no secret-shaped literal is committed.
 const alnum = (n: number): string => "A1b2C3d4E5".repeat(Math.ceil(n / 10)).slice(0, n);
@@ -110,5 +110,58 @@ describe("redactSecrets", () => {
   it("leaves ordinary text untouched", () => {
     const text = "task-1 ran sk-short and Bearer x with ghp_ nothing; mask-sk-ok";
     expect(redactSecrets(text)).toBe(text);
+  });
+
+  it("does not redact a token that continues an alphanumeric run", () => {
+    const text = "mask" + "sk-" + alnum(24);
+    expect(redactSecrets(text)).toBe(text);
+  });
+
+  it.each(["\\n", "\\t", "\\r", "\\u000b"])(
+    "redacts a token that follows the serialized escape %s",
+    (escape) => {
+      const secret = "gh" + "p_" + alnum(36);
+      const bearer = alnum(30);
+      const out = redactSecrets(`{"a":"x${escape}${secret}${escape}Bearer ${bearer}"}`);
+      expect(out).toBe(`{"a":"x${escape}[REDACTED]${escape}Bearer [REDACTED]"}`);
+    },
+  );
+});
+
+describe("redactDeep", () => {
+  const secret = (): string => "sk-" + "ant-" + alnum(40);
+
+  it("redacts a secret after a real newline or tab before serialization", () => {
+    const value = { a: `line\n${secret()}`, b: `x\t${secret()}` };
+    const json = JSON.stringify(redactDeep(value));
+    expect(json).not.toContain(secret());
+    expect(redactDeep(value)).toEqual({ a: "line\n[REDACTED]", b: "x\t[REDACTED]" });
+  });
+
+  it("handles quotes in strings", () => {
+    const value = `say "${secret()}" and 'x'`;
+    expect(redactDeep(value)).toBe(`say "[REDACTED]" and 'x'`);
+  });
+
+  it("walks arrays and nested objects", () => {
+    const value = { list: [secret(), { deep: [`a\n${secret()}`] }], n: 1, ok: true, none: null };
+    expect(redactDeep(value)).toEqual({
+      list: ["[REDACTED]", { deep: ["a\n[REDACTED]"] }],
+      n: 1,
+      ok: true,
+      none: null,
+    });
+  });
+
+  it("redacts object keys", () => {
+    const out = redactDeep({ [secret()]: "v", nested: { [`k\n${secret()}`]: 1 } });
+    expect(JSON.stringify(out)).not.toContain(alnum(40));
+    expect(out).toEqual({ "[REDACTED]": "v", nested: { "k\n[REDACTED]": 1 } });
+  });
+
+  it("does not mutate its input", () => {
+    const value = { a: secret() };
+    redactDeep(value);
+    expect(value.a).toBe(secret());
   });
 });
