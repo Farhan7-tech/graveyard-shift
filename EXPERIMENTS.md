@@ -63,6 +63,7 @@
 - **Method:** `npm run drill`, outside the sandbox: killed after a saved step, during verification, and after the Git ref existed but before its checkpoint.
 - **Result:** Passed all three scenarios, `evidence/recovery/2026-12-17T14-18-44-602Z.json`. In each: 0 completed steps repeated, only the interrupted step ran again, exactly one ref and one effect.created per item.
 - **Conclusion:** Holds for fixture items on Windows. Limits: not the real crew; Windows only.
+- **Correction:** The long duration reported earlier (3m40s) was an uncleared timer in the drill itself (a pending 180 s timeout kept Node alive after the evidence was written), found on 2026-12-17 by watching the recorded run, not start-up cost.
 
 ## 2026-12-17: Recovery drill on Linux
 

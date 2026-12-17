@@ -1,0 +1,708 @@
+{
+  "schema": 1,
+  "drill": "pull-the-plug",
+  "started_at": "2026-12-17T15:42:50.744Z",
+  "finished_at": "2026-12-17T15:44:28.218Z",
+  "versions": {
+    "node": "v22.22.2",
+    "platform": "win32-x64",
+    "sqlite": "3.51.2",
+    "omega_core": "1.4.2",
+    "git": "git version 2.46.0.windows.1"
+  },
+  "pass": true,
+  "scenarios": [
+    {
+      "id": "A",
+      "name": "after-saved-step",
+      "description": "killed after the checkpoint of select on item 2 was saved, before verify finished",
+      "hold": "verify:before-effect:item-2",
+      "pass": true,
+      "timing": {
+        "start_to_hold_ms": 14403,
+        "kill_to_restart_finished_ms": 14653,
+        "scenario_total_ms": 29104,
+        "first_process_spawn_to_first_log_ms": 12883,
+        "kill_confirm_ms": 100,
+        "restart_spawn_to_first_log_ms": 11942,
+        "restart_first_log_to_lease_held_ms": 0,
+        "restart_lease_held_to_finished_ms": 2501,
+        "restart_spawn_to_exit_ms": 14543,
+        "first_run_step_ms": {
+          "select": 21,
+          "verify": 513,
+          "publish": 714,
+          "report": 23
+        },
+        "restart_step_ms": {
+          "verify": 965,
+          "publish": 1272,
+          "report": 37,
+          "select": 9
+        }
+      },
+      "kill": {
+        "waited_for_log_event": "drill.hold",
+        "held_at": {
+          "step": "verify",
+          "point": "before-effect"
+        },
+        "signal_sent": "SIGKILL",
+        "exit_signal": "SIGKILL",
+        "exit_code": null,
+        "confirmed_dead": true,
+        "orphan_child_terminated": false
+      },
+      "restart": {
+        "exit_code": 0,
+        "exit_signal": null
+      },
+      "measurements": {
+        "completed_items_before": [
+          "item-1"
+        ],
+        "completed_items_after": [
+          "item-1",
+          "item-2",
+          "item-3"
+        ],
+        "completed_steps_repeated": 0,
+        "steps_rerun": [
+          "item-2:verify"
+        ],
+        "attempts_marked_unknown_on_restart": [
+          "verify#1"
+        ],
+        "step_executed_per_item": {
+          "item-1": {
+            "select": 1,
+            "verify": 1,
+            "publish": 1,
+            "report": 1
+          },
+          "item-2": {
+            "select": 1,
+            "verify": 2,
+            "publish": 1,
+            "report": 1
+          },
+          "item-3": {
+            "select": 1,
+            "verify": 1,
+            "publish": 1,
+            "report": 1
+          }
+        },
+        "refs_per_item": {
+          "item-1": 1,
+          "item-2": 1,
+          "item-3": 1
+        },
+        "effect_created_per_item": {
+          "item-1": 1,
+          "item-2": 1,
+          "item-3": 1
+        },
+        "effects_in_ledger": {
+          "item-1": "confirmed",
+          "item-2": "confirmed",
+          "item-3": "confirmed"
+        },
+        "checkpoints_per_item_before": {
+          "item-1": 7,
+          "item-2": 2,
+          "item-3": 0
+        },
+        "checkpoints_per_item_after": {
+          "item-1": 7,
+          "item-2": 7,
+          "item-3": 7
+        },
+        "final_status": {
+          "item-1": "completed",
+          "item-2": "completed",
+          "item-3": "completed"
+        },
+        "log_records_run1": 33,
+        "log_records_run2": 43,
+        "torn_last_line": false
+      },
+      "checks": [
+        {
+          "name": "select checkpoint of item 2 saved before the kill",
+          "pass": true,
+          "expected": "saved in the log and in the ledger",
+          "actual": "log has checkpoint.saved for select, ledger has the select node"
+        },
+        {
+          "name": "verify of item 2 not finished at the kill",
+          "pass": true,
+          "expected": "not finished",
+          "actual": "not finished"
+        },
+        {
+          "name": "coordinator process is dead after SIGKILL",
+          "pass": true,
+          "expected": "dead",
+          "actual": "dead"
+        },
+        {
+          "name": "restart exits with code 0",
+          "pass": true,
+          "expected": "exit code 0",
+          "actual": "exit code 0"
+        },
+        {
+          "name": "items completed before the kill stay completed with the same ids",
+          "pass": true,
+          "expected": "completed-before is a subset of completed-after",
+          "actual": "before=[item-1] after=[item-1,item-2,item-3]"
+        },
+        {
+          "name": "completed steps repeated",
+          "pass": true,
+          "expected": "0",
+          "actual": "0"
+        },
+        {
+          "name": "only the interrupted step ran again",
+          "pass": true,
+          "expected": "item-2:verify",
+          "actual": "item-2:verify"
+        },
+        {
+          "name": "refs for item-1",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-1",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-1",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "refs for item-2",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-2",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-2",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "refs for item-3",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-3",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-3",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "all items completed after the restart",
+          "pass": true,
+          "expected": "completed x3",
+          "actual": "item-1=completed,item-2=completed,item-3=completed"
+        },
+        {
+          "name": "the attempt left open by the dead run was marked unknown",
+          "pass": true,
+          "expected": ">= 1 attempt.unknown",
+          "actual": "verify#1"
+        },
+        {
+          "name": "run log has no torn or corrupt line after the restart",
+          "pass": true,
+          "expected": "no torn tail, at most one cut line",
+          "actual": "torn=false corrupt=0"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "during-verification",
+      "description": "killed while the real verify child of item 2 was running",
+      "hold": "verify:running:item-2",
+      "pass": true,
+      "timing": {
+        "start_to_hold_ms": 13166,
+        "kill_to_restart_finished_ms": 22100,
+        "scenario_total_ms": 35268,
+        "first_process_spawn_to_first_log_ms": 11522,
+        "kill_confirm_ms": 98,
+        "restart_spawn_to_first_log_ms": 11696,
+        "restart_first_log_to_lease_held_ms": 0,
+        "restart_lease_held_to_finished_ms": 10153,
+        "restart_spawn_to_exit_ms": 21972,
+        "first_run_step_ms": {
+          "select": 21,
+          "verify": 496,
+          "publish": 797,
+          "report": 28
+        },
+        "restart_step_ms": {
+          "verify": 8636,
+          "publish": 1264,
+          "report": 39,
+          "select": 10
+        }
+      },
+      "kill": {
+        "waited_for_log_event": "drill.hold",
+        "held_at": {
+          "step": "verify",
+          "point": "running"
+        },
+        "signal_sent": "SIGKILL",
+        "exit_signal": "SIGKILL",
+        "exit_code": null,
+        "confirmed_dead": true,
+        "orphan_child_terminated": false,
+        "childPidRecorded": true,
+        "childAliveAtKill": true
+      },
+      "restart": {
+        "exit_code": 0,
+        "exit_signal": null
+      },
+      "measurements": {
+        "completed_items_before": [
+          "item-1"
+        ],
+        "completed_items_after": [
+          "item-1",
+          "item-2",
+          "item-3"
+        ],
+        "completed_steps_repeated": 0,
+        "steps_rerun": [
+          "item-2:verify"
+        ],
+        "attempts_marked_unknown_on_restart": [
+          "verify#1"
+        ],
+        "step_executed_per_item": {
+          "item-1": {
+            "select": 1,
+            "verify": 1,
+            "publish": 1,
+            "report": 1
+          },
+          "item-2": {
+            "select": 1,
+            "verify": 2,
+            "publish": 1,
+            "report": 1
+          },
+          "item-3": {
+            "select": 1,
+            "verify": 1,
+            "publish": 1,
+            "report": 1
+          }
+        },
+        "refs_per_item": {
+          "item-1": 1,
+          "item-2": 1,
+          "item-3": 1
+        },
+        "effect_created_per_item": {
+          "item-1": 1,
+          "item-2": 1,
+          "item-3": 1
+        },
+        "effects_in_ledger": {
+          "item-1": "confirmed",
+          "item-2": "confirmed",
+          "item-3": "confirmed"
+        },
+        "checkpoints_per_item_before": {
+          "item-1": 7,
+          "item-2": 2,
+          "item-3": 0
+        },
+        "checkpoints_per_item_after": {
+          "item-1": 7,
+          "item-2": 7,
+          "item-3": 7
+        },
+        "final_status": {
+          "item-1": "completed",
+          "item-2": "completed",
+          "item-3": "completed"
+        },
+        "log_records_run1": 34,
+        "log_records_run2": 43,
+        "torn_last_line": false
+      },
+      "checks": [
+        {
+          "name": "verify child of item 2 was running at the kill",
+          "pass": true,
+          "expected": "child pid recorded and alive",
+          "actual": "child pid recorded, alive"
+        },
+        {
+          "name": "coordinator process is dead after SIGKILL",
+          "pass": true,
+          "expected": "dead",
+          "actual": "dead"
+        },
+        {
+          "name": "restart exits with code 0",
+          "pass": true,
+          "expected": "exit code 0",
+          "actual": "exit code 0"
+        },
+        {
+          "name": "items completed before the kill stay completed with the same ids",
+          "pass": true,
+          "expected": "completed-before is a subset of completed-after",
+          "actual": "before=[item-1] after=[item-1,item-2,item-3]"
+        },
+        {
+          "name": "completed steps repeated",
+          "pass": true,
+          "expected": "0",
+          "actual": "0"
+        },
+        {
+          "name": "only the interrupted step ran again",
+          "pass": true,
+          "expected": "item-2:verify",
+          "actual": "item-2:verify"
+        },
+        {
+          "name": "refs for item-1",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-1",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-1",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "refs for item-2",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-2",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-2",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "refs for item-3",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-3",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-3",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "all items completed after the restart",
+          "pass": true,
+          "expected": "completed x3",
+          "actual": "item-1=completed,item-2=completed,item-3=completed"
+        },
+        {
+          "name": "the attempt left open by the dead run was marked unknown",
+          "pass": true,
+          "expected": ">= 1 attempt.unknown",
+          "actual": "verify#1"
+        },
+        {
+          "name": "run log has no torn or corrupt line after the restart",
+          "pass": true,
+          "expected": "no torn tail, at most one cut line",
+          "actual": "torn=false corrupt=0"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "around-external-action",
+      "description": "killed after the Git ref of item 2 existed but before its checkpoint was saved",
+      "hold": "publish:after-effect:item-2",
+      "pass": true,
+      "timing": {
+        "start_to_hold_ms": 14437,
+        "kill_to_restart_finished_ms": 13898,
+        "scenario_total_ms": 28591,
+        "first_process_spawn_to_first_log_ms": 11830,
+        "kill_confirm_ms": 65,
+        "restart_spawn_to_first_log_ms": 11818,
+        "restart_first_log_to_lease_held_ms": 0,
+        "restart_lease_held_to_finished_ms": 1866,
+        "restart_spawn_to_exit_ms": 13824,
+        "first_run_step_ms": {
+          "select": 19,
+          "verify": 950,
+          "publish": 685,
+          "report": 26
+        },
+        "restart_step_ms": {
+          "publish": 1128,
+          "report": 44,
+          "select": 11,
+          "verify": 475
+        }
+      },
+      "kill": {
+        "waited_for_log_event": "drill.hold",
+        "held_at": {
+          "step": "publish",
+          "point": "after-effect"
+        },
+        "signal_sent": "SIGKILL",
+        "exit_signal": "SIGKILL",
+        "exit_code": null,
+        "confirmed_dead": true,
+        "orphan_child_terminated": false
+      },
+      "restart": {
+        "exit_code": 0,
+        "exit_signal": null
+      },
+      "measurements": {
+        "completed_items_before": [
+          "item-1"
+        ],
+        "completed_items_after": [
+          "item-1",
+          "item-2",
+          "item-3"
+        ],
+        "completed_steps_repeated": 0,
+        "steps_rerun": [
+          "item-2:publish"
+        ],
+        "attempts_marked_unknown_on_restart": [
+          "publish#1"
+        ],
+        "step_executed_per_item": {
+          "item-1": {
+            "select": 1,
+            "verify": 1,
+            "publish": 1,
+            "report": 1
+          },
+          "item-2": {
+            "select": 1,
+            "verify": 1,
+            "publish": 2,
+            "report": 1
+          },
+          "item-3": {
+            "select": 1,
+            "verify": 1,
+            "publish": 1,
+            "report": 1
+          }
+        },
+        "refs_per_item": {
+          "item-1": 1,
+          "item-2": 1,
+          "item-3": 1
+        },
+        "effect_created_per_item": {
+          "item-1": 1,
+          "item-2": 1,
+          "item-3": 1
+        },
+        "effects_in_ledger": {
+          "item-1": "confirmed",
+          "item-2": "confirmed",
+          "item-3": "confirmed"
+        },
+        "checkpoints_per_item_before": {
+          "item-1": 7,
+          "item-2": 3,
+          "item-3": 0
+        },
+        "checkpoints_per_item_after": {
+          "item-1": 7,
+          "item-2": 7,
+          "item-3": 7
+        },
+        "final_status": {
+          "item-1": "completed",
+          "item-2": "completed",
+          "item-3": "completed"
+        },
+        "log_records_run1": 39,
+        "log_records_run2": 39,
+        "torn_last_line": false
+      },
+      "checks": [
+        {
+          "name": "ref of item 2 existed at the kill",
+          "pass": true,
+          "expected": "1 ref",
+          "actual": "1 refs"
+        },
+        {
+          "name": "publish checkpoint of item 2 not saved at the kill",
+          "pass": true,
+          "expected": "no publish checkpoint",
+          "actual": "none"
+        },
+        {
+          "name": "coordinator process is dead after SIGKILL",
+          "pass": true,
+          "expected": "dead",
+          "actual": "dead"
+        },
+        {
+          "name": "restart exits with code 0",
+          "pass": true,
+          "expected": "exit code 0",
+          "actual": "exit code 0"
+        },
+        {
+          "name": "items completed before the kill stay completed with the same ids",
+          "pass": true,
+          "expected": "completed-before is a subset of completed-after",
+          "actual": "before=[item-1] after=[item-1,item-2,item-3]"
+        },
+        {
+          "name": "completed steps repeated",
+          "pass": true,
+          "expected": "0",
+          "actual": "0"
+        },
+        {
+          "name": "only the interrupted step ran again",
+          "pass": true,
+          "expected": "item-2:publish",
+          "actual": "item-2:publish"
+        },
+        {
+          "name": "refs for item-1",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-1",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-1",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "refs for item-2",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-2",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-2",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "refs for item-3",
+          "pass": true,
+          "expected": "exactly 1 ref at the expected commit",
+          "actual": "1 ref, at the expected commit"
+        },
+        {
+          "name": "effect.created events for item-3",
+          "pass": true,
+          "expected": "1",
+          "actual": "1"
+        },
+        {
+          "name": "report written for item-3",
+          "pass": true,
+          "expected": "report.json present",
+          "actual": "report.json present"
+        },
+        {
+          "name": "all items completed after the restart",
+          "pass": true,
+          "expected": "completed x3",
+          "actual": "item-1=completed,item-2=completed,item-3=completed"
+        },
+        {
+          "name": "the attempt left open by the dead run was marked unknown",
+          "pass": true,
+          "expected": ">= 1 attempt.unknown",
+          "actual": "publish#1"
+        },
+        {
+          "name": "run log has no torn or corrupt line after the restart",
+          "pass": true,
+          "expected": "no torn tail, at most one cut line",
+          "actual": "torn=false corrupt=0"
+        }
+      ]
+    }
+  ]
+}

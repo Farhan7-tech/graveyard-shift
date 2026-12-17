@@ -28,6 +28,7 @@ import {
   waitForLogEvent,
   type CoordinatorProcess,
 } from "./lib/coordinator-process.js";
+import { LiveLog } from "./lib/live-log.js";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CAMPAIGN = "drill";
@@ -490,8 +491,19 @@ function timingOf(marks: Marks, run1: LogRecord[], run2: LogRecord[]): Record<st
   };
 }
 
+/** Prepares the fixture and runs the scenario while the coordinator's real log events are printed live. */
 async function runScenario(scenario: Scenario, tempRoot: string): Promise<Record<string, unknown>> {
   const fixture = prepareFixture(scenario, tempRoot);
+  const live = new LiveLog(fixture.stateDir, fixture.targetId);
+  live.start();
+  try {
+    return await measureScenario(scenario, fixture, live);
+  } finally {
+    live.stop();
+  }
+}
+
+async function measureScenario(scenario: Scenario, fixture: Fixture, live: LiveLog): Promise<Record<string, unknown>> {
   const checks: Check[] = [];
   const check: AddCheck = (name, pass, expected, actual) => {
     checks.push({ name, pass, expected, actual });
@@ -511,19 +523,25 @@ async function runScenario(scenario: Scenario, tempRoot: string): Promise<Record
   const preKill = checkBeforeKill(scenario, fixture, beforeKillLog, check);
 
   // ---- kill and confirm ----
+  live.note(`SIGKILL sent to coordinator pid ${first.pid}`);
   const killStarted = performance.now();
   const kill = await killAndConfirm(first);
   const killConfirmed = performance.now();
+  if (kill.confirmedDead) {
+    live.note("coordinator is dead");
+  }
   check("coordinator process is dead after SIGKILL", kill.confirmedDead, "dead", kill.confirmedDead ? "dead" : "alive or unconfirmed");
   const orphanTerminated = terminateOrphan(childPidOf(beforeKillLog, fixture.targetId));
 
   // ---- snapshot, restart, measure ----
   const before = snapshotLedger(fixture.stateDir, fixture.itemIds);
+  live.note("restarting with the same campaign");
   const restartSpawnedEpoch = Date.now();
   const restartSpawned = performance.now();
   const second = startCoordinator(options);
   const secondExit = await waitForExit(second, 180_000);
   const restartExited = performance.now();
+  live.flush();
   const measured = checkAfterRestart(scenario, fixture, before, holdEvent.run_id, secondExit.code, check);
 
   const result = {
