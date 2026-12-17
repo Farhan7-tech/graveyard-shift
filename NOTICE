@@ -1,0 +1,9 @@
+Graveyard Shift
+Copyright 2026 Farhan
+
+This product is licensed under the Apache License, Version 2.0.
+
+It uses, but does not bundle, the following external tools and targets:
+- PIT (https://pitest.org/), a mutation testing system.
+- Apache Commons Validator (https://github.com/apache/commons-validator),
+  the target library whose tests are improved. Its code lives in a separate fork.

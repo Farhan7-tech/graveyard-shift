@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.omega/
+.tirion/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+target/
+logs/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

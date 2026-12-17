@@ -1,0 +1,23 @@
+# Checklist
+
+Only items that exist today are ticked.
+
+## P0 milestones
+- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded
+- [ ] G2 (18 Dec): at least one verified test replays successfully; ten groups measured
+- [ ] G3 (19 Dec): one draft PR checked on its final commit; recovery from clean checkout; real log and report
+- [ ] G4 (20 Dec): six consecutive unattended hours with complete log and Gazette
+
+## Foundation (done)
+- [x] Repository skeleton, license, NOTICE, ignore rules, `.env.example`
+- [x] `tirionChildEnv` and `redactSecrets` with tests
+- [x] Tirion session evidence recorder with tests
+
+## Event submission
+- [ ] Public repository with license, README, setup steps, AI tool disclosures
+- [ ] Qualifying six-hour unattended log
+- [ ] Recovery demonstration
+- [ ] SonarQube Cloud project link; main gate green
+- [ ] Video of at most three minutes
+- [ ] Sponsor feedback form
+- [ ] Submission confirmation recorded
