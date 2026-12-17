@@ -81,7 +81,13 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
   const runId = options.runId ?? `run_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
   const ttl = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
   const log = new JsonlLog(join(stateDir, LOG_FILE), { runId, campaign: options.campaignId });
-  const ledger = Ledger.open(join(stateDir, LEDGER_FILE));
+  let ledger: Ledger;
+  try {
+    ledger = Ledger.open(join(stateDir, LEDGER_FILE));
+  } catch (error) {
+    log.close();
+    throw error;
+  }
   const hold = new DrillHold(options.hold, log);
   const outcomes: CampaignSummary["outcomes"] = [];
   let heartbeat: NodeJS.Timeout | undefined;
@@ -154,8 +160,11 @@ export async function runCampaign(options: CoordinatorOptions): Promise<Campaign
     if (heartbeat !== undefined) {
       clearInterval(heartbeat);
     }
-    ledger.close();
-    log.close();
+    try {
+      ledger.close();
+    } finally {
+      log.close();
+    }
   }
 }
 

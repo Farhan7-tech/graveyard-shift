@@ -239,6 +239,22 @@ function checkBeforeKillA(fixture: Fixture, log: LogRecord[], check: AddCheck): 
   check("verify of item 2 not finished at the kill", !verifyFinished, "not finished", verifyFinished ? "finished" : "not finished");
 }
 
+/** Observed text for the verify child pid check. */
+function describeChildPid(childPid: number, alive: boolean): string {
+  if (childPid <= 0) {
+    return "no child pid recorded";
+  }
+  return `child pid recorded, ${alive ? "alive" : "not alive"}`;
+}
+
+/** Observed text for the per-item ref check. */
+function describeRefs(commits: readonly string[], expectedCommit: string): string {
+  if (commits.length !== 1) {
+    return `${commits.length} refs`;
+  }
+  return `1 ref, ${commits[0] === expectedCommit ? "at the expected commit" : "at another commit"}`;
+}
+
 /** Scenario B: the real verify child is alive. Returns facts for the evidence. */
 function checkBeforeKillB(fixture: Fixture, log: LogRecord[], check: AddCheck): Record<string, unknown> {
   const childPid = childPidOf(log, fixture.targetId) ?? -1;
@@ -247,7 +263,7 @@ function checkBeforeKillB(fixture: Fixture, log: LogRecord[], check: AddCheck): 
     "verify child of item 2 was running at the kill",
     alive,
     "child pid recorded and alive",
-    childPid > 0 ? `child pid recorded, ${alive ? "alive" : "not alive"}` : "no child pid recorded",
+    describeChildPid(childPid, alive),
   );
   return { childPidRecorded: childPid > 0, childAliveAtKill: alive };
 }
@@ -324,7 +340,7 @@ function checkItems(fixture: Fixture, all: LogRecord[], check: AddCheck): PerIte
       `refs for ${key}`,
       refOk,
       "exactly 1 ref at the expected commit",
-      commits.length === 1 ? `1 ref, ${commits[0] === fixture.commit ? "at the expected commit" : "at another commit"}` : `${commits.length} refs`,
+      describeRefs(commits, fixture.commit),
     );
     check(`effect.created events for ${key}`, createdPerItem[key] === 1, "1", String(createdPerItem[key]));
     const reportPresent = existsSync(join(fixture.stateDir, "artifacts", id, "report.json"));

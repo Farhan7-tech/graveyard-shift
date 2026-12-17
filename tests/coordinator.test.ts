@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli.js";
@@ -96,19 +96,20 @@ describe("coordinator (in process)", () => {
     } finally {
       ledger.close();
     }
-    const raw = Ledger.open(join(state, "ledger.sqlite"));
-    raw.close();
     // Drop checkpoints after verify using a direct SQL connection.
     const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(join(state, "ledger.sqlite"));
-    const rows = db.prepare("SELECT seq, body FROM checkpoints WHERE thread_id = ? ORDER BY seq").all(`c1:${id}`) as { seq: number; body: string }[];
-    const keep = rows.filter((row) => {
-      const nodes = (JSON.parse(row.body) as { completedNodeIds: string[] }).completedNodeIds;
-      return !nodes.includes("publish");
-    });
-    db.prepare("DELETE FROM checkpoints WHERE thread_id = ? AND seq > ?").run(`c1:${id}`, keep[keep.length - 1]?.seq ?? 0);
-    db.prepare("UPDATE step_attempts SET status = 'started', ended_at = NULL WHERE item_id = ? AND step IN ('publish','report')").run(id);
-    db.close();
+    try {
+      const rows = db.prepare("SELECT seq, body FROM checkpoints WHERE thread_id = ? ORDER BY seq").all(`c1:${id}`) as { seq: number; body: string }[];
+      const keep = rows.filter((row) => {
+        const nodes = (JSON.parse(row.body) as { completedNodeIds: string[] }).completedNodeIds;
+        return !nodes.includes("publish");
+      });
+      db.prepare("DELETE FROM checkpoints WHERE thread_id = ? AND seq > ?").run(`c1:${id}`, keep[keep.length - 1]?.seq ?? 0);
+      db.prepare("UPDATE step_attempts SET status = 'started', ended_at = NULL WHERE item_id = ? AND step IN ('publish','report')").run(id);
+    } finally {
+      db.close();
+    }
     const before = countEvents("step.executed");
     const second = await runCampaign({ campaignId: "c1", items, stateDir: state });
     expect(second.outcomes[0]?.outcome).toBe("completed");
@@ -126,23 +127,29 @@ describe("coordinator (in process)", () => {
     const items = makeItems(repo, commit, 1);
     await runCampaign({ campaignId: "c1", items, stateDir: state });
     const id = workItemId("c1", "item-1");
-    const { rmSync } = await import("node:fs");
     const { DatabaseSync } = await import("node:sqlite");
     // Verify's result.json is gone and its attempt is open: the attempt is incomplete.
-    rmSync(join(state, "artifacts", id, "verify-1", "result.json"));
+    unlinkSync(join(state, "artifacts", id, "verify-1", "result.json"));
     const db = new DatabaseSync(join(state, "ledger.sqlite"));
-    db.prepare("UPDATE step_attempts SET status = 'started', ended_at = NULL WHERE item_id = ? AND step = 'verify'").run(id);
-    db.prepare("DELETE FROM checkpoints WHERE thread_id = ? AND body LIKE '%\"completedNodeIds\":[\"input\",\"select\",\"verify\"%'").run(`c1:${id}`);
-    const kept = db.prepare("SELECT body FROM checkpoints WHERE thread_id = ? ORDER BY seq").all(`c1:${id}`) as { body: string }[];
-    // keep only checkpoints up to the one after select
-    const upToSelect = kept.filter((row) => !(JSON.parse(row.body) as { completedNodeIds: string[] }).completedNodeIds.includes("verify"));
-    expect(upToSelect.length).toBeGreaterThan(0);
-    db.prepare("DELETE FROM checkpoints WHERE thread_id = ? AND body NOT LIKE '%\"nextNodeIds\":[\"verify\"]%' AND body LIKE '%\"verify\"%'").run(`c1:${id}`);
-    db.prepare("UPDATE work_items SET status = 'running' WHERE id = ?").run(id);
-    db.close();
+    try {
+      db.prepare("UPDATE step_attempts SET status = 'started', ended_at = NULL WHERE item_id = ? AND step = 'verify'").run(id);
+      db.prepare("DELETE FROM checkpoints WHERE thread_id = ? AND body LIKE '%\"completedNodeIds\":[\"input\",\"select\",\"verify\"%'").run(`c1:${id}`);
+      const kept = db.prepare("SELECT body FROM checkpoints WHERE thread_id = ? ORDER BY seq").all(`c1:${id}`) as { body: string }[];
+      // keep only checkpoints up to the one after select
+      const upToSelect = kept.filter((row) => !(JSON.parse(row.body) as { completedNodeIds: string[] }).completedNodeIds.includes("verify"));
+      expect(upToSelect.length).toBeGreaterThan(0);
+      db.prepare("DELETE FROM checkpoints WHERE thread_id = ? AND body NOT LIKE '%\"nextNodeIds\":[\"verify\"]%' AND body LIKE '%\"verify\"%'").run(`c1:${id}`);
+      db.prepare("UPDATE work_items SET status = 'running' WHERE id = ?").run(id);
+    } finally {
+      db.close();
+    }
     const ledger = Ledger.open(join(state, "ledger.sqlite"), { readOnly: true });
-    const latest = JSON.parse(ledger.latestCheckpoint(`c1:${id}`)?.body ?? "{}") as { nextNodeIds: string[] };
-    ledger.close();
+    let latest: { nextNodeIds: string[] };
+    try {
+      latest = JSON.parse(ledger.latestCheckpoint(`c1:${id}`)?.body ?? "{}") as { nextNodeIds: string[] };
+    } finally {
+      ledger.close();
+    }
     expect(latest.nextNodeIds).toEqual(["verify"]);
     const second = await runCampaign({ campaignId: "c1", items, stateDir: state });
     expect(second.outcomes[0]?.outcome).toBe("completed");
@@ -238,8 +245,11 @@ describe("coordinator (in process)", () => {
     const id = workItemId("c1", "item-1");
     const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(join(state, "ledger.sqlite"));
-    db.prepare("UPDATE step_attempts SET status = 'started' WHERE item_id = ? AND step = 'report'").run(id);
-    db.close();
+    try {
+      db.prepare("UPDATE step_attempts SET status = 'started' WHERE item_id = ? AND step = 'report'").run(id);
+    } finally {
+      db.close();
+    }
     const second = await runCampaign({ campaignId: "c1", items, stateDir: state });
     const unknown = events().filter((r) => r.run_id === second.runId && r.event === "attempt.unknown");
     expect(unknown.map((r) => r.step)).toEqual(["report"]);

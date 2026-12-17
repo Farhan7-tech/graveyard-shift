@@ -64,6 +64,13 @@
 - **Result:** Passed all three scenarios, `evidence/recovery/2026-12-17T14-18-44-602Z.json`. In each: 0 completed steps repeated, only the interrupted step ran again, exactly one ref and one effect.created per item.
 - **Conclusion:** Holds for fixture items on Windows. Limits: not the real crew; Windows only.
 
+## 2026-12-17: Recovery drill on Linux
+
+- **Question:** Does the recovery drill also pass on Linux?
+- **Method:** Clean copy of commit 2c19cb3 in a `node:22-bookworm` container (Node 22.24.0, SQLite 3.54.1, Omega 1.4.2); `npm ci`, typecheck, tests, then the drill.
+- **Result:** Typecheck passed, 258 tests passed. The drill passed all three scenarios with exit signal SIGKILL and 0 completed steps repeated, in about 26 s, `evidence/recovery/2026-12-17T14-50-36-384Z.json`.
+- **Conclusion:** Holds on Linux in a container. Limits: fixture items, not the real crew; the AWS VPS is not checked yet.
+
 ## 2026-12-17: SonarQube feedback loop
 
 - **Question:** Does the SonarQube gate feed back into Tirion fixes?

@@ -236,13 +236,19 @@ export class Ledger {
       readOnly,
       enableForeignKeyConstraints: true,
     });
-    db.exec(`PRAGMA busy_timeout = ${Math.trunc(options.busyTimeoutMs ?? 5000)}`);
-    db.exec("PRAGMA foreign_keys = ON");
-    if (!readOnly) {
-      db.exec("PRAGMA journal_mode = WAL");
-      db.exec("PRAGMA synchronous = FULL");
-      db.exec(SCHEMA);
-      db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    try {
+      db.exec(`PRAGMA busy_timeout = ${Math.trunc(options.busyTimeoutMs ?? 5000)}`);
+      db.exec("PRAGMA foreign_keys = ON");
+      if (!readOnly) {
+        db.exec("PRAGMA journal_mode = WAL");
+        db.exec("PRAGMA synchronous = FULL");
+        db.exec(SCHEMA);
+        db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+      }
+    } catch (error) {
+      // Setup failed after the file was opened: do not leave the connection (and its file lock) behind.
+      db.close();
+      throw error;
     }
     return new Ledger(db, options.now ?? Date.now);
   }
