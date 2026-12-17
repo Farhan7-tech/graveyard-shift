@@ -1,0 +1,1201 @@
+{
+  "schema": "gs.pit-baseline.v1",
+  "generatedAt": "2026-12-17T14:09:32.041Z",
+  "stable": true,
+  "target": {
+    "repository": "https://github.com/Farhan7-tech/commons-validator",
+    "upstream": "https://github.com/apache/commons-validator",
+    "baseCommit": "75d197070fe8e640b02518065ca4d2ee997df575",
+    "headCommit": "75d197070fe8e640b02518065ca4d2ee997df575",
+    "treeCleanBefore": true,
+    "treeCleanAfter": true
+  },
+  "tools": {
+    "pit": "1.31.0",
+    "pitJunit5Plugin": "1.2.3",
+    "commonsText": "1.14.0",
+    "commonsLang3": "3.18.0",
+    "java": [
+      "java version \"21.0.12\" 2026-07-21 LTS",
+      "Java(TM) SE Runtime Environment (build 21.0.12+7-LTS-205)",
+      "Java HotSpot(TM) 64-Bit Server VM (build 21.0.12+7-LTS-205, mixed mode, sharing)"
+    ],
+    "maven": [
+      "Apache Maven 3.9.10 (5f519b97e944483d878815739f519b2eade0a91d)"
+    ],
+    "node": "v22.22.2",
+    "junitPlatformLauncher": null
+  },
+  "settings": {
+    "targetClasses": [
+      "org.apache.commons.validator.routines.checkdigit.*",
+      "org.apache.commons.validator.routines.ISBNValidator",
+      "org.apache.commons.validator.routines.ISSNValidator",
+      "org.apache.commons.validator.routines.ISINValidator",
+      "org.apache.commons.validator.routines.IBANValidator",
+      "org.apache.commons.validator.routines.CodeValidator",
+      "org.apache.commons.validator.routines.CreditCardValidator",
+      "org.apache.commons.validator.routines.InetAddressValidator"
+    ],
+    "targetTests": "org.apache.commons.validator.routines.*",
+    "mutators": "DEFAULTS",
+    "threads": 4,
+    "fullMutationMatrix": true,
+    "outputFormat": "XML",
+    "timestampedReports": false,
+    "runs": 2
+  },
+  "mavenTest": {
+    "durationMs": 17769,
+    "surefire": {
+      "run": 3299,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 3
+    }
+  },
+  "runs": [
+    {
+      "run": 1,
+      "durationMs": 98772,
+      "reportSha256": "e6fe21d4a43df375a0712046ccb7d67e7e5c23ee2ac73a7e9c26cf37087a053a",
+      "partial": true,
+      "unknownFields": [
+        "coveringTests"
+      ],
+      "mutationCount": 476,
+      "counts": {
+        "KILLED": 418,
+        "SURVIVED": 44,
+        "NO_COVERAGE": 13,
+        "TIMED_OUT": 1,
+        "NON_VIABLE": 0,
+        "MEMORY_ERROR": 0,
+        "RUN_ERROR": 0,
+        "NOT_STARTED": 0,
+        "STARTED": 0
+      },
+      "digest": "ed57e7ef2728f42702763f1530c131836991e16869ab991080faddb3a308453a"
+    },
+    {
+      "run": 2,
+      "durationMs": 88960,
+      "reportSha256": "6a9e9543ba4958e1eb86e2b8d85719c4e73601b42d0e486fe254542318af0466",
+      "partial": true,
+      "unknownFields": [
+        "coveringTests"
+      ],
+      "mutationCount": 476,
+      "counts": {
+        "KILLED": 418,
+        "SURVIVED": 44,
+        "NO_COVERAGE": 13,
+        "TIMED_OUT": 1,
+        "NON_VIABLE": 0,
+        "MEMORY_ERROR": 0,
+        "RUN_ERROR": 0,
+        "NOT_STARTED": 0,
+        "STARTED": 0
+      },
+      "digest": "ed57e7ef2728f42702763f1530c131836991e16869ab991080faddb3a308453a"
+    }
+  ],
+  "comparisons": [
+    {
+      "baselineRun": 1,
+      "otherRun": 2,
+      "stable": true,
+      "keySetsEqual": true,
+      "digestsEqual": true,
+      "missingKeys": [],
+      "extraKeys": [],
+      "statusDifferences": [],
+      "killingTestDifferences": []
+    }
+  ],
+  "perClass": {
+    "org.apache.commons.validator.routines.CodeValidator": {
+      "KILLED": 20,
+      "SURVIVED": 2,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.CreditCardValidator": {
+      "KILLED": 29,
+      "SURVIVED": 6,
+      "NO_COVERAGE": 1,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.IBANValidator": {
+      "KILLED": 24,
+      "SURVIVED": 3,
+      "NO_COVERAGE": 1,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.ISBNValidator": {
+      "KILLED": 21,
+      "SURVIVED": 1,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.ISINValidator": {
+      "KILLED": 5,
+      "SURVIVED": 8,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.ISSNValidator": {
+      "KILLED": 14,
+      "SURVIVED": 2,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.InetAddressValidator": {
+      "KILLED": 79,
+      "SURVIVED": 7,
+      "NO_COVERAGE": 6,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ABANumberCheckDigit": {
+      "KILLED": 6,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.AbstractCheckDigit": {
+      "KILLED": 21,
+      "SURVIVED": 1,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.CASNumberCheckDigit": {
+      "KILLED": 12,
+      "SURVIVED": 2,
+      "NO_COVERAGE": 1,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.CUSIPCheckDigit": {
+      "KILLED": 11,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.EAN13CheckDigit": {
+      "KILLED": 6,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ECNumberCheckDigit": {
+      "KILLED": 12,
+      "SURVIVED": 2,
+      "NO_COVERAGE": 1,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.IBANCheckDigit": {
+      "KILLED": 26,
+      "SURVIVED": 5,
+      "NO_COVERAGE": 1,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ISBN10CheckDigit": {
+      "KILLED": 12,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ISBNCheckDigit": {
+      "KILLED": 14,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ISINCheckDigit": {
+      "KILLED": 9,
+      "SURVIVED": 3,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ISSNCheckDigit": {
+      "KILLED": 13,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.LuhnCheckDigit": {
+      "KILLED": 6,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ModulusCheckDigit": {
+      "KILLED": 32,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 1,
+      "TIMED_OUT": 1,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.ModulusTenCheckDigit": {
+      "KILLED": 13,
+      "SURVIVED": 1,
+      "NO_COVERAGE": 1,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.SedolCheckDigit": {
+      "KILLED": 16,
+      "SURVIVED": 1,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    },
+    "org.apache.commons.validator.routines.checkdigit.VerhoeffCheckDigit": {
+      "KILLED": 17,
+      "SURVIVED": 0,
+      "NO_COVERAGE": 0,
+      "TIMED_OUT": 0,
+      "NON_VIABLE": 0,
+      "MEMORY_ERROR": 0,
+      "RUN_ERROR": 0,
+      "NOT_STARTED": 0,
+      "STARTED": 0
+    }
+  },
+  "candidates": {
+    "statuses": [
+      "SURVIVED",
+      "NO_COVERAGE"
+    ],
+    "survivedCount": 44,
+    "noCoverageCount": 13,
+    "workItemCount": 34,
+    "groups": [
+      {
+        "id": "wi-bc001f5e6c",
+        "class": "org.apache.commons.validator.routines.CodeValidator",
+        "method": "validate",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "563b14ed9b",
+            "key": "563b14ed9be896a50c1ce0462755f6c11bedd290474fe50ae5890542efa9b3dd",
+            "line": 248,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          },
+          {
+            "id": "fd0f0b2659",
+            "key": "fd0f0b26591f117eb1c4b984ef0d89e78187c90d5fec331f9f4def2f49ac81e6",
+            "line": 248,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          }
+        ]
+      },
+      {
+        "id": "wi-cca128c176",
+        "class": "org.apache.commons.validator.routines.IBANValidator",
+        "method": "setValidator",
+        "descriptor": "(Ljava/lang/String;ILjava/lang/String;)Lorg/apache/commons/validator/routines/IBANValidator$Validator;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "235d9f41a5",
+            "key": "235d9f41a55197605c3b8fc6589cffa67b808a50ab18db9f368f715a8a9aac9b",
+            "line": 377,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          }
+        ]
+      },
+      {
+        "id": "wi-4c360fd403",
+        "class": "org.apache.commons.validator.routines.ISINValidator",
+        "method": "checkCode",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "c664437c74",
+            "key": "c664437c7433e04fc7f2f95d14de48cbabe5c08111326f89eafbf15b0d60e9c2",
+            "line": 451,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          },
+          {
+            "id": "0359024674",
+            "key": "0359024674373385a904ac5b1f944793ac958a5dadca0ed4d1a9653b0e888225",
+            "line": 451,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          },
+          {
+            "id": "b192f9ce02",
+            "key": "b192f9ce02a5b3a5dab65c84934fb0e38b5dcc15f8e5feb0d4c4819ea007ef87",
+            "line": 451,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced comparison check with false"
+          },
+          {
+            "id": "157be33454",
+            "key": "157be33454a83313eb4dc40eea03126822bbaf0fd46dad1be9544fbb4f7717e1",
+            "line": 451,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "SURVIVED",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/ISINValidator::checkCode"
+          }
+        ]
+      },
+      {
+        "id": "wi-763bf8dbc4",
+        "class": "org.apache.commons.validator.routines.InetAddressValidator",
+        "method": "isValidInet6Address",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "9131ff46a9",
+            "key": "9131ff46a935982ef339374d5516257a93a6b93dd1c5e6a1e395123531aa71f0",
+            "line": 146,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          },
+          {
+            "id": "5bafaf6f34",
+            "key": "5bafaf6f34afdf224b8dfffdb7dc64850a8e95b88b3842eafe7d74b376ee6b8d",
+            "line": 138,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced comparison check with false"
+          },
+          {
+            "id": "f30e4bd992",
+            "key": "f30e4bd9925d8379a326a71372e336f6eea21448d34efedc84055d0f00e81fd6",
+            "line": 179,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced comparison check with false"
+          },
+          {
+            "id": "c58eca23b4",
+            "key": "c58eca23b4b7a851b86b2a2ab94d6eb09e8dd2e942bf504578fc78d2dae9d5e3",
+            "line": 188,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced comparison check with false"
+          },
+          {
+            "id": "0c9024e81e",
+            "key": "0c9024e81e244fb070aa33e145ad2a30344e43790ffefe33313bbe22e65dba92",
+            "line": 219,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced comparison check with false"
+          },
+          {
+            "id": "75d174ab37",
+            "key": "75d174ab3756f62d5cfc38c5c52fd5ab2c0682bdda7d586f3158abca39a621a0",
+            "line": 187,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.IncrementsMutator",
+            "family": "IncrementsMutator",
+            "status": "SURVIVED",
+            "description": "Changed increment from 1 to -1"
+          }
+        ]
+      },
+      {
+        "id": "wi-b75068a693",
+        "class": "org.apache.commons.validator.routines.checkdigit.IBANCheckDigit",
+        "method": "calculate",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/String;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "0124eef9bf",
+            "key": "0124eef9bfe85b498b24406af49e32194acf83cef00e1fec768f2eff5bc9d060",
+            "line": 75,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          },
+          {
+            "id": "02e80274fb",
+            "key": "02e80274fba088997224bd28cefbabc70e50922489ce44956600d5ae5203e758",
+            "line": 82,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          }
+        ]
+      },
+      {
+        "id": "wi-7ffcdfe9c8",
+        "class": "org.apache.commons.validator.routines.checkdigit.IBANCheckDigit",
+        "method": "calculateModulus",
+        "descriptor": "(Ljava/lang/String;)I",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "35edd30c14",
+            "key": "35edd30c143b5412a3826a503230c109d11538ad06b7d4db0e3c50c46ecc3922",
+            "line": 102,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          },
+          {
+            "id": "dfaa310503",
+            "key": "dfaa31050347e8cae284b98818e4dbc2b960661588914b86dc1875c1cd4be932",
+            "line": 98,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-3bab2d8887",
+        "class": "org.apache.commons.validator.routines.checkdigit.IBANCheckDigit",
+        "method": "isValid",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "64d455ed24",
+            "key": "64d455ed24768f8be94b828e0fa30c71d19bddba96382995f2860ae12728f8f0",
+            "line": 117,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          }
+        ]
+      },
+      {
+        "id": "wi-c3bb01856f",
+        "class": "org.apache.commons.validator.routines.checkdigit.SedolCheckDigit",
+        "method": "toInt",
+        "descriptor": "(CII)I",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "e9d9ff73dc",
+            "key": "e9d9ff73dcd201d0514649616fb39f1db89a4de95205d39be43a801226480f98",
+            "line": 99,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+            "family": "ConditionalsBoundaryMutator",
+            "status": "SURVIVED",
+            "description": "changed conditional boundary"
+          }
+        ]
+      },
+      {
+        "id": "wi-a4d98dc873",
+        "class": "org.apache.commons.validator.routines.CreditCardValidator",
+        "method": "<init>",
+        "descriptor": "(J)V",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "fe1bc445b5",
+            "key": "fe1bc445b5770a941b52d85aceccd2109986f4b8f49aad02ac6f7589b35262c6",
+            "line": 470,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-3208e42fd8",
+        "class": "org.apache.commons.validator.routines.CreditCardValidator",
+        "method": "<init>",
+        "descriptor": "([Lorg/apache/commons/validator/routines/CodeValidator;[Lorg/apache/commons/validator/routines/CreditCardValidator$CreditCardRange;)V",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "b4b603d453",
+            "key": "b4b603d45322a0cd37bed8e884a01aad34d4cf89f7e4b21e04c9938ea902ae34",
+            "line": 423,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          },
+          {
+            "id": "5947baa076",
+            "key": "5947baa076be54e6f97c9e1c91aaab6b2fc2da01077f71dc6d263a43723ac3bf",
+            "line": 426,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-de44f41e18",
+        "class": "org.apache.commons.validator.routines.CreditCardValidator",
+        "method": "<init>",
+        "descriptor": "([Lorg/apache/commons/validator/routines/CreditCardValidator$CreditCardRange;)V",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "a4bf1b3c46",
+            "key": "a4bf1b3c4615bd7bbd26c6b565566fe1612fab92fe5300528f59dc979016dbfe",
+            "line": 440,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-0a36693a51",
+        "class": "org.apache.commons.validator.routines.CreditCardValidator",
+        "method": "isValid",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "c375ef4409",
+            "key": "c375ef44092d1b59502ebc656de1ddd3c6ef3639a3055f7eb5a0612334d298bf",
+            "line": 502,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-6062f73ee5",
+        "class": "org.apache.commons.validator.routines.CreditCardValidator",
+        "method": "validate",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "2ae36cb137",
+            "key": "2ae36cb137feef0ecdaf10c9b5dde0b56e6f5b9aa2200298ff22c6b10e11bfe4",
+            "line": 521,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-322d0cefce",
+        "class": "org.apache.commons.validator.routines.IBANValidator",
+        "method": "setValidator",
+        "descriptor": "(Lorg/apache/commons/validator/routines/IBANValidator$Validator;)Lorg/apache/commons/validator/routines/IBANValidator$Validator;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "c2d79d56cf",
+            "key": "c2d79d56cffa47897d1cc416ca73f0fb0ba4421215971c26a3abd92a9d84b446",
+            "line": 397,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          },
+          {
+            "id": "23c012b072",
+            "key": "23c012b0728075542950bec82cc175ea3c74cd8d809666b814551c7d1a3fa880",
+            "line": 409,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator",
+            "family": "NullReturnValsMutator",
+            "status": "SURVIVED",
+            "description": "replaced return value with null for org/apache/commons/validator/routines/IBANValidator::setValidator"
+          }
+        ]
+      },
+      {
+        "id": "wi-496edb1055",
+        "class": "org.apache.commons.validator.routines.ISBNValidator",
+        "method": "getInstance",
+        "descriptor": "(Z)Lorg/apache/commons/validator/routines/ISBNValidator;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "05fcdb0840",
+            "key": "05fcdb0840cde334090a65f6ecbdd1a37c3888357e4d98676d6da85c2a07caca",
+            "line": 127,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-2e7e454196",
+        "class": "org.apache.commons.validator.routines.ISINValidator",
+        "method": "getInstance",
+        "descriptor": "(Z)Lorg/apache/commons/validator/routines/ISINValidator;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "727a9bcf8b",
+            "key": "727a9bcf8b4b4747ce35009442028f30940df50271395dc40344748181f7503c",
+            "line": 438,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          },
+          {
+            "id": "88708a4426",
+            "key": "88708a44267b64b91bbc3efdad938ee46a4307d3d5f8322501772b7dd5305b6b",
+            "line": 438,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator",
+            "family": "NullReturnValsMutator",
+            "status": "SURVIVED",
+            "description": "replaced return value with null for org/apache/commons/validator/routines/ISINValidator::getInstance"
+          }
+        ]
+      },
+      {
+        "id": "wi-9c247d0191",
+        "class": "org.apache.commons.validator.routines.ISINValidator",
+        "method": "validate",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "3ef2e8f42f",
+            "key": "3ef2e8f42f459507bfa4744e6b390f79530d1c5cd75a935eb3671e30b8e45d96",
+            "line": 474,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          },
+          {
+            "id": "5fca4cea23",
+            "key": "5fca4cea233eba2ad21c55939c943b925599600deb394ebdc4df88a88cc35c79",
+            "line": 474,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-a3806008cb",
+        "class": "org.apache.commons.validator.routines.ISSNValidator",
+        "method": "extractFromEAN13",
+        "descriptor": "(Ljava/lang/String;)Ljava/lang/String;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "8860f33f4b",
+            "key": "8860f33f4bb24210b0d8a26a23e3ef9a1f2c46fa73aff623b9dd6af8a2ccf3f6",
+            "line": 154,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-e01eeeb8c1",
+        "class": "org.apache.commons.validator.routines.InetAddressValidator",
+        "method": "isValidInet4Address",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "bf9f022b80",
+            "key": "bf9f022b806206c2332a1310341df83b63a137cfb264246a8890d15a3dd35c7d",
+            "line": 111,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-f35951f573",
+        "class": "org.apache.commons.validator.routines.checkdigit.CASNumberCheckDigit",
+        "method": "isValid",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "a5d13a4413",
+            "key": "a5d13a44131aee3f15fcdef65b10d40e49e52947c573ccdeb5cf06686f5603a5",
+            "line": 106,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          },
+          {
+            "id": "ad8f9c1516",
+            "key": "ad8f9c15164558d05bb1cc5b35ae3672bc442e73c06db2b10ecc2132b0027e94",
+            "line": 115,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "SURVIVED",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/checkdigit/CASNumberCheckDigit::isValid"
+          }
+        ]
+      },
+      {
+        "id": "wi-fc47e6953e",
+        "class": "org.apache.commons.validator.routines.checkdigit.ECNumberCheckDigit",
+        "method": "isValid",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "012e9a8811",
+            "key": "012e9a8811ea05c5d20356530ff91704e2d7e22903794e9153f1ef008bb7baab",
+            "line": 94,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          },
+          {
+            "id": "ad77dbde2c",
+            "key": "ad77dbde2c8d45c48955bb55ab93c5c22cd2c945a6c2860ebd06a263db606912",
+            "line": 103,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "SURVIVED",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/checkdigit/ECNumberCheckDigit::isValid"
+          }
+        ]
+      },
+      {
+        "id": "wi-e3a441da68",
+        "class": "org.apache.commons.validator.routines.checkdigit.ISINCheckDigit",
+        "method": "calculateModulus",
+        "descriptor": "(Ljava/lang/String;Z)I",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "c51ddeec36",
+            "key": "c51ddeec36d1b451dca590368b20b6970fc87de83a848add9604575e9a4772a7",
+            "line": 78,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          },
+          {
+            "id": "6f062634a2",
+            "key": "6f062634a25b124226deacb24d875c65db0b938405629ad88394e0f78acf7e44",
+            "line": 69,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.MathMutator",
+            "family": "MathMutator",
+            "status": "SURVIVED",
+            "description": "Replaced integer multiplication with division"
+          },
+          {
+            "id": "f6374959fe",
+            "key": "f6374959fe4e71ba661752c06bb94db2458d8c93bcf23f1059452cf0b3662616",
+            "line": 79,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.MathMutator",
+            "family": "MathMutator",
+            "status": "SURVIVED",
+            "description": "Replaced integer addition with subtraction"
+          }
+        ]
+      },
+      {
+        "id": "wi-0f0dc6b1bf",
+        "class": "org.apache.commons.validator.routines.checkdigit.ModulusTenCheckDigit",
+        "method": "toInt",
+        "descriptor": "(CII)I",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "a2858e9460",
+            "key": "a2858e9460cb41e8b1e3e89344b67c7eb943313126f6548e35c2d5120f695f69",
+            "line": 206,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+            "family": "RemoveConditionalMutator",
+            "status": "SURVIVED",
+            "description": "removed conditional - replaced equality check with false"
+          }
+        ]
+      },
+      {
+        "id": "wi-2f120c0a08",
+        "class": "org.apache.commons.validator.routines.CreditCardValidator",
+        "method": "genericCreditCardValidator",
+        "descriptor": "(I)Lorg/apache/commons/validator/routines/CreditCardValidator;",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "ecd2c2ff51",
+            "key": "ecd2c2ff515cf57855b710d2d4419d88f0185e7efe9842ccf876235d145c7225",
+            "line": 355,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator",
+            "family": "NullReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced return value with null for org/apache/commons/validator/routines/CreditCardValidator::genericCreditCardValidator"
+          }
+        ]
+      },
+      {
+        "id": "wi-48ff0bc2a5",
+        "class": "org.apache.commons.validator.routines.IBANValidator",
+        "method": "setValidator",
+        "descriptor": "(Ljava/lang/String;ILjava/lang/String;)Lorg/apache/commons/validator/routines/IBANValidator$Validator;",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "b5409cf4fa",
+            "key": "b5409cf4fa3e0de0940f153d6023f8a4530205b06ef49bf75f4f62656bc2c74a",
+            "line": 386,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator",
+            "family": "NullReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced return value with null for org/apache/commons/validator/routines/IBANValidator::setValidator"
+          }
+        ]
+      },
+      {
+        "id": "wi-9b62b48f78",
+        "class": "org.apache.commons.validator.routines.ISSNValidator",
+        "method": "getInstance",
+        "descriptor": "()Lorg/apache/commons/validator/routines/ISSNValidator;",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "de0b42d00e",
+            "key": "de0b42d00ea6d67afceeab20784705d2e0c0e7e36e4758e2a2e8c166ecc9c32d",
+            "line": 95,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator",
+            "family": "NullReturnValsMutator",
+            "status": "SURVIVED",
+            "description": "replaced return value with null for org/apache/commons/validator/routines/ISSNValidator::getInstance"
+          }
+        ]
+      },
+      {
+        "id": "wi-37cbecf418",
+        "class": "org.apache.commons.validator.routines.InetAddressValidator",
+        "method": "isValidInet4Address",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "d5f60facf6",
+            "key": "d5f60facf6d9b853d8a0d84fa001ce3dc68203cb55bbb977f4c84555b65775d0",
+            "line": 112,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/InetAddressValidator::isValidInet4Address"
+          },
+          {
+            "id": "416b21c7a0",
+            "key": "416b21c7a0ea2c0e17d0d1192732780f832316dbeaeeb928c8b86652f2d0c945",
+            "line": 118,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/InetAddressValidator::isValidInet4Address"
+          }
+        ]
+      },
+      {
+        "id": "wi-9f7ea533aa",
+        "class": "org.apache.commons.validator.routines.InetAddressValidator",
+        "method": "isValidInet6Address",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "d0938b6e52",
+            "key": "d0938b6e52ccf9330cc2852059fd87f9eb903683e5f429169ce74642dc1e5d08",
+            "line": 139,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/InetAddressValidator::isValidInet6Address"
+          },
+          {
+            "id": "cb5de35d2a",
+            "key": "cb5de35d2a45a5335db3023aaf41b1c0893597601d43409bf659bbce39f708ee",
+            "line": 189,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/InetAddressValidator::isValidInet6Address"
+          },
+          {
+            "id": "a6c3f57773",
+            "key": "a6c3f5777375a2c6019fc4006170a861436be6b335e0cc6e20cc01302612e47c",
+            "line": 217,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/InetAddressValidator::isValidInet6Address"
+          },
+          {
+            "id": "71afe819f4",
+            "key": "71afe819f4c6829d0f2b6eb498af0bca03952d21c17f38db854a7596baaa1dd1",
+            "line": 220,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/InetAddressValidator::isValidInet6Address"
+          }
+        ]
+      },
+      {
+        "id": "wi-a5b73181a8",
+        "class": "org.apache.commons.validator.routines.checkdigit.AbstractCheckDigit",
+        "method": "isAsciiDigit",
+        "descriptor": "(I)Z",
+        "status": "SURVIVED",
+        "mutations": [
+          {
+            "id": "f8b876d56c",
+            "key": "f8b876d56c509746717c3ac18c7241498303abba62db36a746d8ac035699fa52",
+            "line": 43,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "SURVIVED",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/checkdigit/AbstractCheckDigit::isAsciiDigit"
+          }
+        ]
+      },
+      {
+        "id": "wi-4a5ff48620",
+        "class": "org.apache.commons.validator.routines.checkdigit.CASNumberCheckDigit",
+        "method": "isValid",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "d61970c14c",
+            "key": "d61970c14c60e5f84186822ea06eb584cd3600fd81fb03e2861709178f2013fc",
+            "line": 117,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/checkdigit/CASNumberCheckDigit::isValid"
+          }
+        ]
+      },
+      {
+        "id": "wi-d553e9d491",
+        "class": "org.apache.commons.validator.routines.checkdigit.ECNumberCheckDigit",
+        "method": "isValid",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "c259461da6",
+            "key": "c259461da690e5739ac9c4031b2c1c45b6b443cec6ca092ac309ef8c0d4a8a7e",
+            "line": 105,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/checkdigit/ECNumberCheckDigit::isValid"
+          }
+        ]
+      },
+      {
+        "id": "wi-b2a7aae1e6",
+        "class": "org.apache.commons.validator.routines.checkdigit.IBANCheckDigit",
+        "method": "isValid",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "7ea055eddc",
+            "key": "7ea055eddc7c8424c77b1ab813cfea6ab7d5cae9dd6af1675fb7399e949b9adb",
+            "line": 127,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+            "family": "BooleanTrueReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced boolean return with true for org/apache/commons/validator/routines/checkdigit/IBANCheckDigit::isValid"
+          }
+        ]
+      },
+      {
+        "id": "wi-9104b018de",
+        "class": "org.apache.commons.validator.routines.checkdigit.ModulusCheckDigit",
+        "method": "getModulus",
+        "descriptor": "()I",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "1e0e6a2cfe",
+            "key": "1e0e6a2cfe8089e1843962181440df895cf0336cc099860629d240a86b518b4e",
+            "line": 125,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.PrimitiveReturnsMutator",
+            "family": "PrimitiveReturnsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced int return with 0 for org/apache/commons/validator/routines/checkdigit/ModulusCheckDigit::getModulus"
+          }
+        ]
+      },
+      {
+        "id": "wi-d167355291",
+        "class": "org.apache.commons.validator.routines.checkdigit.ModulusTenCheckDigit",
+        "method": "toString",
+        "descriptor": "()Ljava/lang/String;",
+        "status": "NO_COVERAGE",
+        "mutations": [
+          {
+            "id": "bdf9be5115",
+            "key": "bdf9be511530020ae06894c84062bb5124a568034d03dc6a2301f270fd9266c2",
+            "line": 219,
+            "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.EmptyObjectReturnValsMutator",
+            "family": "EmptyObjectReturnValsMutator",
+            "status": "NO_COVERAGE",
+            "description": "replaced return value with \"\" for org/apache/commons/validator/routines/checkdigit/ModulusTenCheckDigit::toString"
+          }
+        ]
+      }
+    ]
+  }
+}

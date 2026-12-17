@@ -1,0 +1,23 @@
+{
+  "repository": "https://github.com/Farhan7-tech/commons-validator",
+  "upstream": "https://github.com/apache/commons-validator",
+  "baseCommit": "75d197070fe8e640b02518065ca4d2ee997df575",
+  "pitVersion": "1.31.0",
+  "pitJunit5PluginVersion": "1.2.3",
+  "commonsTextVersion": "1.14.0",
+  "commonsLang3Version": "3.18.0",
+  "threads": 4,
+  "fullMutationMatrix": true,
+  "mutators": "DEFAULTS",
+  "targetTests": "org.apache.commons.validator.routines.*",
+  "targetClasses": [
+    "org.apache.commons.validator.routines.checkdigit.*",
+    "org.apache.commons.validator.routines.ISBNValidator",
+    "org.apache.commons.validator.routines.ISSNValidator",
+    "org.apache.commons.validator.routines.ISINValidator",
+    "org.apache.commons.validator.routines.IBANValidator",
+    "org.apache.commons.validator.routines.CodeValidator",
+    "org.apache.commons.validator.routines.CreditCardValidator",
+    "org.apache.commons.validator.routines.InetAddressValidator"
+  ]
+}

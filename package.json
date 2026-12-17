@@ -18,7 +18,8 @@
   "dependencies": {
     "@future-agi/omega-core": "1.4.2",
     "@future-agi/omega-memory": "1.4.2",
-    "@future-agi/omega-sdk": "1.4.2"
+    "@future-agi/omega-sdk": "1.4.2",
+    "fast-xml-parser": "5.12.1"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
