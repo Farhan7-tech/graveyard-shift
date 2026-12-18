@@ -61,8 +61,24 @@ describe("createAgentProvider", () => {
 });
 
 describe("recordedApiProvider", () => {
+  it("takes the served model from the response, not from the configuration", async () => {
+    const inner = new ScriptedProvider(MODEL, [{ ...finalTurn(MODEL, { a: 1 }), raw: { model: "claude-sonnet-5-5-20251001" } }]);
+    const o = options();
+    const response = await recordedApiProvider(inner, o).generate({ agent: agentSpec, messages: [], tools: [], modalities: ["text"] });
+    expect(response.metadata).toMatchObject({ servedModels: ["claude-sonnet-5-5-20251001"] });
+    expect(o.costs[0]?.servedModels).toEqual(["claude-sonnet-5-5-20251001"]);
+    expect(o.costs[0]?.configuredModel).toBe(MODEL);
+  });
+
+  it("refuses a response that does not name its model, and still records the call", async () => {
+    const o = options();
+    const provider = recordedApiProvider(new ScriptedProvider(MODEL, [finalTurn(MODEL, { a: 1 })]), o);
+    await expect(provider.generate({ agent: agentSpec, messages: [], tools: [], modalities: ["text"] })).rejects.toThrow(/does not name the model/);
+    expect(o.costs[0]).toMatchObject({ servedModels: [], configuredModel: MODEL });
+  });
+
   it("reserves, tags the served model and records an unknown cost", async () => {
-    const inner = new ScriptedProvider(MODEL, [{ ...finalTurn(MODEL, { a: 1 }), usage: { inputTokens: 10, outputTokens: 4 } }]);
+    const inner = new ScriptedProvider(MODEL, [{ ...finalTurn(MODEL, { a: 1 }), raw: { model: MODEL }, usage: { inputTokens: 10, outputTokens: 4 } }]);
     const o = options();
     const provider = recordedApiProvider(inner, o);
     const response = await provider.generate({ agent: agentSpec, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"], metadata: { item: "from-run" } });

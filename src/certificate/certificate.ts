@@ -39,6 +39,7 @@ import { AGENTS, DISPOSITIONS, SOURCE_KINDS } from "../contracts.js";
 import { writeFileAtomic } from "../fs/atomic.js";
 import { isRecord } from "../json.js";
 import { parseMutationsXml, pitReportProblem } from "../pit/parse.js";
+import { verifyQuote } from "../sources/quote.js";
 import { canonicalize } from "./jcs.js";
 
 export const CERTIFICATE_SCHEMA = "gs.certificate.v1";
@@ -57,6 +58,12 @@ export const ARTIFACT_PATHS = {
   surefireDir: "artifacts/surefire",
   sourcesDir: "artifacts/sources",
 } as const;
+
+/**
+ * The rule certificate.md follows: it is exactly {@link renderMarkdown} of certificate.json. A certificate records
+ * the rule in its body; one without it was made before the rule existed and its certificate.md is not compared.
+ */
+export const MARKDOWN_RULE = "gs.markdown.v1";
 
 export const CERTIFICATE_FILE = "certificate.json";
 export const CERTIFICATE_MARKDOWN = "certificate.md";
@@ -142,6 +149,10 @@ export interface CertificateVerifier {
   readonly junitPlugin: string;
   readonly mutators: string;
   readonly commands: readonly string[];
+  /** Version of commons-text the verifier image was built with. Absent in certificates made before it was recorded. */
+  readonly commonsTextVersion?: string;
+  /** Version of commons-lang3 the verifier image was built with. Absent in certificates made before it was recorded. */
+  readonly commonsLang3Version?: string;
 }
 
 export interface CertificateBody {
@@ -178,6 +189,8 @@ export interface CertificateBody {
   readonly additionalKills?: readonly CertificateMutation[];
   /** New test methods that kill no newly killed mutation (information, never a rejection). Absent in older certificates. */
   readonly nonKillingTests?: readonly string[];
+  /** The rule certificate.md follows ({@link MARKDOWN_RULE}). Absent in certificates made before certificate.md was checked. */
+  readonly markdownRule?: string;
   readonly runs: { readonly original: readonly TestRun[]; readonly suite: SuiteResult };
   readonly audit: CertificateAudit;
   readonly tirion: { readonly sessionId: string; readonly servedModels: readonly string[] };
@@ -244,6 +257,8 @@ export interface CertificateInput {
     readonly junitPlugin: string;
     readonly mutators: string;
     readonly commands: readonly string[];
+    readonly commonsTextVersion?: string;
+    readonly commonsLang3Version?: string;
   };
   readonly dockerfile: string;
   readonly jobScript: string;
@@ -308,9 +323,12 @@ export function normalizeNewlines(text: string): string {
   return text.replaceAll("\r\n", "\n");
 }
 
+/**
+ * Whether `quote` is in `sourceText` by the same rule the Auditor's quote check uses ({@link verifyQuote}: whitespace
+ * and Javadoc stars normalised, at least 12 characters), so a quote the Auditor verified can never fail here.
+ */
 export function sourceContainsQuote(sourceText: string, quote: string): boolean {
-  const needle = normalizeNewlines(quote);
-  return needle.trim() !== "" && normalizeNewlines(sourceText).includes(needle);
+  return verifyQuote({ text: sourceText }, quote) !== null;
 }
 
 function sortedUnique(values: readonly string[]): string[] {
@@ -840,11 +858,14 @@ export function buildCertificate(input: CertificateInput): BuiltCertificate {
       junitPlugin: input.verifier.junitPlugin,
       mutators: input.verifier.mutators,
       commands: [...input.verifier.commands],
+      ...(input.verifier.commonsTextVersion === undefined ? {} : { commonsTextVersion: input.verifier.commonsTextVersion }),
+      ...(input.verifier.commonsLang3Version === undefined ? {} : { commonsLang3Version: input.verifier.commonsLang3Version }),
     },
     claimed,
     remaining,
     additionalKills,
     nonKillingTests: sortedUnique(input.nonKillingTests ?? []),
+    markdownRule: MARKDOWN_RULE,
     runs: { original: input.verdict.runs.map((r) => ({ ...r, testNames: [...r.testNames] })), suite: requireSuite(input.verdict) },
     audit: {
       model: input.audit.model,
@@ -955,12 +976,25 @@ function nonKillingLines(body: CertificateBody): string[] {
   ];
 }
 
+function dependencyText(verifier: CertificateVerifier): string {
+  const parts = [
+    verifier.commonsTextVersion === undefined ? null : `commons-text ${verifier.commonsTextVersion}`,
+    verifier.commonsLang3Version === undefined ? null : `commons-lang3 ${verifier.commonsLang3Version}`,
+  ].filter((p): p is string => p !== null);
+  return parts.length === 0 ? "" : `, ${parts.join(", ")}`;
+}
+
+function externalFinalStatus(document: CertificateFile): string {
+  const head = document.external.state === "recorded" ? document.external.head : "n/a";
+  return `Final: SonarQube OK at ${code(head)}; the external record is not authenticated by the certificate id, and the final candidate commit counts only when REPRODUCED confirms that its tree equals the base commit plus the archived patch.`;
+}
+
 /** A plain-language certificate.md rendered from the JSON document. Everything in it comes from `document`. */
 export function renderMarkdown(document: CertificateFile): string {
   const { body } = document;
   const status = document.provisional
     ? "**PROVISIONAL**: no passing external result for the final commit is recorded yet."
-    : "Final: a passing external result for the final commit is recorded.";
+    : externalFinalStatus(document);
   const lines = [
     `# Proof-of-Kill certificate ${document.certificate_id}`,
     "",
@@ -978,7 +1012,7 @@ export function renderMarkdown(document: CertificateFile): string {
     "## What it does not show",
     "",
     "- It does not show the production code is correct in general; it shows these specific behaviours are now checked.",
-    "- The audit below is a language model's judgement (label llm-judgement). A matching quote proves the text exists in the pinned source; whether it supports the expected value is an opinion.",
+    "- The audit below is a language model's judgement (label llm-judgement), recorded once. A matching quote proves the text exists in the pinned source; whether it supports the expected value is an opinion, and replaying the certificate re-checks the quotes but does not re-run the model.",
     "- A surviving mutation is a test-coverage finding, not a confirmed defect.",
     "- The external block is recorded text, not authenticated by the certificate id.",
     "",
@@ -1000,7 +1034,7 @@ export function renderMarkdown(document: CertificateFile): string {
     "## Verifier",
     "",
     `Image ${code(body.verifier.imageId)} on base ${code(body.verifier.baseImageDigest)}; Dockerfile sha256 ${code(body.verifier.dockerfileSha256)}, job sha256 ${code(body.verifier.jobSha256)}.`,
-    `JDK ${body.verifier.jdk}, Maven ${body.verifier.maven}, PIT ${body.verifier.pit}, junit plugin ${body.verifier.junitPlugin}, mutators ${code(body.verifier.mutators)}.`,
+    `JDK ${body.verifier.jdk}, Maven ${body.verifier.maven}, PIT ${body.verifier.pit}, junit plugin ${body.verifier.junitPlugin}, mutators ${code(body.verifier.mutators)}${dependencyText(body.verifier)}.`,
     "Commands:",
     ...body.verifier.commands.map((c) => `- ${code(c)}`),
     "",
@@ -1233,9 +1267,12 @@ function readAudit(value: unknown, path: string): CertificateAudit {
 }
 
 function readVerifier(value: unknown, path: string): CertificateVerifier {
-  const o = obj(value, path, [
-    "imageId", "baseImageDigest", "dockerfileSha256", "jobSha256", "jdk", "maven", "pit", "junitPlugin", "mutators", "commands",
-  ]);
+  const o = obj(
+    value,
+    path,
+    ["imageId", "baseImageDigest", "dockerfileSha256", "jobSha256", "jdk", "maven", "pit", "junitPlugin", "mutators", "commands"],
+    ["commonsTextVersion", "commonsLang3Version"],
+  );
   const commands = list(o["commands"], `${path}.commands`, (v, p) => str(v, p));
   if (commands.length === 0) bad(`${path}.commands`, "must not be empty");
   return {
@@ -1249,6 +1286,8 @@ function readVerifier(value: unknown, path: string): CertificateVerifier {
     junitPlugin: str(o["junitPlugin"], `${path}.junitPlugin`),
     mutators: str(o["mutators"], `${path}.mutators`),
     commands,
+    ...(Object.hasOwn(o, "commonsTextVersion") ? { commonsTextVersion: str(o["commonsTextVersion"], `${path}.commonsTextVersion`) } : {}),
+    ...(Object.hasOwn(o, "commonsLang3Version") ? { commonsLang3Version: str(o["commonsLang3Version"], `${path}.commonsLang3Version`) } : {}),
   };
 }
 
@@ -1281,8 +1320,9 @@ function readTarget(value: unknown, path: string): CertificateBody["target"] {
 }
 
 /** The body fields that certificates made later carry; present only when the certificate has them. */
-function readLaterFields(o: Record<string, unknown>, path: string): Pick<CertificateBody, "additionalKills" | "nonKillingTests"> {
+function readLaterFields(o: Record<string, unknown>, path: string): Pick<CertificateBody, "additionalKills" | "nonKillingTests" | "markdownRule"> {
   return {
+    ...(Object.hasOwn(o, "markdownRule") ? { markdownRule: str(o["markdownRule"], `${path}.markdownRule`) } : {}),
     ...(Object.hasOwn(o, "additionalKills") ? { additionalKills: list(o["additionalKills"], `${path}.additionalKills`, readMutation) } : {}),
     ...(Object.hasOwn(o, "nonKillingTests") ? { nonKillingTests: strings(o["nonKillingTests"], `${path}.nonKillingTests`) } : {}),
   };
@@ -1296,7 +1336,7 @@ function readBody(value: unknown, path: string): CertificateBody {
       "schema", "campaign", "item", "cluster", "target", "test", "patch", "verifier", "claimed", "remaining", "runs", "audit",
       "tirion", "costs", "artifacts",
     ],
-    ["additionalKills", "nonKillingTests"],
+    ["additionalKills", "nonKillingTests", "markdownRule"],
   );
   if (o["schema"] !== CERTIFICATE_SCHEMA) bad(`${path}.schema`, `expected ${CERTIFICATE_SCHEMA}`);
   const cluster = obj(o["cluster"], `${path}.cluster`, ["id", "className", "method", "descriptor"]);

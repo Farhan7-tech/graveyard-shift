@@ -25,6 +25,8 @@ export interface ReproduceRequest {
     readonly baseCommit: string;
     /** A local clone to reuse (fetch the base commit from it), or null to take a fresh clone of the repository. */
     readonly existingClone: string | null;
+    /** The commit the certificate calls final. Its tree must equal the base checkout plus the archived patch. */
+    readonly finalCandidateCommit: string;
   };
   /** Archived base-to-final patch. The port applies it with `git apply` to the checkout of the base commit. */
   readonly patchPath: string;
@@ -40,6 +42,16 @@ export interface ReproduceRequest {
     /** Recorded image id. The port reuses that image when present and builds from the Dockerfile otherwise. */
     readonly imageId: string;
     readonly baseImageDigest: string;
+    /**
+     * The tool versions the certificate recorded. An image that has to be rebuilt is built with THESE, never with the
+     * local configuration. The two dependency versions are null for certificates that did not record them.
+     */
+    readonly pitVersion: string;
+    readonly junitPluginVersion: string;
+    readonly jdk: string;
+    readonly maven: string;
+    readonly commonsTextVersion: string | null;
+    readonly commonsLang3Version: string | null;
   };
   readonly mutators: string;
   /** The exact commands the original verification ran, for the port to run again. */
@@ -70,6 +82,12 @@ export interface ReproduceObservation {
   readonly changedFiles: readonly string[];
   /** sha256 of the test file in the patched checkout. */
   readonly patchedTestSha256: string;
+  /** Git tree of the whole checkout after the patch was applied (`git write-tree`). */
+  readonly patchedTreeHash: string;
+  /** Tree of the certificate's final candidate commit, or null when that commit could not be obtained. */
+  readonly finalCandidateTreeHash: string | null;
+  /** Facts about the run the report should show, for example that the image was rebuilt with recorded versions. */
+  readonly notes?: readonly string[];
   readonly imageId: string;
   /** True when the image was built from the archived Dockerfile instead of reusing the recorded one. */
   readonly imageRebuilt: boolean;

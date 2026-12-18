@@ -126,6 +126,10 @@ interface Options {
   patch?: string;
   phaseFor?: (input: RunPhaseInput, hasTest: boolean) => PhaseResult;
   dockerSpawnError?: boolean;
+  /** Content of the test file in the final candidate commit; defaults to the patched content. */
+  finalContent?: string;
+  /** The request names a final candidate commit that does not exist. */
+  missingFinal?: boolean;
 }
 
 let root: string;
@@ -140,7 +144,7 @@ function rawRun(exitCode: number, stdout = "", stderr = ""): RawRun {
   return { exitCode, signal: null, stdout: Buffer.from(stdout), stdoutTruncated: false, stderr, timedOut: false, spawnError: null, durationMs: 1 };
 }
 
-function makeSourceRepo(): { clone: string; commit: string } {
+function makeSourceRepo(finalContent = TEST_SOURCE): { clone: string; commit: string; finalCommit: string } {
   const clone = join(root, "source");
   mkdirSync(join(clone, "src", "main", "java", "org", "example"), { recursive: true });
   mkdirSync(join(clone, "src", "test", "java", "org", "example"), { recursive: true });
@@ -149,7 +153,15 @@ function makeSourceRepo(): { clone: string; commit: string } {
   writeFileSync(join(clone, "src", "test", "java", "org", "example", "CalcTest.java"), "package org.example;\nclass CalcTest {}\n");
   git(clone, ["add", "--all"]);
   git(clone, ["-c", "user.name=F", "-c", "user.email=f@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "base"]);
-  return { clone, commit: git(clone, ["rev-parse", "HEAD"]) };
+  const commit = git(clone, ["rev-parse", "HEAD"]);
+  // The final candidate commit lives on a side branch, so the working tree and HEAD stay untouched afterwards.
+  git(clone, ["checkout", "--quiet", "-b", "final"]);
+  writeFileSync(join(clone, TEST_PATH), finalContent);
+  git(clone, ["add", "--all"]);
+  git(clone, ["-c", "user.name=F", "-c", "user.email=f@example.invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "final"]);
+  const finalCommit = git(clone, ["rev-parse", "HEAD"]);
+  git(clone, ["checkout", "--quiet", commit]);
+  return { clone, commit, finalCommit };
 }
 
 function defaultPhase(input: RunPhaseInput, hasTest: boolean): PhaseResult {
@@ -160,7 +172,7 @@ function defaultPhase(input: RunPhaseInput, hasTest: boolean): PhaseResult {
 }
 
 function harness(options: Options = {}): Harness {
-  const { clone, commit } = makeSourceRepo();
+  const { clone, commit, finalCommit } = makeSourceRepo(options.finalContent);
   const patchPath = join(root, "candidate.patch");
   writeFileSync(patchPath, options.patch ?? patchFor(TEST_PATH, TEST_SOURCE));
   writeFileSync(join(root, "Dockerfile"), DOCKERFILE);
@@ -169,7 +181,12 @@ function harness(options: Options = {}): Harness {
   mkdirSync(workDir);
   const request: ReproduceRequest = {
     workDir,
-    target: { repository: "https://github.com/example/target", baseCommit: commit, existingClone: clone },
+    target: {
+      repository: "https://github.com/example/target",
+      baseCommit: commit,
+      existingClone: clone,
+      finalCandidateCommit: options.missingFinal === true ? "f".repeat(40) : finalCommit,
+    },
     patchPath,
     testPath: TEST_PATH,
     targetClass: TARGET_CLASS,
@@ -179,6 +196,12 @@ function harness(options: Options = {}): Harness {
       jobScriptPath: join(root, "job.sh"),
       imageId: IMAGE_ID,
       baseImageDigest: BASE_DIGEST,
+      pitVersion: "1.15.0",
+      junitPluginVersion: "1.2.1",
+      jdk: "21",
+      maven: "3.9.9",
+      commonsTextVersion: "1.11.0",
+      commonsLang3Version: "3.14.0",
     },
     mutators: "DEFAULTS",
     commands: [],
@@ -279,9 +302,39 @@ describe("docker reproducer", { timeout: 60_000 }, () => {
     expect(h.dockerCalls.some((call) => call[0] === "build")).toBe(false);
   });
 
-  it("refuses to build when the configured mutators differ from the certificate", async () => {
+  it("rebuilds with the certificate's recorded versions, not the local configuration's, and says what differed", async () => {
     const h = harness();
-    await expect(reproducer(h).reproduce({ ...h.request, mutators: "STRONGER" })).rejects.toThrow(/mutators/);
+    const verifier = { ...h.request.verifier, pitVersion: "1.31.0", junitPluginVersion: "1.2.3", commonsTextVersion: null, commonsLang3Version: "3.18.0" };
+    const observation = await reproducer(h).reproduce({ ...h.request, verifier, mutators: "STRONGER" });
+    const build = h.dockerCalls.find((call) => call[0] === "build") ?? [];
+    expect(build).toContain("PIT_VERSION=1.31.0");
+    expect(build).toContain("PIT_JUNIT5_PLUGIN_VERSION=1.2.3");
+    expect(build).toContain("COMMONS_LANG3_VERSION=3.18.0");
+    expect(build).toContain("COMMONS_TEXT_VERSION=1.11.0");
+    expect(readFileSync(join(h.request.workDir, "verifier-context", "config.env"), "utf8")).toContain("MUTATORS='STRONGER'");
+    const notes = (observation.notes ?? []).join("\n");
+    expect(notes).toContain("the local configuration has PIT 1.15.0, the certificate recorded 1.31.0");
+    expect(notes).toContain("does not record its commons-text");
+    expect(notes).toContain("JDK 21 and Maven 3.9.9");
+  });
+
+  it("reports the tree of the final candidate commit next to base + the patch", async () => {
+    const same = harness({ imageExists: true });
+    const observation = await reproducer(same).reproduce(same.request);
+    expect(observation.finalCandidateTreeHash).toBe(observation.patchedTreeHash);
+  });
+
+  it("reports a different tree when the final candidate commit holds more than base + the patch", async () => {
+    const different = harness({ imageExists: true, finalContent: `${TEST_SOURCE}// other\n` });
+    const other = await reproducer(different).reproduce(different.request);
+    expect(other.finalCandidateTreeHash).not.toBeNull();
+    expect(other.finalCandidateTreeHash).not.toBe(other.patchedTreeHash);
+  });
+
+  it("reports a final candidate commit it cannot obtain as null, never as equal", async () => {
+    const h = harness({ imageExists: true, missingFinal: true });
+    const observation = await reproducer(h).reproduce(h.request);
+    expect(observation.finalCandidateTreeHash).toBeNull();
   });
 
   it("reports an infrastructure failure of a phase as could not run", async () => {

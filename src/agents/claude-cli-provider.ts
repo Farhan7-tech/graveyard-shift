@@ -150,6 +150,37 @@ export interface CliOutcome {
 
 export type CliRunner = (invocation: CliInvocation) => Promise<CliOutcome>;
 
+/**
+ * The only variables `claude -p` receives: what it needs to start and to find its own login, plus the API key when
+ * one is set (it is the intended credential). Names are matched case-insensitively (Windows). Everything else, such
+ * as GITHUB_TOKEN, SONAR_TOKEN or ANTHROPIC_BASE_URL, is left out.
+ */
+const CLI_ENV_ALLOWLIST: ReadonlySet<string> = new Set([
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "SYSTEMROOT",
+  "COMSPEC",
+  "ANTHROPIC_API_KEY",
+  "CLAUDE_CONFIG_DIR",
+]);
+
+/** A copy of `source` holding only the allowlisted variables that are set and not empty. */
+export function cliEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const copy: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value !== undefined && value !== "" && CLI_ENV_ALLOWLIST.has(key.toUpperCase())) copy[key] = value;
+  }
+  return copy;
+}
+
 /** Runs the executable with an argv array (no shell), the prompt on stdin, and a hard timeout. */
 export const spawnRunner: CliRunner = (invocation) =>
   new Promise((resolve) => {
@@ -578,7 +609,7 @@ export function createClaudeCliProvider(options: ClaudeCliProviderOptions): Mode
       args: prepared.args,
       stdin: prepared.stdin,
       timeoutMs,
-      env: options.env ?? process.env,
+      env: cliEnvironment(options.env ?? process.env),
     });
     const failed = failureOf(run, timeoutMs);
     if (failed !== null) throw failed;

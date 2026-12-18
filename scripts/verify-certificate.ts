@@ -1,7 +1,13 @@
 /**
  * Replay a Proof-of-Kill certificate and print three independent results: INTEGRITY, REPRODUCED, EXTERNAL.
  *
- *   npx tsx scripts/verify-certificate.ts <certificate-name> [--integrity-only] [--clone <name>]
+ *   npx tsx scripts/verify-certificate.ts <certificate-name> [--integrity-only] [--clone <name>] [--expect-id <sha256>]
+ *
+ * --expect-id is the certificate_id you trust, obtained somewhere other than the archive (for example from the
+ * pull request or the report). A forged body can always be re-hashed so that it is self-consistent; only a
+ * comparison with an id the forger did not control catches that. A different id fails INTEGRITY (exit 1).
+ * The audit is a recorded model judgement: its quotes are re-checked against the archived sources, the model is
+ * not run again.
  *
  * <certificate-name> and --clone are names inside the work root (environment variable GRAVEYARD_WORK_ROOT,
  * default .work under the current directory), never free paths. A certificate is looked up in the work root and
@@ -23,7 +29,8 @@ import { resolveInWorkspace, WorkspacePathError, workRoot } from "../src/fs/work
 import { workDirProblem } from "../src/pit/maven.js";
 import { parseTargetConfig } from "../src/pit/target.js";
 
-const USAGE = "usage: verify-certificate <certificate-name> [--integrity-only] [--clone <name>]";
+const USAGE = "usage: verify-certificate <certificate-name> [--integrity-only] [--clone <name>] [--expect-id <sha256>]";
+const SHA256 = /^[0-9a-f]{64}$/;
 
 class UsageError extends Error {}
 
@@ -38,20 +45,32 @@ function dockerPort(root: string): ReproducePort {
   });
 }
 
-function parseCommandLine(argv: readonly string[]): { name: string; integrityOnly: boolean; clone: string | null } {
+interface CommandLine {
+  readonly name: string;
+  readonly integrityOnly: boolean;
+  readonly clone: string | null;
+  readonly expectId: string | null;
+}
+
+function parseCommandLine(argv: readonly string[]): CommandLine {
   const { values, positionals } = parseArgs({
     args: [...argv],
     allowPositionals: true,
     options: {
       "integrity-only": { type: "boolean", default: false },
       clone: { type: "string" },
+      "expect-id": { type: "string" },
     },
   });
   const [name, ...extra] = positionals;
   if (name === undefined || extra.length > 0) {
     throw new UsageError(USAGE);
   }
-  return { name, integrityOnly: values["integrity-only"] === true, clone: values.clone ?? null };
+  const expectId = values["expect-id"] ?? null;
+  if (expectId !== null && !SHA256.test(expectId)) {
+    throw new UsageError("--expect-id must be 64 lowercase hexadecimal characters.");
+  }
+  return { name, integrityOnly: values["integrity-only"] === true, clone: values.clone ?? null, expectId };
 }
 
 function freshWorkDir(id: string): string {
@@ -79,7 +98,7 @@ async function main(): Promise<number> {
     const doc = loadCertificate(certDir);
     workDir = typeof doc === "string" ? null : freshWorkDir(doc.certificate_id);
   }
-  const report = await verifyCertificate(certDir, { integrityOnly: args.integrityOnly, port, workDir, existingClone });
+  const report = await verifyCertificate(certDir, { integrityOnly: args.integrityOnly, port, workDir, existingClone, expectId: args.expectId });
   process.stdout.write(formatReport(report));
   return report.exitCode;
 }

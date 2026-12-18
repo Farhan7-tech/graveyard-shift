@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { AnthropicMessagesProvider, type JsonObject, type ModelProvider, type ModelRequest, type ModelResponse } from "@future-agi/omega-core";
 import { AGENTS, type Agent, type CallOutcome, type CostRecord } from "../contracts.js";
+import { isRecord } from "../json.js";
 import { callBudgetUsd, ClaudeCliError, createClaudeCliProvider, type CliRunner } from "./claude-cli-provider.js";
 
 export const PROVIDER_VARIABLE = "GRAVEYARD_MODEL_PROVIDER";
@@ -50,9 +51,21 @@ export function providerSupportsTools(kind: ProviderKind): boolean {
   return kind === "anthropic-api";
 }
 
+function servedModelsOf(response: ModelResponse | null): string[] {
+  const model = reportedModel(response);
+  return model === null ? [] : [model];
+}
+
 function asAgent(id: string): Agent {
   if (!(AGENTS as readonly string[]).includes(id)) throw new Error(`Agent id ${JSON.stringify(id)} is not one of ${AGENTS.join(", ")}.`);
   return id as Agent;
+}
+
+/** The model the API says answered (`model` of the Messages response), never the configured one; null when it names none. */
+export function reportedModel(response: ModelResponse | null): string | null {
+  const raw: unknown = response?.raw;
+  const model = isRecord(raw) ? raw["model"] : undefined;
+  return typeof model === "string" && model.trim() !== "" ? model.trim() : null;
 }
 
 function recordFor(
@@ -71,7 +84,7 @@ function recordFor(
     item: typeof item === "string" && item !== "" ? item : (options.item ?? "unknown"),
     provider: "anthropic-api",
     configuredModel: options.model,
-    servedModels: response === null ? [] : [options.model],
+    servedModels: servedModelsOf(response),
     sessionId: null,
     inputTokens: usage?.inputTokens ?? null,
     outputTokens: usage?.outputTokens ?? null,
@@ -99,7 +112,11 @@ export function recordedApiProvider(inner: ModelProvider, options: AgentProvider
         try {
           response = await inner.generate(request);
           outcome = "ok";
-          return { ...response, metadata: { ...response.metadata, servedModels: [options.model], callId } };
+          const served = servedModelsOf(response);
+          if (served.length === 0) {
+            throw new Error("The API response does not name the model that served the call, so its independence cannot be checked.");
+          }
+          return { ...response, metadata: { ...response.metadata, servedModels: served, callId } };
         } finally {
           options.onCost(recordFor(request, options, callId, startedAt, outcome, response));
         }
