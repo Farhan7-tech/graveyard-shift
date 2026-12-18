@@ -29,6 +29,7 @@ import { extractMethodSource } from "./method-source.js";
 import { nonKillingTests } from "./minimal-tests.js";
 import { showFile } from "./git.js";
 import type { ItemDisposition } from "./outcomes.js";
+import { tryLoad } from "./staleness.js";
 import { verificationRules, verifyRound } from "./verify-step.js";
 import { runWriterRound, type WriterRoundOutput } from "./writer-step.js";
 
@@ -49,9 +50,7 @@ export function payloadOf(ctx: ItemContext): ClusterPayload {
   return payload as unknown as ClusterPayload;
 }
 
-export function tryLoad(ctx: ItemContext, step: string): JsonObject | undefined {
-  return ctx.ledger.latestCompletedAttempt(ctx.item.id, step) === undefined ? undefined : loadStepOutput(ctx, step);
-}
+export { tryLoad };
 
 function route(ctx: ItemContext, from: string, to: string, reason: string): void {
   ctx.log.append("route.chosen", { from, to, reason }, ctx.item.id);
@@ -498,8 +497,10 @@ export async function recordNode(ctx: ItemContext, deps: CrewDeps): Promise<Json
       return acceptedRecord(ctx, deps, cluster, wv as JsonObject, certifiedCommit, rounds);
     }
     const final: Terminal = terminal ?? terminalOf(certify) ?? { disposition: "uncertain", reasons: ["the workflow ended without a decision"] };
-    settleMutations(ctx, deps, cluster, final.disposition);
-    recordDisposition(ctx, deps, cluster, final.disposition, final.reasons, rounds, null);
+    deps.store.transaction(() => {
+      settleMutations(ctx, deps, cluster, final.disposition);
+      recordDisposition(ctx, deps, cluster, final.disposition, final.reasons, rounds, null);
+    });
     return toJson({ disposition: final.disposition, reasons: final.reasons, commit: null, killed: [] });
   });
   return result.output;
@@ -518,19 +519,22 @@ function acceptedRecord(ctx: ItemContext, deps: CrewDeps, cluster: Cluster, wv: 
   const verdict = wv["verdict"] as unknown as VerifyVerdict;
   const testClass = testClassFqn(candidate.testPath) ?? candidate.testClassName;
   const killed: string[] = [];
-  for (const key of verdict.newlyKilled) {
-    if (deps.store.markKilled(ctx.item.campaignId, key, ctx.item.id, newKillTests(verdict, key, testClass), commit)) killed.push(key);
-  }
-  deps.store.addAcceptedTest(ctx.item.campaignId, {
-    itemId: ctx.item.id,
-    className: cluster.className,
-    commit,
-    testPath: candidate.testPath,
-    contentSha256: candidate.contentSha256,
-  });
   const nonKilling = wv["nonKillingTests"];
   const nonKillingList = Array.isArray(nonKilling) ? nonKilling.filter((t): t is string => typeof t === "string") : [];
-  if (nonKillingList.length > 0) deps.store.recordNonKillingTests(ctx.item.campaignId, ctx.item.id, nonKillingList);
-  recordDisposition(ctx, deps, cluster, "accepted", [`${killed.length} mutation(s) newly killed and counted for this item`], rounds, commit);
+  // One transaction: a crash leaves either nothing of the record or all of it, never an accepted item with no kills.
+  deps.store.transaction(() => {
+    for (const key of verdict.newlyKilled) {
+      if (deps.store.markKilled(ctx.item.campaignId, key, ctx.item.id, newKillTests(verdict, key, testClass), commit)) killed.push(key);
+    }
+    deps.store.addAcceptedTest(ctx.item.campaignId, {
+      itemId: ctx.item.id,
+      className: cluster.className,
+      commit,
+      testPath: candidate.testPath,
+      contentSha256: candidate.contentSha256,
+    });
+    if (nonKillingList.length > 0) deps.store.recordNonKillingTests(ctx.item.campaignId, ctx.item.id, nonKillingList);
+    recordDisposition(ctx, deps, cluster, "accepted", [`${killed.length} mutation(s) newly killed and counted for this item`], rounds, commit);
+  });
   return toJson({ disposition: "accepted", reasons: [], commit, killed });
 }

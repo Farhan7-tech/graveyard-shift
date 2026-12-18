@@ -36,6 +36,13 @@ export interface CostLedgerOptions {
   readonly limitUsd: number;
   readonly now?: () => number;
   readonly busyTimeoutMs?: number;
+  /** Opens the file for reading only (status): nothing is created or changed. */
+  readonly readOnly?: boolean;
+}
+
+/** True for the message of a CostLimitExceededError: the call was refused for lack of budget, not because it failed. */
+export function isBudgetRefusal(message: string): boolean {
+  return message.includes("would pass the limit of");
 }
 
 export interface CostBucket {
@@ -58,6 +65,9 @@ export interface CostSummary {
   readonly spentUsd: number;
   readonly reservedUsd: number;
   readonly remainingUsd: number;
+  /** Calls whose known cost was above their reservation, and by how much in total. */
+  readonly overshootCalls: number;
+  readonly overshootUsd: number;
   readonly byAgent: Readonly<Record<string, CostBucket>>;
   readonly byItem: Readonly<Record<string, CostBucket>>;
 }
@@ -168,13 +178,16 @@ export class CostLedger {
   /** Opens (creating if needed) the ledger file. Use ":memory:" for a throwaway ledger. */
   static open(path: string, options: CostLedgerOptions): CostLedger {
     validateMoney(options.limitUsd, "limitUsd");
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    const db = new DatabaseSync(path, { enableForeignKeyConstraints: true });
+    const readOnly = options.readOnly === true;
+    if (path !== ":memory:" && !readOnly) mkdirSync(dirname(path), { recursive: true });
+    const db = new DatabaseSync(path, { enableForeignKeyConstraints: true, readOnly });
     try {
       db.exec(`PRAGMA busy_timeout = ${Math.trunc(options.busyTimeoutMs ?? 5000)}`);
-      db.exec("PRAGMA journal_mode = WAL");
-      db.exec("PRAGMA synchronous = FULL");
-      db.exec(SCHEMA);
+      if (!readOnly) {
+        db.exec("PRAGMA journal_mode = WAL");
+        db.exec("PRAGMA synchronous = FULL");
+        db.exec(SCHEMA);
+      }
     } catch (error) {
       db.close();
       throw error;
@@ -250,11 +263,12 @@ export class CostLedger {
 
   /**
    * Closes the reservation of `record.callId` and appends the entry. A known cost is charged as reported
-   * (even when it is above the reservation); an unknown cost is charged at the full reservation.
+   * (even when it is above the reservation); an unknown cost is charged at the full reservation. Returns by how much
+   * the charge went above the reservation (0 when it did not): that overshoot is real spend the reservation did not cover.
    */
-  settle(record: CostRecord): void {
+  settle(record: CostRecord): number {
     validateRecord(record);
-    this.#transaction(() => {
+    return this.#transaction(() => {
       const reservation = this.#get(
         "SELECT amount_usd FROM cost_reservations WHERE call_id = ? AND state = 'open'",
         record.callId,
@@ -292,6 +306,7 @@ export class CostLedger {
         this.#iso(),
         record.callId,
       );
+      return Math.max(0, charged - num(reservation["amount_usd"]));
     });
   }
 
@@ -324,6 +339,7 @@ export class CostLedger {
       spentUsd: spent,
       reservedUsd: reserved,
       remainingUsd: this.#limitUsd - spent - reserved,
+      ...this.#overshoot(),
       byAgent: this.#group("agent"),
       byItem: this.#group("item"),
     };
@@ -338,6 +354,16 @@ export class CostLedger {
     const result: Record<string, CostBucket> = {};
     for (const row of rows) result[String(row["name"])] = bucketFrom(row);
     return result;
+  }
+
+  /** Charges above their reservation, from the entries joined to the reservations they closed. */
+  #overshoot(): { overshootCalls: number; overshootUsd: number } {
+    const row = this.#get(
+      `SELECT COUNT(*) AS calls, COALESCE(SUM(e.charged_usd - r.amount_usd), 0) AS usd
+       FROM cost_entries e JOIN cost_reservations r ON r.call_id = e.call_id
+       WHERE e.charged_usd > r.amount_usd + 1e-9`,
+    );
+    return { overshootCalls: num(row?.["calls"]), overshootUsd: num(row?.["usd"]) };
   }
 
   #spent(): number {

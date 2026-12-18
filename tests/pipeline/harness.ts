@@ -436,6 +436,9 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
     targetRepo: repo,
     baseline: "baseline.xml",
     limitUsd: 1000,
+    // A simulated crash is a dead process: nothing retries it in the same run. The reserve has its own tests.
+    retryFailed: false,
+    finishReserveUsd: 0,
     baselineTests: BASELINE_TESTS,
     fixed,
     runPhase,
