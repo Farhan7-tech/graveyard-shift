@@ -1,0 +1,17 @@
+{
+  "campaign": "rehearsal-isin-1",
+  "limitUsd": 4,
+  "startedAt": "2026-12-18T10:24:49.028Z",
+  "targetConfig": {
+    "name": "target-campaign.json",
+    "sha256": "6c786c197acae46daac83a1c44e3b8c33ba8b9dd95bef41184ed66e3dde44668"
+  },
+  "finishReserveUsd": 1,
+  "openingUsd": 0,
+  "maxRounds": 3,
+  "triageCallUsd": 0.25,
+  "auditCallUsd": 0.75,
+  "writerRoundUsd": 0.5,
+  "triagerModel": "claude-sonnet-5-5",
+  "auditorModel": "claude-opus-5-5"
+}

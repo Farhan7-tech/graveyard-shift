@@ -1,0 +1,23 @@
+commit 3d949fda328f99ae4822491ec9d938eee60d8f39
+Author date: 2026-12-18T16:19:36+05:30
+Committer date: 2026-12-18T16:19:36+05:30
+
+Give the baseline phase its own bounded archive limits
+
+The fresh whole-library baseline on the VPS failed closed: its full-matrix
+PIT report exceeded the 256 MiB output cap. The baseline phase runs only the
+unmodified target and its own tests, so it now has its own bounded limits
+(768 MiB per file, 1 GiB total); every phase that runs candidate code keeps
+the 256 MiB cap. The archive buffer is dropped once its files are extracted.
+
+Written by Tirion: sess_c73f52a2b83bec98. Coordinated and verified with
+Claude Code.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+ evidence/tirion-sessions.jsonl |  1 +
+ src/gazette/render-markdown.ts |  8 ++++--
+ src/verify/docker.ts           | 57 +++++++++++++++++++++++++++++++++++-------
+ tests/verify/docker.test.ts    | 55 ++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 110 insertions(+), 11 deletions(-)

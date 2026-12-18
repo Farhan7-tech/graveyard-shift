@@ -1,0 +1,28 @@
+{
+  "schema": "gs.gatekeeper.v1",
+  "campaign": "rehearsal-isin-3",
+  "generatedAt": "2026-12-18T11:39:05.491Z",
+  "classes": [
+    {
+      "class": "ISINValidator",
+      "branch": "graveyard/rehearsal-isin-3/ISINValidator-846344e6",
+      "head": "94d037ed27bd726b9d2e33534ee7a2b81c564441",
+      "pr": null,
+      "sonar": {
+        "status": "PENDING",
+        "analysisDate": null,
+        "url": null
+      },
+      "correctionRounds": 0,
+      "blocker": "git push of graveyard/rehearsal-isin-3/ISINValidator-846344e6 failed (exit 128): remote: Permission to Farhan7-tech/commons-validator.git denied to Farhan7-tech. fatal: unable to access 'https://github.com/Farhan7-tech/commons-validator.git/': The requested URL returned error: 403",
+      "certificates": [
+        {
+          "id": "5ce036606e40da21198b3adb67cb4ef38377b05717e853e728213f44db081679",
+          "current": true,
+          "supersedes": null
+        }
+      ]
+    }
+  ]
+}
+rec exit 1

@@ -1,0 +1,31 @@
+{
+  "schema": "gs.gatekeeper.v1",
+  "campaign": "rehearsal-isin-3",
+  "generatedAt": "2026-12-18T12:02:37.213Z",
+  "classes": [
+    {
+      "class": "ISINValidator",
+      "branch": "graveyard/rehearsal-isin-3/ISINValidator-846344e6",
+      "head": "94d037ed27bd726b9d2e33534ee7a2b81c564441",
+      "pr": {
+        "number": 1,
+        "url": "https://github.com/Farhan7-tech/commons-validator/pull/1"
+      },
+      "sonar": {
+        "status": "OK",
+        "analysisDate": "2026-12-18T12:01:45+0000",
+        "url": "https://sonarcloud.io/dashboard?id=Farhan7-tech_commons-validator&pullRequest=1"
+      },
+      "correctionRounds": 0,
+      "blocker": null,
+      "certificates": [
+        {
+          "id": "5ce036606e40da21198b3adb67cb4ef38377b05717e853e728213f44db081679",
+          "current": true,
+          "supersedes": null
+        }
+      ]
+    }
+  ]
+}
+rec exit 0

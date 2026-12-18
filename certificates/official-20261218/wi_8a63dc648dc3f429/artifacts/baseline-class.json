@@ -1,0 +1,123 @@
+{
+  "schema": "gs.baseline-class.v1",
+  "className": "org.apache.commons.validator.routines.ISINValidator",
+  "entries": [
+    {
+      "key": "c664437c7433e04fc7f2f95d14de48cbabe5c08111326f89eafbf15b0d60e9c2",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "checkCode",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+      "line": 451
+    },
+    {
+      "key": "0359024674373385a904ac5b1f944793ac958a5dadca0ed4d1a9653b0e888225",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "checkCode",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+      "line": 451
+    },
+    {
+      "key": "b192f9ce02a5b3a5dab65c84934fb0e38b5dcc15f8e5feb0d4c4819ea007ef87",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "checkCode",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+      "line": 451
+    },
+    {
+      "key": "cf07e574c99579fdd25a5dcbeb4117fba14c5e91a1cf7b2ba0508a19634604eb",
+      "status": "KILLED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "checkCode",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+      "line": 451
+    },
+    {
+      "key": "157be33454a83313eb4dc40eea03126822bbaf0fd46dad1be9544fbb4f7717e1",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "checkCode",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+      "line": 451
+    },
+    {
+      "key": "727a9bcf8b4b4747ce35009442028f30940df50271395dc40344748181f7503c",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "getInstance",
+      "descriptor": "(Z)Lorg/apache/commons/validator/routines/ISINValidator;",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+      "line": 438
+    },
+    {
+      "key": "88708a44267b64b91bbc3efdad938ee46a4307d3d5f8322501772b7dd5305b6b",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "getInstance",
+      "descriptor": "(Z)Lorg/apache/commons/validator/routines/ISINValidator;",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator",
+      "line": 438
+    },
+    {
+      "key": "6b6cd5cbca38cfca48e43be833384c561463cc644ebf01948f43bec648b4d6be",
+      "status": "KILLED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "isValid",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+      "line": 463
+    },
+    {
+      "key": "9866fa236d9ec31cfdcf4646678ed9b24b1ec82c53bc6edb683b8202ee9a551d",
+      "status": "KILLED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "isValid",
+      "descriptor": "(Ljava/lang/String;)Z",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+      "line": 463
+    },
+    {
+      "key": "3ef2e8f42f459507bfa4744e6b390f79530d1c5cd75a935eb3671e30b8e45d96",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "validate",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+      "line": 474
+    },
+    {
+      "key": "5fca4cea233eba2ad21c55939c943b925599600deb394ebdc4df88a88cc35c79",
+      "status": "SURVIVED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "validate",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+      "line": 474
+    },
+    {
+      "key": "16343173fc349d12c5e8e6396d51ae662d5d2ef587f499a1473314dd9133562b",
+      "status": "KILLED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "validate",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_EQUAL_ELSE",
+      "line": 475
+    },
+    {
+      "key": "400bf7851cb16be368b04ea07ee637d89811b91b03f5a750866711eda53674ea",
+      "status": "KILLED",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "validate",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;",
+      "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.NullReturnValsMutator",
+      "line": 477
+    }
+  ]
+}

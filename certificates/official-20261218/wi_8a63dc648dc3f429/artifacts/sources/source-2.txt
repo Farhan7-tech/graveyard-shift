@@ -1,0 +1,497 @@
+codes, such as EU and UK, are not shown.]]
+
+ISO 3166-1 alpha-2 codes are two-letter country codes defined in ISO 3166-1, part of the ISO 3166 standard published by the International Organization for Standardization (ISO), to represent countries, dependent territories, and special areas of geographical interest. They are the most widely used of the country codes published by ISO (the others being alpha-3 and numeric), and are used most prominently for the Internet's country code top-level domains (with a few exceptions). They were first included as part of the ISO 3166 standard in its first edition in 1974.
+
+== Uses and applications ==
+The ISO 3166-1 alpha-2 codes are used in different environments and are also part of other standards. In some cases they are not perfectly implemented.
+
+=== Perfect implementations ===
+The ISO 3166-1 alpha-2 codes are used in the following standards:
+
+[header] Short name | Long name | Comment
+ISO 3166-2 | Country subdivision code
+ISO 3901 | International Standard Recording Code (ISRC)
+ISO 4217 | Currency code
+ISO 6166 | International Securities Identifying Number (ISIN)
+ISO 9362 | Bank Identifier Codes (BIC) | Also known as SWIFT codes
+ISO 13616 | International Bank Account Number (IBAN)
+ISO 15511 | International Standard Identifier for Libraries and Related Organizations (ISIL)
+UN/LOCODE | United Nations Code for Trade and Transport Locations | Implemented by the United Nations Economic Commission for Europe
+
+=== Imperfect implementations ===
+Starting in 1985, ISO 3166-1 alpha-2 codes have been used in the Domain Name System as country code top-level domains (ccTLDs). The Internet Assigned Numbers Authority currently assigns the ccTLDs mostly following the alpha-2 codes, but with a few exceptions. For example, the United Kingdom, whose alpha-2 code is GB, uses .uk instead of .gb as its ccTLD, as UK is currently exceptionally reserved in ISO 3166-1 at the request of the United Kingdom.
+
+The WIPO coding standard ST.3 is based on ISO 3166-1 alpha-2 codes, but includes a number of additional codes for international intellectual property organizations, which are currently reserved and not used at the present stage in ISO 3166-1.
+
+The European Commission generally uses ISO 3166-1 alpha-2 codes with two exceptions: EL (not GR) is used to represent Greece, and UK (not GB) is used to represent the United Kingdom. This notwithstanding, the Official Journal of the European Communities specified that GR and GB be used to represent Greece and United Kingdom respectively. For VAT administration purposes, the European Commission uses EL and GB for Greece and the United Kingdom respectively.
+
+The United Nations uses a combination of ISO 3166-1 alpha-2 and alpha-3 codes, along with codes that pre-date the creation of ISO 3166, for international vehicle registration codes, which are codes used to identify the issuing country of a vehicle registration plate; some of these codes are currently indeterminately reserved in ISO 3166-1.
+
+IETF language tags (conforming to the BCP 47 standard track and maintained in an IANA registry) are also partially derived from ISO 3166-1 alpha-2 codes (for the region subtags). The full list of ISO 3166-1 codes assigned to countries and territories are usable as region subtags. Also, the "exceptionally reserved" alpha-2 codes defined in ISO 3166-1 (with the exception of UK) are also usable as region subtags for language tags. However, newer stability policies (agreed with ISO) have been implemented to avoid deleting subtags that have been withdrawn in ISO 3166-1; instead they are kept and aliased to the new preferred subtags, or kept as subtags grouping several countries. Some other region grouping subtags are derived from other standards. Under the newer stability policies, old assigned codes that have been withdrawn from ISO 3166-1 should no longer be reassigned to another country or territory (as has occurred in the past for "CS").
+
+== Current codes ==
+
+=== Decoding table ===
+The following is a colour-coded decoding table of all 676 ISO 3166-1 alpha-2 codes.
+
+caption: Decoding table of ISO 3166-1 alpha-2 codes
+title="user-assigned" AA | title="unassigned" AB | title="exceptionally reserved: Ascension Island" AC | title="Andorra" AD | title="United Arab Emirates" AE | title="Afghanistan" AF | title="Antigua and Barbuda" AG | title="unassigned" AH | title="Anguilla (formerly: French Afars and Issas)" AI | title="unassigned" AJ | title="unassigned" AK | title="Albania" AL | title="Armenia" AM | title="transitionally reserved: Netherlands Antilles" AN | title="Angola" AO | title="indeterminately reserved: African Regional Industrial Property Organization" AP | title="Antarctica" AQ | title="Argentina" AR | title="American Samoa" AS | title="Austria" AT | title="Australia" AU | title="unassigned" AV | title="Aruba" AW | title="Åland Islands" AX | title="unassigned" AY | title="Azerbaijan" AZ
+title="Bosnia and Herzegovina" BA | title="Barbados" BB | title="unassigned" BC | title="Bangladesh" BD | title="Belgium" BE | title="Burkina Faso" BF | title="Bulgaria" BG | title="Bahrain" BH | title="Burundi" BI | title="Benin" BJ | title="unassigned" BK | title="Saint Barthélemy" BL | title="Bermuda" BM | title="Brunei Darussalam" BN | title="Bolivia, Plurinational State of" BO | title="unassigned" BP | title="Bonaire, Sint Eustatius and Saba (formerly: British Antarctic Territory)" BQ | title="Brazil" BR | title="Bahamas" BS | title="Bhutan" BT | title="transitionally reserved: Burma" BU | title="Bouvet Island" BV | title="Botswana" BW | title="indeterminately reserved: Benelux Trademarks and Designs Office" BX | title="Belarus" BY | title="Belize" BZ
+title="Canada" CA | title="unassigned" CB | title="Cocos (Keeling) Islands" CC | title="Congo, Democratic Republic of the" CD | title="unassigned" CE | title="Central African Republic" CF | title="Congo" CG | title="Switzerland" CH | title="Côte d'Ivoire" CI | title="unassigned" CJ | title="Cook Islands" CK | title="Chile" CL | title="Cameroon" CM | title="China" CN | title="Colombia" CO | title="exceptionally reserved: Clipperton Island" CP | title="exceptionally reserved: Island of Sark" CQ | title="Costa Rica" CR | title="transitionally reserved: Serbia and Montenegro (formerly: Czechoslovakia)" CS | title="deleted: Canton and Enderbury Islands; unassigned" CT | title="Cuba" CU | title="Cabo Verde" CV | title="Curaçao" CW | title="Christmas Island" CX | title="Cyprus" CY | title="Czechia" CZ
+title="unassigned" DA | title="unassigned" DB | title="unassigned" DC | title="deleted: German Democratic Republic; unassigned" DD | title="Germany" DE | title="unassigned" DF | title="exceptionally reserved: Diego Garcia" DG | title="unassigned" DH | title="unassigned" DI | title="Djibouti" DJ | title="Denmark" DK | title="unassigned" DL | title="Dominica" DM | title="unassigned" DN | title="Dominican Republic" DO | title="unassigned" DP | title="unassigned" DQ | title="unassigned" DR | title="unassigned" DS | title="unassigned" DT | title="unassigned" DU | title="unassigned" DV | title="unassigned" DW | title="unassigned" DX | title="indeterminately reserved: Benin" DY | title="Algeria" DZ
+title="exceptionally reserved: Ceuta, Melilla" EA | title="unassigned" EB | title="Ecuador" EC | title="unassigned" ED | title="Estonia" EE | title="indeterminately reserved: Union of Countries under the European Community Patent Convention" EF | title="Egypt" EG | title="Western Sahara" EH | title="unassigned" EI | title="unassigned" EJ | title="unassigned" EK | title="unassigned" EL | title="indeterminately reserved: European Trademark Office" EM | title="unassigned" EN | title="unassigned" EO | title="indeterminately reserved: European Patent Organization" EP | title="unassigned" EQ | title="Eritrea" ER | title="Spain" ES | title="Ethiopia" ET | title="exceptionally reserved: European Union" EU | title="indeterminately reserved: Eurasian Patent Organization" EV | title="indeterminately reserved: Estonia" EW | title="unassigned" EX | title="unassigned" EY | title="exceptionally reserved: Eurozone" EZ
+title="unassigned" FA | title="unassigned" FB | title="unassigned" FC | title="unassigned" FD | title="unassigned" FE | title="unassigned" FF | title="unassigned" FG | title="unassigned" FH | title="Finland" FI | title="Fiji" FJ | title="Falkland Islands (Malvinas)" FK | title="indeterminately reserved: Liechtenstein" FL | title="Micronesia, Federated States of" FM | title="unassigned" FN | title="Faroe Islands" FO | title="unassigned" FP | title="deleted: French Southern and Antarctic Territories; unassigned" FQ | title="France" FR | title="unassigned" FS | title="unassigned" FT | title="unassigned" FU | title="unassigned" FV | title="unassigned" FW | title="exceptionally reserved: France, Metropolitan" FX | title="unassigned" FY | title="unassigned" FZ
+title="Gabon" GA | title="United Kingdom of Great Britain and Northern Ireland" GB | title="indeterminately reserved: Patent Office of the Cooperation Council for the Arab States of the Gulf (GCC)" GC | title="Grenada" GD | title="Georgia (formerly: Gilbert and Ellice Islands)" GE | title="French Guiana" GF | title="Guernsey" GG | title="Ghana" GH | title="Gibraltar" GI | title="unassigned" GJ | title="unassigned" GK | title="Greenland" GL | title="Gambia" GM | title="Guinea" GN | title="unassigned" GO | title="Guadeloupe" GP | title="Equatorial Guinea" GQ | title="Greece" GR | title="South Georgia and the South Sandwich Islands" GS | title="Guatemala" GT | title="Guam" GU | title="unassigned" GV | title="Guinea-Bissau" GW | title="unassigned" GX | title="Guyana" GY | title="unassigned" GZ
+title="unassigned" HA | title="unassigned" HB | title="unassigned" HC | title="unassigned" HD | title="unassigned" HE | title="unassigned" HF | title="unassigned" HG | title="unassigned" HH | title="unassigned" HI | title="unassigned" HJ | title="Hong Kong" HK | title="unassigned" HL | title="Heard Island and McDonald Islands" HM | title="Honduras" HN | title="unassigned" HO | title="unassigned" HP | title="unassigned" HQ | title="Croatia" HR | title="unassigned" HS | title="Haiti" HT | title="Hungary" HU | title="deleted: Upper Volta; unassigned" HV | title="unassigned" HW | title="unassigned" HX | title="unassigned" HY | title="unassigned" HZ
+title="unassigned" IA | title="indeterminately reserved: International Bureau of WIPO" IB | title="exceptionally reserved: Canary Islands" IC | title="Indonesia" ID | title="Ireland" IE | title="unassigned" IF | title="unassigned" IG | title="unassigned" IH | title="unassigned" II | title="unassigned" IJ | title="unassigned" IK | title="Israel" IL | title="Isle of Man" IM | title="India" IN | title="British Indian Ocean Territory" IO | title="unassigned" IP | title="Iraq" IQ | title="Iran, Islamic Republic of" IR | title="Iceland" IS | title="Italy" IT | title="unassigned" IU | title="unassigned" IV | title="unassigned" IW | title="unassigned" IX | title="unassigned" IY | title="unassigned" IZ
+title="indeterminately reserved: Jamaica" JA | title="unassigned" JB | title="unassigned" JC | title="unassigned" JD | title="Jersey" JE | title="unassigned" JF | title="unassigned" JG | title="unassigned" JH | title="unassigned" JI | title="unassigned" JJ | title="unassigned" JK | title="unassigned" JL | title="Jamaica" JM | title="unassigned" JN | title="Jordan" JO | title="Japan" JP | title="unassigned" JQ | title="unassigned" JR | title="unassigned" JS | title="deleted: Johnston Island; unassigned" JT | title="unassigned" JU | title="unassigned" JV | title="unassigned" JW | title="unassigned" JX | title="unassigned" JY | title="unassigned" JZ
+title="unassigned" KA | title="unassigned" KB | title="unassigned" KC | title="unassigned" KD | title="Kenya" KE | title="unassigned" KF | title="Kyrgyzstan" KG | title="Cambodia" KH | title="Kiribati" KI | title="unassigned" KJ | title="unassigned" KK | title="unassigned" KL | title="Comoros" KM | title="Saint Kitts and Nevis" KN | title="unassigned" KO | title="Korea, Democratic People's Republic of" KP | title="unassigned" KQ | title="Korea, Republic of" KR | title="unassigned" KS | title="unassigned" KT | title="unassigned" KU | title="unassigned" KV | title="Kuwait" KW | title="unassigned" KX | title="Cayman Islands" KY | title="Kazakhstan" KZ
+title="Lao People's Democratic Republic" LA | title="Lebanon" LB | title="Saint Lucia" LC | title="unassigned" LD | title="unassigned" LE | title="indeterminately reserved: Libya Fezzan" LF | title="unassigned" LG | title="unassigned" LH | title="Liechtenstein" LI | title="unassigned" LJ | title="Sri Lanka" LK | title="unassigned" LL | title="unassigned" LM | title="unassigned" LN | title="unassigned" LO | title="unassigned" LP | title="unassigned" LQ | title="Liberia" LR | title="Lesotho" LS | title="Lithuania (formerly: Libya Tripoli)" LT | title="Luxembourg" LU | title="Latvia" LV | title="unassigned" LW | title="unassigned" LX | title="Libya" LY | title="unassigned" LZ
+title="Morocco" MA | title="unassigned" MB | title="Monaco" MC | title="Moldova, Republic of" MD | title="Montenegro (formerly: Western Sahara)" ME | title="Saint Martin (French part)" MF | title="Madagascar" MG | title="Marshall Islands" MH | title="deleted: Midway Islands; unassigned" MI | title="unassigned" MJ | title="North Macedonia" MK | title="Mali" ML | title="Myanmar" MM | title="Mongolia" MN | title="Macao" MO | title="Northern Mariana Islands" MP | title="Martinique" MQ | title="Mauritania" MR | title="Montserrat" MS | title="Malta" MT | title="Mauritius" MU | title="Maldives" MV | title="Malawi" MW | title="Mexico" MX | title="Malaysia" MY | title="Mozambique" MZ
+title="Namibia" NA | title="unassigned" NB | title="New Caledonia" NC | title="unassigned" ND | title="Niger" NE | title="Norfolk Island" NF | title="Nigeria" NG | title="deleted: New Hebrides; unassigned" NH | title="Nicaragua" NI | title="unassigned" NJ | title="unassigned" NK | title="Netherlands, Kingdom of the" NL | title="unassigned" NM | title="unassigned" NN | title="Norway" NO | title="Nepal" NP | title="deleted: Dronning Maud Land; unassigned" NQ | title="Naoero" NR | title="unassigned" NS | title="transitionally reserved: Neutral Zone" NT | title="Niue" NU | title="unassigned" NV | title="unassigned" NW | title="unassigned" NX | title="unassigned" NY | title="New Zealand" NZ
+title="indeterminately reserved: African Intellectual Property Organization" OA | title="unassigned" OB | title="unassigned" OC | title="unassigned" OD | title="unassigned" OE | title="unassigned" OF | title="unassigned" OG | title="unassigned" OH | title="unassigned" OI | title="unassigned" OJ | title="unassigned" OK | title="unassigned" OL | title="Oman" OM | title="unassigned" ON | title="unassigned" OO | title="unassigned" OP | title="unassigned" OQ | title="unassigned" OR | title="unassigned" OS | title="unassigned" OT | title="unassigned" OU | title="unassigned" OV | title="unassigned" OW | title="unassigned" OX | title="unassigned" OY | title="unassigned" OZ
+title="Panama" PA | title="unassigned" PB | title="deleted: Pacific Islands (Trust Territory); unassigned" PC | title="unassigned" PD | title="Peru" PE | title="French Polynesia" PF | title="Papua New Guinea" PG | title="Philippines" PH | title="indeterminately reserved: Philippines" PI | title="unassigned" PJ | title="Pakistan" PK | title="Poland" PL | title="Saint Pierre and Miquelon" PM | title="Pitcairn" PN | title="unassigned" PO | title="unassigned" PP | title="unassigned" PQ | title="Puerto Rico" PR | title="Palestine, State of" PS | title="Portugal" PT | title="deleted: United States Miscellaneous Pacific Islands; unassigned" PU | title="unassigned" PV | title="Palau" PW | title="unassigned" PX | title="Paraguay" PY | title="deleted: Panama Canal Zone; unassigned" PZ
+title="Qatar" QA | title="unassigned" QB | title="unassigned" QC | title="unassigned" QD | title="unassigned" QE | title="unassigned" QF | title="unassigned" QG | title="unassigned" QH | title="unassigned" QI | title="unassigned" QJ | title="unassigned" QK | title="unassigned" QL | title="user-assigned" QM | title="user-assigned" QN | title="user-assigned" QO | title="user-assigned" QP | title="user-assigned" QQ | title="user-assigned" QR | title="user-assigned" QS | title="user-assigned" QT | title="user-assigned" QU | title="user-assigned" QV | title="user-assigned" QW | title="user-assigned" QX | title="user-assigned" QY | title="user-assigned" QZ
+title="indeterminately reserved: Argentina" RA | title="indeterminately reserved: Bolivia; Botswana" RB | title="indeterminately reserved: China" RC | title="unassigned" RD | title="Réunion" RE | title="unassigned" RF | title="unassigned" RG | title="indeterminately reserved: Haiti" RH | title="indeterminately reserved: Indonesia" RI | title="unassigned" RJ | title="unassigned" RK | title="indeterminately reserved: Lebanon" RL | title="indeterminately reserved: Madagascar" RM | title="indeterminately reserved: Niger" RN | title="Romania" RO | title="indeterminately reserved: Philippines" RP | title="unassigned" RQ | title="unassigned" RR | title="Serbia" RS | title="unassigned" RT | title="Russian Federation (formerly: Burundi)" RU | title="unassigned" RV | title="Rwanda" RW | title="unassigned" RX | title="unassigned" RY | title="unassigned" RZ
+title="Saudi Arabia" SA | title="Solomon Islands" SB | title="Seychelles" SC | title="Sudan" SD | title="Sweden" SE | title="indeterminately reserved: Finland" SF | title="Singapore" SG | title="Saint Helena, Ascension and Tristan da Cunha" SH | title="Slovenia" SI | title="Svalbard and Jan Mayen" SJ | title="Slovakia (formerly: Sikkim)" SK | title="Sierra Leone" SL | title="San Marino" SM | title="Senegal" SN | title="Somalia" SO | title="unassigned" SP | title="unassigned" SQ | title="Suriname" SR | title="South Sudan" SS | title="Sao Tome and Principe" ST | title="exceptionally reserved: USSR" SU | title="El Salvador" SV | title="unassigned" SW | title="Sint Maarten (Dutch part)" SX | title="Syrian Arab Republic" SY | title="Eswatini" SZ
+title="exceptionally reserved: Tristan da Cunha" TA | title="unassigned" TB | title="Turks and Caicos Islands" TC | title="Chad" TD | title="unassigned" TE | title="French Southern Territories" TF | title="Togo" TG | title="Thailand" TH | title="unassigned" TI | title="Tajikistan" TJ | title="Tokelau" TK | title="Timor-Leste" TL | title="Turkmenistan" TM | title="Tunisia" TN | title="Tonga" TO | title="transitionally reserved: East Timor" TP | title="unassigned" TQ | title="Türkiye" TR | title="unassigned" TS | title="Trinidad and Tobago" TT | title="unassigned" TU | title="Tuvalu" TV | title="Taiwan, Province of China" TW | title="unassigned" TX | title="unassigned" TY | title="Tanzania, United Republic of" TZ
+title="Ukraine" UA | title="unassigned" UB | title="unassigned" UC | title="unassigned" UD | title="unassigned" UE | title="unassigned" UF | title="Uganda" UG | title="unassigned" UH | title="unassigned" UI | title="unassigned" UJ | title="exceptionally reserved: United Kingdom" UK | title="unassigned" UL | title="United States Minor Outlying Islands" UM | title="exceptionally reserved: United Nations" UN | title="unassigned" UO | title="unassigned" UP | title="unassigned" UQ | title="unassigned" UR | title="United States of America" US | title="unassigned" UT | title="unassigned" UU | title="unassigned" UV | title="unassigned" UW | title="unassigned" UX | title="Uruguay" UY | title="Uzbekistan" UZ
+title="Holy See" VA | title="unassigned" VB | title="Saint Vincent and the Grenadines" VC | title="deleted: Viet-Nam, Democratic Republic of; unassigned" VD | title="Venezuela, Bolivarian Republic of" VE | title="unassigned" VF | title="Virgin Islands (British)" VG | title="unassigned" VH | title="Virgin Islands (U.S.)" VI | title="unassigned" VJ | title="unassigned" VK | title="unassigned" VL | title="unassigned" VM | title="Viet Nam" VN | title="unassigned" VO | title="unassigned" VP | title="unassigned" VQ | title="unassigned" VR | title="unassigned" VS | title="unassigned" VT | title="Vanuatu" VU | title="unassigned" VV | title="unassigned" VW | title="unassigned" VX | title="unassigned" VY | title="unassigned" VZ
+title="unassigned" WA | title="unassigned" WB | title="unassigned" WC | title="unassigned" WD | title="unassigned" WE | title="Wallis and Futuna" WF | title="indeterminately reserved: Grenada" WG | title="unassigned" WH | title="unassigned" WI | title="unassigned" WJ | title="deleted: Wake Island; unassigned" WK | title="indeterminately reserved: Saint Lucia" WL | title="unassigned" WM | title="unassigned" WN | title="indeterminately reserved: World Intellectual Property Organization" WO | title="unassigned" WP | title="unassigned" WQ | title="unassigned" WR | title="Samoa" WS | title="unassigned" WT | title="unassigned" WU | title="indeterminately reserved: Saint Vincent" WV | title="unassigned" WW | title="unassigned" WX | title="unassigned" WY | title="unassigned" WZ
+title="user-assigned" XA | title="user-assigned" XB | title="user-assigned" XC | title="user-assigned" XD | title="user-assigned" XE | title="user-assigned" XF | title="user-assigned" XG | title="user-assigned" XH | title="user-assigned" XI | title="user-assigned" XJ | title="user-assigned" XK | title="user-assigned" XL | title="user-assigned" XM | title="user-assigned" XN | title="user-assigned" XO | title="user-assigned" XP | title="user-assigned" XQ | title="user-assigned" XR | title="user-assigned" XS | title="user-assigned" XT | title="user-assigned" XU | title="user-assigned" XV | title="user-assigned" XW | title="user-assigned" XX | title="user-assigned" XY | title="user-assigned" XZ
+title="unassigned" YA | title="unassigned" YB | title="unassigned" YC | title="deleted: Yemen, Democratic; unassigned" YD | title="Yemen" YE | title="unassigned" YF | title="unassigned" YG | title="unassigned" YH | title="unassigned" YI | title="unassigned" YJ | title="unassigned" YK | title="unassigned" YL | title="unassigned" YM | title="unassigned" YN | title="unassigned" YO | title="unassigned" YP | title="unassigned" YQ | title="unassigned" YR | title="unassigned" YS | title="Mayotte" YT | title="transitionally reserved: Yugoslavia" YU | title="indeterminately reserved: Venezuela" YV | title="unassigned" YW | title="unassigned" YX | title="unassigned" YY | title="unassigned" YZ
+title="South Africa" ZA | title="unassigned" ZB | title="unassigned" ZC | title="unassigned" ZD | title="unassigned" ZE | title="unassigned" ZF | title="unassigned" ZG | title="unassigned" ZH | title="unassigned" ZI | title="unassigned" ZJ | title="unassigned" ZK | title="unassigned" ZL | title="Zambia" ZM | title="unassigned" ZN | title="unassigned" ZO | title="unassigned" ZP | title="unassigned" ZQ | title="transitionally reserved: Zaire" ZR | title="unassigned" ZS | title="unassigned" ZT | title="unassigned" ZU | title="unassigned" ZV | title="Zimbabwe" ZW | title="unassigned" ZX | title="unassigned" ZY | title="user-assigned" ZZ
+
+caption: Colour legend
+242 | Officially assigned: assigned to a country, territory, or area of geographical interest
+7 | Officially assigned: formerly either assigned to a different entity or reserved indeterminately, then deleted and later reassigned as above assigned to a country, territory, or area of geographical interest
+43 | User-assigned: free for assignment at the disposal of users
+13 | Exceptionally reserved: reserved on request for restricted use
+30 | Indeterminately reserved: used in coding systems associated with ISO 3166-1
+7 | Transitionally reserved: deleted from ISO 3166-1 but reserved transitionally
+14 | Deleted: deleted and free for reassignment
+320 | Unassigned: free for assignment by the ISO 3166/MA only
+
+=== Officially assigned code elements ===
+
+The following is a complete list of the 249 current officially assigned ISO 3166-1 alpha-2 codes, with the following columns:
+
+- Code: ISO 3166-1 alpha-2 code, pointing to its ISO 3166-2 article
+- Country name: English short name officially used by the ISO 3166 Maintenance Agency (ISO 3166/MA)
+- Year: Year when alpha-2 code was first officially assigned (1974, first edition of ISO 3166)
+- ccTLD: Corresponding country code top-level domain (some are unassigned or inactive); exceptions where another ccTLD is assigned for the country are shown in parentheses
+- Notes: Any unofficial notes
+
+[header] Code | Country name (using title case) | Year | ccTLD | Notes
+AD | Andorra | 1974 | .ad
+AE | United Arab Emirates | 1974 | .ae
+AF | Afghanistan | 1974 | .af
+AG | Antigua and Barbuda | 1974 | .ag
+AI | Anguilla | 1985 | .ai | AI previously represented French Afars and Issas
+AL | Albania | 1974 | .al
+AM | Armenia | 1992 | .am
+AO | Angola | 1974 | .ao
+AQ | Antarctica | 1974 | .aq | Covers the territories south of 60° south latitude Code taken from name in French: Antarctique
+AR | Argentina | 1974 | .ar
+AS | American Samoa | 1974 | .as
+AT | Austria | 1974 | .at
+AU | Australia | 1974 | .au | Includes the Ashmore and Cartier Islands and the Coral Sea Islands
+AW | Aruba | 1986 | .aw
+AX | Aland Islands Åland Islands | 2004 | .ax | An autonomous county of Finland
+AZ | Azerbaijan | 1992 | .az
+BA | Bosnia and Herzegovina | 1992 | .ba
+BB | Barbados | 1974 | .bb
+BD | Bangladesh | 1974 | .bd
+BE | Belgium | 1974 | .be
+BF | Burkina Faso | 1984 | .bf | Name changed from Upper Volta (HV)
+BG | Bulgaria | 1974 | .bg
+BH | Bahrain | 1974 | .bh
+BI | Burundi | 1974 | .bi
+BJ | Benin | 1977 | .bj | Name changed from Dahomey (DY)
+BL | Saint Barthélemy | 2007 | .bl
+BM | Bermuda | 1974 | .bm
+BN | Brunei Darussalam | 1974 | .bn | Previous ISO country name: Brunei
+BO | Bolivia, Plurinational State of | 1974 | .bo | Previous ISO country name: Bolivia
+BQ | Bonaire, Sint Eustatius and Saba | 2010 | .bq | Consists of three Caribbean "special municipalities", which are part of the Netherlands proper: Bonaire, Sint Eustatius, and Saba (the BES Islands) Previous ISO country name: Bonaire, Saint Eustatius and Saba BQ previously represented British Antarctic Territory
+BR | Brazil | 1974 | .br
+BS | Bahamas | 1974 | .bs
+BT | Bhutan | 1974 | .bt
+BV | Bouvet Island | 1974 | .bv | Dependency of Norway
+BW | Botswana | 1974 | .bw
+BY | Belarus | 1974 | .by | Code taken from previous ISO country name: Byelorussian SSR (now assigned ISO 3166-3 code BYAA) Code assigned as the country was already a UN member since 1945
+BZ | Belize | 1974 | .bz
+CA | Canada | 1974 | .ca
+CC | Cocos (Keeling) Islands | 1974 | .cc | External territory of Australia
+CD | Congo, Democratic Republic of the | 1997 | .cd | Name changed from Zaire (ZR)
+CF | Central African Republic | 1974 | .cf
+CG | Congo | 1974 | .cg
+CH | Switzerland | 1974 | .ch | Code taken from name in Latin: Confoederatio Helvetica
+CI | Cote d'Ivoire Côte d'Ivoire | 1974 | .ci | ISO country name follows UN designation (common name and previous ISO country name: Ivory Coast)
+CK | Cook Islands | 1974 | .ck
+CL | Chile | 1974 | .cl
+CM | Cameroon | 1974 | .cm | Previous ISO country name: Cameroon, United Republic of
+CN | China | 1974 | .cn
+CO | Colombia | 1974 | .co
+CR | Costa Rica | 1974 | .cr
+CU | Cuba | 1974 | .cu
+CV | Cabo Verde | 1974 | .cv | ISO country name follows UN designation (common name and previous ISO country name: Cape Verde, another previous ISO country name: Cape Verde Islands)
+CW | Curaçao | 2010 | .cw
+CX | Christmas Island | 1974 | .cx | External territory of Australia
+CY | Cyprus | 1974 | .cy
+CZ | Czechia | 1993 | .cz | Previous ISO country name: Czech Republic
+DE | Germany | 1974 | .de | Code taken from name in German: Deutschland Code used for West Germany before 1990 (previous ISO country name: Germany, Federal Republic of)
+DJ | Djibouti | 1977 | .dj | Name changed from French Afars and Issas (AI)
+DK | Denmark | 1974 | .dk
+DM | Dominica | 1974 | .dm
+DO | Dominican Republic | 1974 | .do
+DZ | Algeria | 1974 | .dz | Code taken from name in Arabic الجزائر al-Djazā'ir, Algerian Arabic الدزاير al-Dzāyīr, or Berber ⴷⵣⴰⵢⵔ Dzayer
+EC | Ecuador | 1974 | .ec
+EE | Estonia | 1992 | .ee | Code taken from name in Estonian: Eesti
+EG | Egypt | 1974 | .eg
+EH | Western Sahara | 1974 | .eh | Previous ISO country name: Spanish Sahara (code taken from name in Spanish: Sahara español)
+ER | Eritrea | 1993 | .er
+ES | Spain | 1974 | .es | Code taken from name in Spanish: España
+ET | Ethiopia | 1974 | .et
+FI | Finland | 1974 | .fi
+FJ | Fiji | 1974 | .fj
+FK | Falkland Islands (Malvinas) | 1974 | .fk | ISO country name follows UN designation due to the Falkland Islands sovereignty dispute (local common name: Falkland Islands)
+FM | Micronesia, Federated States of | 1986 | .fm | Previous ISO country name: Micronesia
+FO | Faroe Islands | 1974 | .fo | Code taken from name in Faroese: Føroyar
+FR | France | 1974 | .fr | Includes Clipperton Island
+GA | Gabon | 1974 | .ga
+GB | United Kingdom of Great Britain and Northern Ireland | 1974 | .gb (.uk) | Includes Akrotiri and Dhekelia (Sovereign Base Areas) Code taken from Great Britain (from official name: United Kingdom of Great Britain and Northern Ireland) Previous ISO country name: United Kingdom .uk is the primary ccTLD of the United Kingdom instead of .gb (see code UK, which is exceptionally reserved)
+GD | Grenada | 1974 | .gd
+GE | Georgia | 1992 | .ge | GE previously represented Gilbert and Ellice Islands
+GF | French Guiana | 1974 | .gf | Code taken from name in French: Guyane française
+GG | Guernsey | 2006 | .gg | A British Crown Dependency
+GH | Ghana | 1974 | .gh
+GI | Gibraltar | 1974 | .gi
+GL | Greenland | 1974 | .gl
+GM | Gambia | 1974 | .gm
+GN | Guinea | 1974 | .gn
+GP | Guadeloupe | 1974 | .gp
+GQ | Equatorial Guinea | 1974 | .gq | Code taken from name in French: Guinée équatoriale
+GR | Greece | 1974 | .gr
+GS | South Georgia and the South Sandwich Islands | 1993 | .gs
+GT | Guatemala | 1974 | .gt
+GU | Guam | 1974 | .gu
+GW | Guinea-Bissau | 1974 | .gw
+GY | Guyana | 1974 | .gy
+HK | Hong Kong | 1974 | .hk | Hong Kong is officially a Special Administrative Region of the People's Republic of China (CN) since 1 July 1997
+HM | Heard Island and McDonald Islands | 1974 | .hm | External territory of Australia
+HN | Honduras | 1974 | .hn
+HR | Croatia | 1992 | .hr | Code taken from name in Croatian: Hrvatska
+HT | Haiti | 1974 | .ht
+HU | Hungary | 1974 | .hu
+ID | Indonesia | 1974 | .id
+IE | Ireland | 1974 | .ie
+IL | Israel | 1974 | .il
+IM | Isle of Man | 2006 | .im | A British Crown Dependency
+IN | India | 1974 | .in
+IO | British Indian Ocean Territory | 1974 | .io
+IQ | Iraq | 1974 | .iq
+IR | Iran, Islamic Republic of | 1974 | .ir | Previous ISO country name: Iran
+IS | Iceland | 1974 | .is | Code taken from name in Icelandic: Ísland
+IT | Italy | 1974 | .it
+JE | Jersey | 2006 | .je | A British Crown Dependency
+JM | Jamaica | 1974 | .jm
+JO | Jordan | 1974 | .jo
+JP | Japan | 1974 | .jp
+KE | Kenya | 1974 | .ke
+KG | Kyrgyzstan | 1992 | .kg
+KH | Cambodia | 1974 | .kh | Code taken from former name: Khmer Republic Previous ISO country name: Kampuchea, Democratic
+KI | Kiribati | 1979 | .ki | Name changed from Gilbert Islands (GE)
+KM | Comoros | 1974 | .km | Code taken from name in Comorian: Komori Previous ISO country name: Comoro Islands
+KN | Saint Kitts and Nevis | 1974 | .kn | Previous ISO country name: Saint Kitts-Nevis-Anguilla
+KP | Korea, Democratic People's Republic of | 1974 | .kp | ISO country name follows UN designation (common name: North Korea)
+KR | Korea, Republic of | 1974 | .kr | ISO country name follows UN designation (common name: South Korea)
+KW | Kuwait | 1974 | .kw
+KY | Cayman Islands | 1974 | .ky
+KZ | Kazakhstan | 1992 | .kz | Previous ISO country name: Kazakstan
+LA | Lao People's Democratic Republic | 1974 | .la | ISO country name follows UN designation (common name and previous ISO country name: Laos)
+LB | Lebanon | 1974 | .lb
+LC | Saint Lucia | 1974 | .lc
+LI | Liechtenstein | 1974 | .li
+LK | Sri Lanka | 1974 | .lk
+LR | Liberia | 1974 | .lr
+LS | Lesotho | 1974 | .ls
+LT | Lithuania | 1992 | .lt | LT formerly reserved indeterminately for Libya Tripoli
+LU | Luxembourg | 1974 | .lu
+LV | Latvia | 1992 | .lv
+LY | Libya | 1974 | .ly | Previous ISO country name: Libyan Arab Jamahiriya
+MA | Morocco | 1974 | .ma | Code taken from name in French: Maroc
+MC | Monaco | 1974 | .mc
+MD | Moldova, Republic of | 1992 | .md | Previous ISO country name: Moldova (briefly from 2008 to 2009)
+ME | Montenegro | 2006 | .me | ME formerly reserved indeterminately for Western Sahara
+MF | Saint Martin (French part) | 2007 | .mf | The Dutch part of Saint Martin island is assigned code SX
+MG | Madagascar | 1974 | .mg
+MH | Marshall Islands | 1986 | .mh
+MK | North Macedonia | 1993 | .mk | Code taken from name in Macedonian: Makedonija Previous ISO country name: Macedonia, the former Yugoslav Republic of (designated as such due to Macedonia naming dispute)
+ML | Mali | 1974 | .ml
+MM | Myanmar | 1989 | .mm | Name changed from Burma (BU)
+MN | Mongolia | 1974 | .mn
+MO | Macao | 1974 | .mo | Previous ISO country name: Macau; Macao is officially a Special Administrative Region of the People's Republic of China since 20 December 1999
+MP | Northern Mariana Islands | 1986 | .mp
+MQ | Martinique | 1974 | .mq
+MR | Mauritania | 1974 | .mr
+MS | Montserrat | 1974 | .ms
+MT | Malta | 1974 | .mt
+MU | Mauritius | 1974 | .mu
+MV | Maldives | 1974 | .mv
+MW | Malawi | 1974 | .mw
+MX | Mexico | 1974 | .mx
+MY | Malaysia | 1974 | .my
+MZ | Mozambique | 1974 | .mz
+NA | Namibia | 1974 | .na
+NC | New Caledonia | 1974 | .nc
+NE | Niger | 1974 | .ne
+NF | Norfolk Island | 1974 | .nf | External territory of Australia
+NG | Nigeria | 1974 | .ng
+NI | Nicaragua | 1974 | .ni
+NL | Netherlands, Kingdom of the | 1974 | .nl | Officially includes the islands Bonaire, Saint Eustatius and Saba, which also have code BQ in ISO 3166-1. Within ISO 3166-2, Aruba (AW), Curaçao (CW), and Sint Maarten (SX) are also coded as subdivisions of NL. Previous ISO country name: Netherlands
+NO | Norway | 1974 | .no
+NP | Nepal | 1974 | .np
+NR | Naoero | 1974 | .nr | Previous ISO country name: Nauru
+NU | Niue | 1974 | .nu | Previous ISO country name: Niue Island
+NZ | New Zealand | 1974 | .nz
+OM | Oman | 1974 | .om
+PA | Panama | 1974 | .pa
+PE | Peru | 1974 | .pe
+PF | French Polynesia | 1974 | .pf | Code taken from name in French: Polynésie française
+PG | Papua New Guinea | 1974 | .pg
+PH | Philippines | 1974 | .ph
+PK | Pakistan | 1974 | .pk
+PL | Poland | 1974 | .pl
+PM | Saint Pierre and Miquelon | 1974 | .pm
+PN | Pitcairn | 1974 | .pn | Previous ISO country name: Pitcairn Islands
+PR | Puerto Rico | 1974 | .pr
+PS | Palestine Palestine, State of | 1999 | .ps | Previous ISO country name: Palestinian Territory, Occupied Consists of the West Bank and the Gaza Strip
+PT | Portugal | 1974 | .pt
+PW | Palau | 1986 | .pw
+PY | Paraguay | 1974 | .py
+QA | Qatar | 1974 | .qa
+RE | Reunion Réunion | 1974 | .re
+RO | Romania | 1974 | .ro
+RS | Serbia | 2006 | .rs | Republic of Serbia
+RU | Russian Federation | 1992 | .ru | ISO country name follows UN designation (common name: Russia); RU formerly reserved indeterminately for Burundi
+RW | Rwanda | 1974 | .rw
+SA | Saudi Arabia | 1974 | .sa
+SB | Solomon Islands | 1974 | .sb | Code taken from former name: British Solomon Islands
+SC | Seychelles | 1974 | .sc
+SD | Sudan | 1974 | .sd
+SE | Sweden | 1974 | .se
+SG | Singapore | 1974 | .sg
+SH | Saint Helena, Ascension and Tristan da Cunha | 1974 | .sh | Previous ISO country name: Saint Helena.
+SI | Slovenia | 1992 | .si
+SJ | Svalbard and Jan Mayen | 1974 | .sj | Previous ISO name: Svalbard and Jan Mayen Islands Consists of two Arctic territories of Norway: Svalbard and Jan Mayen
+SK | Slovakia | 1993 | .sk | SK previously represented the Kingdom of Sikkim
+SL | Sierra Leone | 1974 | .sl
+SM | San Marino | 1974 | .sm
+SN | Senegal | 1974 | .sn
+SO | Somalia | 1974 | .so
+SR | Suriname | 1974 | .sr | Previous ISO country name: Surinam
+SS | South Sudan | 2011 | .ss
+ST | Sao Tome and Principe | 1974 | .st
+SV | El Salvador | 1974 | .sv
+SX | Sint Maarten (Dutch part) | 2010 | .sx | The French part of Saint Martin island is assigned code MF
+SY | Syrian Arab Republic | 1974 | .sy | ISO country name follows UN designation (common name and previous ISO country name: Syria)
+SZ | Eswatini | 1974 | .sz | Previous ISO country name: Swaziland
+TC | Turks and Caicos Islands | 1974 | .tc
+TD | Chad | 1974 | .td | Code taken from name in French: Tchad
+TF | French Southern Territories | 1979 | .tf | Covers the French Southern and Antarctic Lands except Adélie Land Code taken from name in French: Terres australes françaises
+TG | Togo | 1974 | .tg
+TH | Thailand | 1974 | .th
+TJ | Tajikistan | 1992 | .tj
+TK | Tokelau | 1974 | .tk | Previous ISO country name: Tokelau Islands
+TL | Timor-Leste | 2002 | .tl | Name changed from East Timor (TP)
+TM | Turkmenistan | 1992 | .tm
+TN | Tunisia | 1974 | .tn
+TO | Tonga | 1974 | .to
+TR | Türkiye | 1974 | .tr | Previous ISO country name: Turkey
+TT | Trinidad and Tobago | 1974 | .tt
+TV | Tuvalu | 1977 | .tv
+TW | Taiwan, Province of China | 1974 | .tw | Covers the current jurisdiction of the Republic of China ISO country name follows UN designation (due to political status of Taiwan within the UN) (common name: Taiwan)
+TZ | Tanzania, United Republic of | 1974 | .tz
+UA | Ukraine | 1974 | .ua | Previous ISO country name: Ukrainian SSR Code assigned as the country was already a UN member since 1945
+UG | Uganda | 1974 | .ug
+UM | United States Minor Outlying Islands | 1986 | .um | Consists of nine minor insular areas of the United States: Baker Island, Howland Island, Jarvis Island, Johnston Atoll, Kingman Reef, Midway Islands, Navassa Island, Palmyra Atoll, and Wake Island .um ccTLD was revoked in 2007 The United States Department of State uses the following user assigned alpha-2 codes for the nine territories, respectively, XB, XH, XQ, XU, XM, QM, XV, XL and QW.
+US | United States of America | 1974 | .us | Previous ISO country name: United States
+UY | Uruguay | 1974 | .uy
+UZ | Uzbekistan | 1992 | .uz
+VA | Holy See | 1974 | .va | Covers Vatican City, territory of the Holy See Previous ISO country names: Vatican City State (Holy See) and Holy See (Vatican City State)
+VC | Saint Vincent and the Grenadines | 1974 | .vc
+VE | Venezuela, Bolivarian Republic of | 1974 | .ve | Previous ISO country name: Venezuela
+VG | Virgin Islands (British) | 1974 | .vg
+VI | Virgin Islands (U.S.) | 1974 | .vi
+VN | Viet Nam | 1974 | .vn | ISO country name follows UN designation (common name: Vietnam) Code used for Republic of Viet Nam (common name: South Vietnam) before 1977
+VU | Vanuatu | 1980 | .vu | Name changed from New Hebrides (NH)
+WF | Wallis and Futuna | 1974 | .wf | Previous ISO country name: Wallis and Futuna Islands
+WS | Samoa | 1974 | .ws | Code taken from former name: Western Samoa
+YE | Yemen | 1974 | .ye | Previous ISO country name: Yemen, Republic of (for three years after the unification) Code used for North Yemen before 1990
+YT | Mayotte | 1993 | .yt
+ZA | South Africa | 1974 | .za | Code taken from name in Dutch: Zuid-Afrika
+ZM | Zambia | 1974 | .zm
+ZW | Zimbabwe | 1980 | .zw | Name changed from Southern Rhodesia (RH)
+
+=== User-assigned code elements ===
+
+User-assigned code elements are codes at the disposal of users who need to add further names of countries, territories, or other geographical entities to their in-house application of ISO 3166-1, and the ISO 3166/MA will never use these codes in the updating process of the standard. The following alpha-2 codes can be user-assigned: AA, QM to QZ, XA to XZ, and ZZ. For example:
+- The International Standard Recording Code (ISRC) uses QM as a second country code for the United States, as it ran out of three-character registrant codes within the US prefix. It also uses ZZ for some registrants assigned directly.
+- The Unicode Common Locale Data Repository (CLDR) assigns QO to represent Outlying Oceania (a multi-territory region containing Antarctica, Bouvet Island, the Cocos (Keeling) Islands, Christmas Island, South Georgia and the South Sandwich Islands, Heard Island and McDonald Islands, the British Indian Ocean Territory, the French Southern Territories, and the United States Minor Outlying Islands), and ZZ to represent "Unknown or Invalid Territory". Before the adoption of the macroregion code EU by ISO, CLDR also used QU to represent the European Union.
+- The code QZ is used by the World Intellectual Property Organization (WIPO) as an indicator for the Community Plant Variety Office.
+- The code XA is used by Swiss Government as a country code for the Canary Islands, although IC is already reserved for that purpose.
+- The codes XA and XO are used by Russian Government to represent Abkhazia and South Ossetia respectively.
+- The code XI is used by the UK Government, as an EORI number country code prefix for Northern Ireland, and the members of European Union for European Union value added tax reports with trade with Northern Ireland.
+- The code XK is used by the European Commission, the IMF, the SWIFT, the CLDR, and other organizations as a temporary country code for Kosovo.
+- The code XN is used by WIPO as an indicator for the Nordic Patent Institute, an international organization common to Denmark, Iceland, Norway and Sweden.
+- The code XU is used by WIPO as an indicator for the International Union for the Protection of New Varieties of Plants.
+- The code XV is used by WIPO as an indicator for the Visegrad Patent Institute.
+- The code XW is used by MusicBrainz as an indicator for worldwide releases.
+- The code XX is used by WIPO as an indicator for unknown states, other entities or organizations.
+- UN/LOCODE assigns XZ to represent installations in international waters.
+
+The code element OO should be used as an escape code if the number of user-assigned code elements is not sufficient.
+
+=== Reserved code elements ===
+Reserved code elements are codes which have become obsolete, or are required in order to enable a particular user application of the standard, but do not qualify for inclusion in ISO 3166-1. To avoid transitional application problems and to aid users who require specific additional code elements for the functioning of their coding systems, the ISO 3166/MA, when justified, reserves these codes which it undertakes not to use for other than specified purposes during a limited or indeterminate period of time.
+
+The reserved alpha-2 codes are divided into the following three categories: exceptional reservations, transitional reservations, and indeterminate reservations.
+
+==== Exceptional reservations ====
+Exceptionally reserved code elements are codes reserved at the request of national ISO member bodies, governments and international organizations, which are required in order to support a particular application, as specified by the requesting body and limited to such use; any further use of such code elements is subject to approval by the ISO 3166/MA. The following alpha-2 codes are currently exceptionally reserved:
+
+[header] Code | Area name or country name | Current actual country | ccTLD | Notes
+AC | Ascension Island | United Kingdom | .ac | Reserved on request of UPU for stamp issuing area
+CP | Clipperton Island | France | — | Reserved on request of ITU for location of certain telecommunications installations
+CQ | Island of Sark | United Kingdom | — | Reserved on request of the United Kingdom. Letters are derived from French name Sercq.
+DG | Diego Garcia | United Kingdom | — | Reserved on request of ITU for location of certain telecommunications installations
+EA | Ceuta, Melilla | Spain | — | Part of Spanish North Africa (África Septentrional Española) Reserved on request of WCO for Eurasian Patent Organization
+EU | European Union | multiple | .eu | Reserved on request of ISO 4217/MA for the European monetary unit Euro Extended for ISO 6166 "Securities – International securities identification numbering system (ISIN)" in March 1998 Extended for any application needing to represent the name European Union in August 1999
+EZ | Eurozone | multiple | — | Reserved on request of ISO 6166/RA for the European OTC derivatives within International securities identification numbering system (ISIN)
+FX | France, Metropolitan | France | — | Reserved on request of France Officially assigned before deleted from ISO 3166-1 (now assigned ISO 3166-3 code FXFR)
+IC | Canary Islands | Spain | — | Reserved on request of WCO for area not covered by European Union Customs arrangements. Code taken from name in Spanish: Islas Canarias
+SU | USSR | multiple | .su | Reserved on request of the Foundation for Internet Development from June 2008; Transitionally reserved from September 1992 Officially assigned before deleted from ISO 3166-1 (now assigned ISO 3166-3 code SUHH) Official name and previous ISO country name: Union of Soviet Socialist Republics (common name: Soviet Union)
+TA | Tristan da Cunha | United Kingdom | — | Reserved on request of UPU for stamp issuing area
+UK | United Kingdom | United Kingdom | .uk | Reserved on request of the United Kingdom lest UK be used for any other country Also used by the European Commission United Kingdom is officially assigned the alpha-2 code GB
+UN | United Nations | multiple | — | Reserved directly by ISO 3166/MA for the United Nations
+
+The following alpha-2 codes were previously exceptionally reserved, but are now officially assigned:
+
+[header] Code | Area name or country name | Notes
+AX | Åland Islands | Reserved on request of Finland
+GG | Guernsey | Reserved on request of UPU for stamp issuing area
+IM | Isle of Man | Reserved on request of UPU for stamp issuing area
+JE | Jersey | Reserved on request of UPU for stamp issuing area
+
+==== Transitional reservations ====
+Transitional reserved code elements are codes reserved after their deletion from ISO 3166-1. These codes may be used only during a transitional period of at least five years while new code elements that may have replaced them are taken into use. These codes may be reassigned by the ISO 3166/MA after the expiration of the transitional period. The following alpha-2 codes are currently transitionally reserved:
+
+[header] Code | Formerly used country name | Reserved from | Reserved to | ccTLD | ISO 3166-3 | Notes
+AN | Netherlands Antilles | 2010-12 | 2060-12 | .an | ANHH | Divided into BQ (Bonaire, Sint Eustatius and Saba), CW (Curaçao) and SX (Dutch part of Sint Maarten)
+BU | Burma | 1989-12 | 2039-12 | — | BUMM | Name changed to Myanmar (MM)
+CS | Originally Czechoslovakia, later Serbia and Montenegro | 2006-09 | 2056-09 | — | CSHH CSXX | Code taken from name in Serbian: Srbija i Crna Gora, for Serbia and Montenegro, which however is now divided into Montenegro (ME) and Serbia (RS). (Though reserved, the ccTLD .cs was never actually assigned to Serbia and Montenegro; the ccTLD of Serbia and Montenegro was .yu, as that formerly unified country's name, and that of its larger predecessor, had previously been Yugoslavia.) CS originally represented Czechoslovakia. Its successor state Czechia uses CZ, and Slovakia SK.
+NT | Neutral Zone | 1993-07 | 2043-07 | — | NTHH | Divided between Iraq (IQ) and Saudi Arabia (SA)
+TP | East Timor | 2002-05 | 2052-05 | .tp | TPTL | Code taken from previous ISO country name: Portuguese Timor, name changed to Timor-Leste (TL)
+YU | Yugoslavia | 2003-07 | 2053-07 | — | YUCS | Code used for the Socialist Federal Republic of Yugoslavia before 1992 and the Federal Republic of Yugoslavia after 1992
+ZR | Zaire | 1997-07 | 2047-07 | — | ZRCD | Name changed to Congo, the Democratic Republic of the (CD) ccTLD .zr has been deleted
+
+The following alpha-2 code was previously transitionally reserved, but was later reassigned to another country as its official code:
+
+[header] Code | Formerly used country name | Date of reservation | ccTLD | ISO 3166-3 | Notes
+CS | Czechoslovakia | 1993-06 | — | CSHH | Code reassigned to Serbia and Montenegro ccTLD .cs has been deleted
+
+For each deleted alpha-2 code, an entry for the corresponding former country name is included in ISO 3166-3. Each entry is assigned a four-letter alphabetic code, where the first two letters are the deleted alpha-2 code.
+
+==== Indeterminate reservations ====
+Indeterminately reserved code elements are reserved for use in a particular way, usually due to their presence in other coding systems. For example, several codes are reserved because they are used for international intellectual property organizations in WIPO Standard ST.3. The following alpha-2 codes are currently indeterminately reserved:
+
+caption: Code elements reserved indeterminately
+[header] Code | Area name or country name | Current code | Notes
+AP | African Regional Industrial Property Organization (ARIPO) | —
+BX | Benelux Trademarks and Designs Office (BOIP) | —
+DY | Benin | BJ
+EF | Union of Countries under the European Community Patent Convention | —
+EM | European Trademark Office (EUIPO) | —
+EP | European Patent Organization (EPOrg) | —
+EV | Eurasian Patent Organization (EAPO) | — | WIPO Standard ST.3 actually uses EA, instead of EV, to represent the Eurasian Patent Organization. However, EA was already exceptionally reserved by the ISO 3166/MA to represent Ceuta and Melilla for customs purposes. The ISO 3166/MA proposed in 1995 that EV be used by WIPO to represent the Eurasian Patent Organization; however, this request was not honoured by WIPO.
+EW | Estonia | EE
+FL | Liechtenstein | LI
+GC | Patent Office of the Cooperation Council for the Arab States of the Gulf (GCCPO) | —
+IB | International Bureau of WIPO | —
+JA | Jamaica | JM
+LF | Libya Fezzan | —
+OA | African Intellectual Property Organization (OAPI) | —
+PI | Philippines | PH
+RA | Argentina | AR
+RB | Bolivia or Botswana | BO or BW
+RC | China | CN & TW
+RH | Haiti | HT
+RI | Indonesia | ID
+RL | Lebanon | LB
+RM | Madagascar | MG
+RN | Niger | NE
+RP | Philippines | PH
+SF | Finland | FI
+WG | Grenada | GD
+WL | Saint Lucia | LC
+WO | World Intellectual Property Organization (WIPO) | —
+WV | Saint Vincent | VC
+YV | Venezuela | VE
+
+The following alpha-2 codes were previously indeterminately reserved, but have been reassigned to another country as its official code:
+
+caption: Code elements previously reserved indeterminately
+[header] Code | Area name or country name | Current code | Notes | Code reassigned to
+LT | Libya Tripoli |  |  | Lithuania
+ME | Western Sahara | EH |  | Montenegro
+RU | Burundi | BI |  | Russian Federation
+
+===== Notes =====
+
+== Deleted codes ==
+Besides the codes currently transitionally reserved and two other codes currently exceptionally reserved (FX for France, Metropolitan and SU for USSR), the following alpha-2 codes have also been deleted from ISO 3166-1:
+
+[header] Code | Formerly used country name | ISO 3166-3 | Notes
+AI | French Afars and Issas | AIDJ | Code later reassigned to Anguilla
+BQ | British Antarctic Territory | BQAQ | Code later reassigned to Bonaire, Sint Eustatius and Saba
+CT | Canton and Enderbury Islands | CTKI
+DD | German Democratic Republic | DDDE | Code taken from name in German: Deutsche Demokratische Republik Common name: East Germany
+DY | Dahomey | DYBJ | Name changed to Benin (BJ) The code is now indeterminately reserved.
+FQ | French Southern and Antarctic Territories | FQHH | See TF and FR-TF.
+GE | Gilbert Islands (initially Gilbert and Ellice Islands) | GEHH | Code later reassigned to Georgia
+HV | Upper Volta | HVBF | Code taken from name in French: Haute-Volta
+JT | Johnston Island | JTUM | Common name: Johnston Atoll
+MI | Midway Islands | MIUM
+NH | New Hebrides | NHVU
+NQ | Dronning Maud Land | NQAQ | A dependent territory of Norway
+PC | Pacific Islands (Trust Territory) | PCHH
+PU | United States Miscellaneous Pacific Islands | PUUM | Consisted of Baker Island, Howland Island, Jarvis Island, Kingman Reef, and Palmyra Atoll
+PZ | Panama Canal Zone | PZPA
+RH | Southern Rhodesia | RHZW | Name used by country itself: Rhodesia (Southern Rhodesia was the colonial name)
+SK | Sikkim | SKIN | Code later reassigned to Slovakia
+VD | Viet-Nam, Democratic Republic of | VDVN | Common name: North Vietnam
+WK | Wake Island | WKUM
+YD | Yemen, Democratic | YDYE | Common name: South Yemen
+
+For each deleted alpha-2 code, an entry for the corresponding former country name is included in ISO 3166-3. Each entry is assigned a four-letter alphabetic code, where the first two letters are the deleted alpha-2 code.
+
+== See also ==
+- List of FIPS country codes in FIPS 10-4, part of the United States’ Federal Information Processing Standards (FIPS)
+- The Regional Indicator Symbol in Unicode, introduced to use these codes
+- ISO 639-1, a different set of two-letter codes used for languages
+
+== References ==
+
+== Sources and external links ==
+- ISO 3166 Maintenance Agency, International Organization for Standardization (ISO)
+- Online Browsing Platform (OBP) — searchable list of country codes
+- Text file (English, 2016)
+- XML file (English, 2016)
+- Reserved code elements under ISO 3166-1 "Codes for the representation of names of countries and their subdivisions – Part 1: Country codes", available on request from ISO 3166/MA
+- The World Factbook (public domain), Central Intelligence Agency
+- Appendix D – Country Data Codes — comparison of FIPS 10, ISO 3166, and STANAG 1059 country codes
+- List of all countries with their 2 digit codes (ISO 3166-1) (CSV, JSON)
+- Comprehensive country codes: ISO 3166, ITU, ISO 4217 currency codes and many more (CSV, JSON)
+- Administrative Divisions of Countries ("Statoids"), Statoids.com
+- Country codes — comparison of ISO 3166-1 country codes with other country codes
+- ISO 3166-1 Change History
