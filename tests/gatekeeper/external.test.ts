@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCertificate, certificateIdOf, parseCertificate, writeCertificate, type CertificateFile } from "../../src/certificate/certificate.js";
 import { ExternalRecordError, recordedExternal, writeExternalBlock } from "../../src/certificate/external.js";
+import { loadCertificate, verifyIntegrity } from "../../src/certificate/verify.js";
 import { makeTempDir, removeDir } from "../helpers/fixture.js";
 import { FINAL_COMMIT, makeInput } from "../certificate/fixture.js";
 
@@ -47,6 +48,30 @@ describe("writeExternalBlock", () => {
     });
     expect(after.provisional).toBe(false);
     expect(readFileSync(join(dir, "certificate.md"), "utf8")).toContain("proj");
+  });
+
+  it("keeps INTEGRITY passing, certificate.md rule included, after the external block is written", () => {
+    const verify = (): ReturnType<typeof verifyIntegrity> => {
+      const doc = loadCertificate(dir);
+      if (typeof doc === "string") throw new Error(doc);
+      return verifyIntegrity(dir, doc);
+    };
+    const before = verify();
+    expect(before.status).toBe("PASS");
+    expect(before.lines.join("\n")).toContain("byte for byte the rendering");
+    const markdownBefore = readFileSync(join(dir, "certificate.md"), "utf8");
+
+    writeExternalBlock(dir, result());
+    const after = verify();
+    expect(after.lines.join("\n")).not.toContain("MISMATCH");
+    expect(after.status).toBe("PASS");
+    expect(after.lines.join("\n")).toContain("byte for byte the rendering");
+    // The rendered external state changed in the same update as certificate.json.
+    expect(readFileSync(join(dir, "certificate.md"), "utf8")).not.toBe(markdownBefore);
+
+    // A second record (another head, a failed gate) keeps the pair consistent too.
+    writeExternalBlock(dir, result({ status: "ERROR" }));
+    expect(verify().status).toBe("PASS");
   });
 
   it("stays provisional when SonarQube analysed another commit or the gate failed", () => {

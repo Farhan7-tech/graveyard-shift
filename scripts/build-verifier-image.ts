@@ -2,8 +2,10 @@
  * Builds the isolated verifier image from the target clone at its pinned base commit and records what was built
  * in evidence/verifier-image.json.
  *
- *   npx tsx scripts/build-verifier-image.ts --target <name> [--work <name>]
+ *   npx tsx scripts/build-verifier-image.ts --target <name> [--work <name>] [--target-config <name>]
  *
+ * --target-config is a file name inside config/ (default target.json), never a path. The default records the build in
+ * evidence/verifier-image.json; another one in evidence/verifier-image.<name>, so the default evidence is never replaced.
  * --target and --work are names inside the work root (environment variable GRAVEYARD_WORK_ROOT, default .work
  * under the current directory), never free paths: the target clone is <root>/<target> and the Docker build
  * context is assembled in <root>/<work> (default "verifier-context"). The build runs online once; the image is
@@ -20,7 +22,8 @@ import { parseArgs } from "node:util";
 import { writeJsonAtomic } from "../src/fs/atomic.js";
 import { resolveInWorkspace, workRoot } from "../src/fs/workspace.js";
 import { findForbiddenStrings } from "../src/pit/evidence.js";
-import { parseTargetConfig, type TargetConfig } from "../src/pit/target.js";
+import { DEFAULT_TARGET_CONFIG, readTargetConfig, verifierEvidenceName } from "../src/pipeline/config.js";
+import type { TargetConfig } from "../src/pit/target.js";
 import { gitExecutable } from "../src/tools/executables.js";
 import { GIT_VERBATIM_ARCHIVE } from "../src/verify/verifier.js";
 import { runDockerCommand } from "../src/verify/docker.js";
@@ -54,6 +57,8 @@ interface Setup {
   readonly contextDir: string;
   readonly logFile: string;
   readonly config: TargetConfig;
+  /** File name inside evidence/ the build is recorded in. */
+  readonly evidenceName: string;
 }
 
 function readSetup(): Setup {
@@ -61,10 +66,11 @@ function readSetup(): Setup {
     options: {
       target: { type: "string" },
       work: { type: "string", default: "verifier-context" },
+      "target-config": { type: "string" },
     },
   });
   if (!values.target) {
-    throw new UsageError("usage: build-verifier-image --target <name> [--work <name>] (names inside GRAVEYARD_WORK_ROOT)");
+    throw new UsageError("usage: build-verifier-image --target <name> [--work <name>] [--target-config <name>] (names inside GRAVEYARD_WORK_ROOT and config/)");
   }
   const root = workRoot();
   mkdirSync(root, { recursive: true });
@@ -74,8 +80,8 @@ function readSetup(): Setup {
   if (!existsSync(join(target, "pom.xml"))) {
     throw new UsageError("--target is not a Maven checkout (no pom.xml)");
   }
-  const config = parseTargetConfig(JSON.parse(readFileSync(join(repositoryRoot(), "config", "target.json"), "utf8")));
-  return { root, target, contextDir, logFile, config };
+  const config = readTargetConfig(repositoryRoot(), values["target-config"] ?? DEFAULT_TARGET_CONFIG);
+  return { root, target, contextDir, logFile, config: config.target, evidenceName: verifierEvidenceName(config.ref.name) };
 }
 
 function git(target: string, args: readonly string[]): Buffer {
@@ -199,8 +205,8 @@ async function main(): Promise<number> {
   if (leaks.length > 0) {
     throw new Error("evidence would contain local absolute paths; not written");
   }
-  writeJsonAtomic(join(repositoryRoot(), "evidence", "verifier-image.json"), evidence);
-  say(`wrote evidence/verifier-image.json for ${tag} (${facts.id})`);
+  writeJsonAtomic(join(repositoryRoot(), "evidence", setup.evidenceName), evidence);
+  say(`wrote evidence/${setup.evidenceName} for ${tag} (${facts.id})`);
   return 0;
 }
 

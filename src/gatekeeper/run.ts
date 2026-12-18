@@ -15,7 +15,8 @@ import { isRecord } from "../json.js";
 import type { LogFields } from "../log/jsonl.js";
 import { parseMutationsXml, type PitMutation } from "../pit/parse.js";
 import { readBaselineFile } from "../pipeline/baseline-step.js";
-import { loadFixedInputs, resolveBaselineTestCount, type FixedInputs } from "../pipeline/config.js";
+import { DEFAULT_TARGET_CONFIG, loadFixedInputs, resolveBaselineTestCount, type FixedInputs, type TargetConfigRef } from "../pipeline/config.js";
+import { checkTargetConfigPin, targetConfigOf } from "../pipeline/crew-config.js";
 import type { CrewSettings, ProviderPair } from "../pipeline/context.js";
 import { CostRecorder } from "../pipeline/costs.js";
 import { COST_FILE, CREW_CONFIG_FILE, type ProviderEnv } from "../pipeline/crew.js";
@@ -41,6 +42,8 @@ export interface GatekeeperOptions {
   readonly stateDir: string;
   readonly workRoot: string;
   readonly targetRepo: string;
+  /** A file name inside config/; must be the one pinned to the campaign (default: the pinned one). */
+  readonly targetConfig?: string | undefined;
   /** Simple or fully qualified class names; empty means every class with accepted tests. */
   readonly classes?: readonly string[];
   /** Read-only: check the fork and print what would be published. */
@@ -101,6 +104,8 @@ interface CrewConfig {
   readonly writerRoundUsd: number;
   readonly triagerModel: string | null;
   readonly auditorModel: string | null;
+  /** The target configuration pinned to the campaign; null for a state directory that recorded none (config/target.json). */
+  readonly targetConfig: TargetConfigRef | null;
 }
 
 function numberField(o: Record<string, unknown>, key: string, fallback: number): number {
@@ -123,6 +128,7 @@ export function readCrewConfig(stateDir: string): CrewConfig {
     writerRoundUsd: numberField(parsed, "writerRoundUsd", 0.75),
     triagerModel: typeof parsed["triagerModel"] === "string" ? parsed["triagerModel"] : null,
     auditorModel: typeof parsed["auditorModel"] === "string" ? parsed["auditorModel"] : null,
+    targetConfig: targetConfigOf(parsed),
   };
 }
 
@@ -226,21 +232,29 @@ async function dryRun(options: GatekeeperOptions, fixed: FixedInputs, crew: Crew
   }
 }
 
+/** The configuration to load: the one asked for, else the one pinned to the campaign, else config/target.json. */
+function targetConfigName(options: GatekeeperOptions, crew: CrewConfig): string {
+  return options.targetConfig ?? crew.targetConfig?.name ?? DEFAULT_TARGET_CONFIG;
+}
+
 /** Runs (or resumes) the Gatekeeper over the campaign of a state directory. */
 export async function runGatekeeper(options: GatekeeperOptions): Promise<GatekeeperRun> {
   const env = options.env ?? process.env;
-  const fixed = options.fixed ?? loadFixedInputs();
   const crew = readCrewConfig(options.stateDir);
+  const fixed = options.fixed ?? loadFixedInputs(undefined, targetConfigName(options, crew));
+  checkTargetConfigPin(crew.targetConfig, fixed.targetConfig, true);
   if (options.dryRun === true) return dryRun(options, fixed, crew, env);
   const config = gatekeeperConfig(fixed.target);
   const { github, token } = githubOf(options, fixed, env, options.publisher === undefined);
   const settings = settingsOf(options, fixed, crew, env);
   const baselineMutations: readonly PitMutation[] = parseMutationsXml(baselineText(options, crew.campaign)).mutations;
   const store = OutcomesStore.open(join(options.stateDir, LEDGER_FILE));
-  const costLedger = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: crew.limitUsd });
+  let opened: CostLedger | undefined;
   const holder: { log: ((event: string, fields: LogFields, item?: string) => void) | undefined } = { log: undefined };
   const logFn = (event: string, fields: LogFields, item?: string): void => holder.log?.(event, fields, item);
   try {
+    // Opened inside the try so a failure here still closes the store (an open handle blocks cleanup on Windows).
+    const costLedger = (opened = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: crew.limitUsd }));
     const costs = new CostRecorder(costLedger, store, logFn);
     const now = options.now ?? (() => new Date());
     const publisher =
@@ -285,6 +299,9 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
       stateDir: options.stateDir,
       runtime: gatekeeperRuntime(deps),
       onlyListed: true,
+      // A class that fails (a stale SonarQube analysis, a lost connection) keeps its failed status so the next run resumes
+      // it at that step; an immediate second attempt would only wait again and then park the class for good.
+      retryFailed: false,
       ...(options.leaseTtlMs === undefined ? {} : { leaseTtlMs: options.leaseTtlMs }),
       prepare: async (campaignEnv) => {
         store.bindFence(campaignEnv.fence);
@@ -303,8 +320,11 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
     return { summary, campaign, dryRun: null };
   } finally {
     holder.log = undefined;
-    store.close();
-    costLedger.close();
+    try {
+      store.close();
+    } finally {
+      opened?.close();
+    }
   }
 }
 

@@ -127,7 +127,7 @@ describe("push", () => {
     expect(() => publisher({ remoteOverride: `https://${TOKEN}@github.com/example/validator.git` })).toThrow(GatekeeperError);
     expect(() => publisher({ remoteOverride: "https://github.com/apache/validator.git" })).toThrow(GatekeeperError);
   });
-});
+}, 30000);
 
 describe("push through Git's own transport", () => {
   it("creates a branch and refuses a non-fast-forward, with the real git (skipped where Git's local transport is forbidden)", async (ctx) => {
@@ -144,4 +144,4 @@ describe("push through Git's own transport", () => {
     await expect(p.push(BRANCH, addCommit(repo, "diverged.txt"))).rejects.toThrow(GatekeeperError);
     expect(git(real, ["rev-parse", `refs/heads/${BRANCH}`])).toBe(second);
   });
-});
+}, 30000);

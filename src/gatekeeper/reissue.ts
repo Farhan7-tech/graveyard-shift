@@ -21,6 +21,7 @@ import {
 } from "../certificate/certificate.js";
 import type { AuditVerdict, Candidate, Cluster, VerifyVerdict } from "../contracts.js";
 import { isRecord } from "../json.js";
+import { reproductionInputs } from "../pipeline/certify-step.js";
 import { patchBetween } from "../pipeline/git.js";
 import { toRef } from "../pipeline/plan.js";
 import { readPhaseFile } from "../pipeline/verify-step.js";
@@ -138,6 +139,7 @@ async function certificateInput(ctx: ItemContext, deps: GatekeeperDeps, issue: I
       junitPlugin: s.verifier.junitPlugin,
       mutators: s.verifier.mutators,
       commands: verifierCommands(deps, candidate, state.className),
+      ...reproductionInputs(s.target),
     },
     dockerfile: s.verifier.dockerfile,
     jobScript: s.verifier.jobScript,

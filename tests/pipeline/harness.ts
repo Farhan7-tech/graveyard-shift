@@ -278,6 +278,7 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
   const stateDir = join(root, "state");
 
   const fixed: FixedInputs = {
+    targetConfig: { name: "target.json", sha256: "a".repeat(64) },
     target: parseTargetConfig({
       repository: "https://github.com/example/validator",
       upstream: "https://github.com/apache/validator",

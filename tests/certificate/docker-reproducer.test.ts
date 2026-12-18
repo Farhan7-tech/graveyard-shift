@@ -202,6 +202,9 @@ function harness(options: Options = {}): Harness {
       maven: "3.9.9",
       commonsTextVersion: "1.11.0",
       commonsLang3Version: "3.14.0",
+      threads: null,
+      targetClasses: null,
+      targetTests: null,
     },
     mutators: "DEFAULTS",
     commands: [],
@@ -316,6 +319,28 @@ describe("docker reproducer", { timeout: 60_000 }, () => {
     expect(notes).toContain("the local configuration has PIT 1.15.0, the certificate recorded 1.31.0");
     expect(notes).toContain("does not record its commons-text");
     expect(notes).toContain("JDK 21 and Maven 3.9.9");
+    // The default request is an older certificate: it records no PIT threads or selection, and the report says so.
+    expect(notes).toContain("does not record its PIT threads, targetClasses and targetTests");
+  });
+
+  it("rebuilds with the PIT threads, targetClasses and targetTests the certificate recorded", async () => {
+    const h = harness();
+    const verifier = { ...h.request.verifier, threads: 3, targetClasses: ["org.other.*", "org.other.Thing"], targetTests: "org.other.*" };
+    const observation = await reproducer(h).reproduce({ ...h.request, verifier });
+    const env = readFileSync(join(h.request.workDir, "verifier-context", "config.env"), "utf8");
+    expect(env).toContain("THREADS='3'");
+    expect(env).toContain("TARGET_CLASSES='org.other.*,org.other.Thing'");
+    expect(env).toContain("TARGET_TESTS='org.other.*'");
+    const notes = (observation.notes ?? []).join("\n");
+    expect(notes).toContain("the local configuration has PIT threads 2, the certificate recorded 3");
+    expect(notes).toContain("targetClasses org.example.Calc, the certificate recorded org.other.*,org.other.Thing");
+    expect(notes).not.toContain("does not record its PIT threads");
+  });
+
+  it("refuses a recorded selection that is not a valid configuration value", async () => {
+    const h = harness();
+    const verifier = { ...h.request.verifier, threads: 3, targetClasses: ["a'b"], targetTests: "org.other.*" };
+    await expect(reproducer(h).reproduce({ ...h.request, verifier })).rejects.toThrow(/not valid/);
   });
 
   it("reports the tree of the final candidate commit next to base + the patch", async () => {

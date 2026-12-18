@@ -5,7 +5,7 @@
 #   systemctl --user daemon-reload
 #   systemctl --user start graveyard-campaign
 # Starting the unit again after any interruption resumes the campaign: the crew is resume-safe, and an automatic restart
-# by Restart=on-failure is a recovery that run.jsonl records as a coordinator restart.
+# by Restart=on-abnormal is a recovery that run.jsonl records as a coordinator restart.
 
 [Unit]
 Description=Graveyard Shift campaign (crew run, gatekeeper, gazette)
@@ -27,7 +27,9 @@ Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=%h/.config/graveyard-shift/secrets.env
 EnvironmentFile=%h/.config/graveyard-shift/campaign.env
 ExecStart=/usr/bin/env bash %h/gs/deploy/vps/run-campaign.sh
-Restart=on-failure
+# Only an abnormal termination (killed by a signal, timeout, watchdog) restarts the unit. A normal end of the run, including
+# a crew whose items failed or were parked (exit 1, still followed by the gatekeeper and the gazette), does not.
+Restart=on-abnormal
 RestartSec=60
 # Stop: SIGTERM to the main process first, then to the rest of the control group; SIGKILL after TimeoutStopSec.
 KillMode=mixed

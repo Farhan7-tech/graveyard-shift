@@ -16,10 +16,11 @@ export interface CliIo {
 
 const USAGE = `Usage:
   gatekeeper --state <name> --target <name> [--class <SimpleName>]... [--dry-run]
-             [--baseline <name>] [--baseline-tests <n>] [--allow-missing-references]
+             [--baseline <name>] [--baseline-tests <n>] [--allow-missing-references] [--target-config <name>]
 
 --state and --target are names inside the work root (GRAVEYARD_WORK_ROOT, or .work): the crew's state directory and
 the local clone of the target. GITHUB_TOKEN (a fine-grained token limited to the fork) comes from the environment only.
+--target-config is a file name inside config/ and must be the one pinned to the campaign by "crew run" (default: the pinned one).
 --dry-run reads the fork and prints what would be published; it pushes and opens nothing.
 --baseline names the crew's baseline mutations.xml when the state directory holds no fresh baseline of its own.
 GRAVEYARD_SONAR_TIMEOUT_S (default 1200) is how long to wait for SonarQube to analyse a head.`;
@@ -39,6 +40,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
       options: {
         state: { type: "string" },
         target: { type: "string" },
+        "target-config": { type: "string" },
         class: { type: "string", multiple: true },
         "dry-run": { type: "boolean" },
         baseline: { type: "string" },
@@ -57,6 +59,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
       stateDir: resolveInWorkspace(root, values.state),
       workRoot: root,
       targetRepo: resolveInWorkspace(root, values.target),
+      targetConfig: values["target-config"],
       classes: values.class ?? [],
       dryRun: values["dry-run"] === true,
       baseline: values.baseline,

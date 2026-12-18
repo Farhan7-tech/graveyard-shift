@@ -52,6 +52,10 @@ export interface ReproduceRequest {
     readonly maven: string;
     readonly commonsTextVersion: string | null;
     readonly commonsLang3Version: string | null;
+    /** PIT threads and the class and test selection the certificate recorded; null for certificates that did not record them. */
+    readonly threads: number | null;
+    readonly targetClasses: readonly string[] | null;
+    readonly targetTests: string | null;
   };
   readonly mutators: string;
   /** The exact commands the original verification ran, for the port to run again. */

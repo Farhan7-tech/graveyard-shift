@@ -94,15 +94,15 @@ describe("hard budget", () => {
 
   it("applies the reserve to admission, pins the limit across starts and logs a raise", async () => {
     const h = makeHarness(dir);
-    // The worst case of one item is 3.5 USD (0.25 x 2 + 0.75 + 3 x 0.75): 4 does not leave a reserve of 1.
-    const refused = await h.run({ limit: 1, limitUsd: 4, finishReserveUsd: 1 });
+    // The worst case of one item is 2.75 USD (Writer round reserve 0.50): 3.5 does not leave a reserve of 1.
+    const refused = await h.run({ limit: 1, limitUsd: 3.5, finishReserveUsd: 1 });
     expect(refused.summary.outcomes).toHaveLength(0);
     expect(h.events().filter((e) => e.event === "campaign.stopped")).toHaveLength(1);
-    await expect(h.run({ limit: 1, limitUsd: 9, finishReserveUsd: 1 })).rejects.toThrow(/pinned to --limit-usd 4/);
+    await expect(h.run({ limit: 1, limitUsd: 9, finishReserveUsd: 1 })).rejects.toThrow(/pinned to --limit-usd 3.5/);
     await expect(h.run({ limit: 1, limitUsd: 3, raiseLimit: true })).rejects.toThrow(/only raises/);
     const raised = await h.run({ limit: 1, limitUsd: 9, raiseLimit: true, finishReserveUsd: 1 });
     expect(raised.summary.outcomes[0]?.outcome).toBe("completed");
-    expect(h.events().find((e) => e.event === "limit.raised")).toMatchObject({ from_usd: 4, to_usd: 9 });
+    expect(h.events().find((e) => e.event === "limit.raised")).toMatchObject({ from_usd: 3.5, to_usd: 9 });
     const status = readCampaignStatus(h.stateDir);
     expect(status.budget?.limitUsd).toBe(9);
   });

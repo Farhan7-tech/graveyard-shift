@@ -63,9 +63,11 @@ Build the isolated verifier image (JDK 21, Maven and PIT exist only inside it). 
 
 ```
 export DOCKER_HOST=unix:///run/user/1001/docker.sock
-npx tsx scripts/build-verifier-image.ts --target commons-validator
+npx tsx scripts/build-verifier-image.ts --target commons-validator --target-config target-campaign.json
 docker image ls graveyard-verifier
 ```
+
+`--target-config` (also accepted by `crew run` and the Gatekeeper) is a file name inside `config/`, never a path; the default is `target.json`, which the existing certificates and benchmarks use. The official campaign covers the whole library with `config/target-campaign.json` (the same as `target.json` except `targetClasses` and `targetTests`, both `org.apache.commons.validator.*`), set as `TARGET_CONFIG` in `campaign.env`. Its image is recorded in `evidence/verifier-image.target-campaign.json` (the default keeps `evidence/verifier-image.json`). The crew pins the name and the sha256 of the file in `crew-config.json` on the first start and refuses a later start, or a Gatekeeper run, with another name or a changed file.
 
 The image is tagged `graveyard-verifier:<12 hex of the content hash of Dockerfile, job.sh and config>`.
 
@@ -77,11 +79,11 @@ systemctl --user stop graveyard-campaign         # stop safely (SIGTERM, then th
 systemctl --user restart graveyard-campaign
 ```
 
-The crew is resume-safe: completed work items are skipped, saved checkpoints are resumed, a step a dead run left open is marked unknown and repeated by itself, and a paid model call is never paid twice. So **recovering after an interruption (a reboot, a crash, a stop) is just starting the unit again.** With `Restart=on-failure` the service manager does this itself after 60 s, at most 5 times an hour (`StartLimitBurst=5`); that automatic restart is a recovery and shows up in `run.jsonl` as another `campaign.started` and in the Gazette's incident report as a restart. If the start limit is reached the unit stays failed: look at the log first, then `systemctl --user reset-failed graveyard-campaign` and start it again.
+The crew is resume-safe: completed work items are skipped, saved checkpoints are resumed, a step a dead run left open is marked unknown and repeated by itself, and a paid model call is never paid twice. So **recovering after an interruption (a reboot, a crash, a stop) is just starting the unit again.** With `Restart=on-abnormal` the service manager does this itself after 60 s when the run ends abnormally (killed by a signal, for example the kernel's OOM killer), at most 5 times an hour (`StartLimitBurst=5`); that automatic restart is a recovery and shows up in `run.jsonl` as another `campaign.started` and in the Gazette's incident report as a restart. If the start limit is reached the unit stays failed: look at the log first, then `systemctl --user reset-failed graveyard-campaign` and start it again.
 
 Only one coordinator may hold a campaign's lease. A second start while one is running waits for the lease and then refuses; it does not corrupt anything.
 
-A normal run is: `crew run`, then `crew gatekeeper` (only if this checkout has it; its failure never fails the run), then the Gazette. The unit's exit code is the crew's.
+A normal run is: `crew run`, then the Gatekeeper (`npx tsx scripts/gatekeeper.ts --state "$STATE" --target "$TARGET" --target-config "$TARGET_CONFIG"`; its failure never fails the run), then the Gazette. A crew exit of 0, or of 1 (some items failed or were parked: a normal end of the pass), is completion: the Gatekeeper and the Gazette still run and the unit ends cleanly without a restart. Exit 2 (usage or configuration) and 3 (the campaign is held by another process) skip the Gatekeeper and leave the unit failed for a person to look at.
 
 ## 5. Watch it
 

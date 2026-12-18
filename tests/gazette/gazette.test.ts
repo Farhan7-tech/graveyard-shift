@@ -147,6 +147,29 @@ describe("escaping", () => {
     expect(markdown).toContain("\\<script\\>alert(1)\\</script\\>");
   });
 
+  it("redacts a secret before escaping: a token whose characters Markdown escapes does not survive", () => {
+    const token = `github_pat_${"q".repeat(40)}`;
+    const bearer = "Bearer abc.def.ghi-jklmnop";
+    const b = new StateBuilder(stateDir);
+    try {
+      populate(b);
+      b.writeGatekeeper({
+        ...GATEKEEPER_SUMMARY,
+        classes: [{ ...GATEKEEPER_SUMMARY.classes[0], blocker: `<b>"${token}"</b> & '${bearer}'` }],
+      });
+    } finally {
+      b.close();
+    }
+    const { html, markdown } = render();
+    // Escaped, the Markdown token reads github\_pat\_qqq...: only a redaction of the raw value catches it.
+    for (const page of [html, markdown]) {
+      expect(page).not.toContain("qqqqqqqq");
+      expect(page).not.toContain("abc.def");
+      expect(page).toContain("REDACTED");
+    }
+    expect(html).toContain("&lt;b&gt;&quot;");
+  });
+
   it("is one self-contained page: no script, no external resource, light and dark, print and responsive", () => {
     fullState();
     const { html } = render();

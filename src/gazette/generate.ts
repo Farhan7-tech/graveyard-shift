@@ -4,10 +4,11 @@
  * rendered before either is written: a failure while reading or rendering leaves the old files untouched.
  */
 import { join, relative, sep } from "node:path";
-import { redactSecrets } from "../env.js";
+import { redactDeep, redactSecrets } from "../env.js";
 import { writeFileAtomic } from "../fs/atomic.js";
 import { buildDocument } from "./build.js";
 import { collectGazetteData, type GazetteOptions } from "./collect.js";
+import type { GazetteDocument } from "./doc.js";
 import { renderHtml } from "./render-html.js";
 import { renderMarkdown } from "./render-markdown.js";
 
@@ -34,8 +35,10 @@ export function hrefBaseOf(outDir: string, stateDir: string): string {
 /** Both pages as text, from the state; nothing is written. */
 export function renderGazette(options: GenerateOptions): GazetteFiles {
   const outDir = options.outDir ?? options.stateDir;
-  const doc = buildDocument(collectGazetteData(options), hrefBaseOf(outDir, options.stateDir));
-  // A last defence: model text or a log line may have carried a secret-shaped string past earlier redaction.
+  // Redact every raw text value (spans, labels, captions, titles, hrefs) before rendering: once the renderers have
+  // escaped it (Markdown turns "_" into "\_"), a secret no longer has the shape the patterns look for.
+  const doc = redactDeep(buildDocument(collectGazetteData(options), hrefBaseOf(outDir, options.stateDir))) as GazetteDocument;
+  // The second check: the rendered output is scanned again for anything the walk could not see.
   return { html: redactSecrets(renderHtml(doc)), markdown: redactSecrets(renderMarkdown(doc)) };
 }
 

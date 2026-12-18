@@ -153,6 +153,11 @@ export interface CertificateVerifier {
   readonly commonsTextVersion?: string;
   /** Version of commons-lang3 the verifier image was built with. Absent in certificates made before it was recorded. */
   readonly commonsLang3Version?: string;
+  /** PIT threads the verification ran with. Absent in certificates made before reproduction inputs were recorded. */
+  readonly threads?: number;
+  /** PIT targetClasses and targetTests the verification ran with. Absent in older certificates. */
+  readonly targetClasses?: readonly string[];
+  readonly targetTests?: string;
 }
 
 export interface CertificateBody {
@@ -259,6 +264,9 @@ export interface CertificateInput {
     readonly commands: readonly string[];
     readonly commonsTextVersion?: string;
     readonly commonsLang3Version?: string;
+    readonly threads?: number;
+    readonly targetClasses?: readonly string[];
+    readonly targetTests?: string;
   };
   readonly dockerfile: string;
   readonly jobScript: string;
@@ -860,6 +868,9 @@ export function buildCertificate(input: CertificateInput): BuiltCertificate {
       commands: [...input.verifier.commands],
       ...(input.verifier.commonsTextVersion === undefined ? {} : { commonsTextVersion: input.verifier.commonsTextVersion }),
       ...(input.verifier.commonsLang3Version === undefined ? {} : { commonsLang3Version: input.verifier.commonsLang3Version }),
+      ...(input.verifier.threads === undefined ? {} : { threads: input.verifier.threads }),
+      ...(input.verifier.targetClasses === undefined ? {} : { targetClasses: [...input.verifier.targetClasses] }),
+      ...(input.verifier.targetTests === undefined ? {} : { targetTests: input.verifier.targetTests }),
     },
     claimed,
     remaining,
@@ -1271,7 +1282,7 @@ function readVerifier(value: unknown, path: string): CertificateVerifier {
     value,
     path,
     ["imageId", "baseImageDigest", "dockerfileSha256", "jobSha256", "jdk", "maven", "pit", "junitPlugin", "mutators", "commands"],
-    ["commonsTextVersion", "commonsLang3Version"],
+    ["commonsTextVersion", "commonsLang3Version", "threads", "targetClasses", "targetTests"],
   );
   const commands = list(o["commands"], `${path}.commands`, (v, p) => str(v, p));
   if (commands.length === 0) bad(`${path}.commands`, "must not be empty");
@@ -1288,6 +1299,9 @@ function readVerifier(value: unknown, path: string): CertificateVerifier {
     commands,
     ...(Object.hasOwn(o, "commonsTextVersion") ? { commonsTextVersion: str(o["commonsTextVersion"], `${path}.commonsTextVersion`) } : {}),
     ...(Object.hasOwn(o, "commonsLang3Version") ? { commonsLang3Version: str(o["commonsLang3Version"], `${path}.commonsLang3Version`) } : {}),
+    ...(Object.hasOwn(o, "threads") ? { threads: int(o["threads"], `${path}.threads`, 1) } : {}),
+    ...(Object.hasOwn(o, "targetClasses") ? { targetClasses: list(o["targetClasses"], `${path}.targetClasses`, (v, p) => str(v, p)) } : {}),
+    ...(Object.hasOwn(o, "targetTests") ? { targetTests: str(o["targetTests"], `${path}.targetTests`) } : {}),
   };
 }
 

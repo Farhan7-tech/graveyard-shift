@@ -24,7 +24,7 @@ import { FRESH_BASELINE, readBaselineFile, runFreshBaseline } from "./baseline-s
 import { loadFixedInputs, resolveBaselineTestCount, type FixedInputs } from "./config.js";
 import type { ClusterPayload, CrewDeps, CrewSettings, ProviderPair } from "./context.js";
 import { removeCampaignContainers, type DockerCommand } from "./container-names.js";
-import { CREW_CONFIG_FILE, readCrewConfig } from "./crew-config.js";
+import { checkTargetConfigPin, CREW_CONFIG_FILE, readCrewConfig } from "./crew-config.js";
 import { CostRecorder } from "./costs.js";
 import { CrewLog } from "./crew-log.js";
 import { OutcomesStore } from "./outcomes.js";
@@ -46,6 +46,8 @@ export interface CrewOptions {
   readonly cluster?: string | undefined;
   readonly limit?: number | undefined;
   readonly limitUsd: number;
+  /** A file name inside config/ (default target.json); pinned to the campaign with its sha256 on the first start. */
+  readonly targetConfig?: string | undefined;
   /** Allows a start with a higher limit than the one pinned to the campaign; recorded in the log. */
   readonly raiseLimit?: boolean;
   /** Retry failed items once at the end of the pass, then park them (default true). */
@@ -211,19 +213,22 @@ export interface CrewRun {
 
 /** Runs (or resumes) a campaign. */
 export async function runCrew(options: CrewOptions): Promise<CrewRun> {
-  const fixed = options.fixed ?? loadFixedInputs();
+  const fixed = options.fixed ?? loadFixedInputs(undefined, options.targetConfig);
   const settings = resolveSettings(options, fixed);
   const print = options.out ?? ((line: string) => console.log(line));
   mkdirSync(options.stateDir, { recursive: true });
   const processEnv = options.env ?? process.env;
   const pinned = readCrewConfig(options.stateDir);
+  checkTargetConfigPin(pinned?.targetConfig ?? null, fixed.targetConfig, pinned !== undefined);
   const limit = decideLimit(pinned?.limitUsd ?? null, options.limitUsd, options.raiseLimit === true);
   const finishReserveUsd = options.finishReserveUsd ?? finishReserveFromEnv(processEnv);
   const holder: { log: CrewLog | undefined } = { log: undefined };
   const logFn = (event: string, fields: LogFields, item?: string): void => holder.log?.append(event, fields, item);
   const store = OutcomesStore.open(join(options.stateDir, LEDGER_FILE));
-  const costLedger = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: limit.limitUsd });
+  let opened: CostLedger | undefined;
   try {
+    // Opened inside the try so a failure here still closes the store (an open handle blocks cleanup on Windows).
+    const costLedger = (opened = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: limit.limitUsd }));
     if ((options.openingUsd ?? 0) > 0 && costLedger.summary().openingUsd === 0) {
       costLedger.recordOpening(`campaign-${options.campaign}`, options.openingUsd ?? 0, "spend before this campaign");
     }
@@ -254,6 +259,7 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
       campaign: options.campaign,
       limitUsd: limit.limitUsd,
       startedAt: pinned?.startedAt ?? (options.now ?? (() => new Date()))().toISOString(),
+      targetConfig: fixed.targetConfig,
       finishReserveUsd,
       openingUsd: options.openingUsd ?? 0,
       maxRounds: settings.maxRounds,
@@ -307,8 +313,11 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
     return { summary, report: reportOf(store, options.campaign, costLedger) };
   } finally {
     holder.log = undefined;
-    store.close();
-    costLedger.close();
+    try {
+      store.close();
+    } finally {
+      opened?.close();
+    }
   }
 }
 

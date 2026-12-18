@@ -28,11 +28,14 @@ const USAGE = `Usage:
            [--opening-usd <n>] [--class <SimpleName>]... [--cluster <id>] [--limit <n>] [--max-rounds <1-3>]
            [--baseline-tests <n>] [--allow-missing-references] [--hold <step>:<point>[:<cluster id>]]
            [--triage-call-usd <n>] [--audit-call-usd <n>] [--writer-round-usd <n>] [--raise-limit]
+           [--target-config <name>]
   crew status --state <name>
   crew report --state <name> [--format json|markdown|both]
 
 --state, --target and --baseline are names inside the work root (GRAVEYARD_WORK_ROOT, or .work). --baseline names a
 PIT mutations.xml (or a directory holding mutations.xml or pit/mutations.xml), or "fresh" to run the container baseline phase.
+--target-config is a file name inside config/ (default target.json), never a path. Its name and sha256 are pinned to the campaign in
+crew-config.json on the first start; a later start with another name or a changed file is refused.
 --triage-call-usd (default 0.25) and --audit-call-usd (default 0.75) are the hard cap of one Triager call and of the Auditor's
 call; --writer-round-usd (default 0.75) is the cap of one Writer round. The worst case of one item is computed from them. A call
 that reaches its cap is an error, and its real cost is recorded.
@@ -85,6 +88,7 @@ async function runCommand(values: Record<string, string | string[] | boolean | u
     cluster: text("cluster"),
     limit,
     limitUsd,
+    targetConfig: text("target-config"),
     ...(values["raise-limit"] === true ? { raiseLimit: true } : {}),
     ...(openingUsd === undefined ? {} : { openingUsd }),
     ...(maxRounds === undefined ? {} : { maxRounds }),
@@ -158,6 +162,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
         cluster: { type: "string" },
         limit: { type: "string" },
         "limit-usd": { type: "string" },
+        "target-config": { type: "string" },
         "opening-usd": { type: "string" },
         "max-rounds": { type: "string" },
         "baseline-tests": { type: "string" },

@@ -2,6 +2,7 @@
  * Loads the crew's fixed inputs from the repository: the target, the locked reference sources, the verifier image
  * evidence and the baseline test count. Every missing or malformed piece is an error: nothing is guessed.
  */
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,25 +39,61 @@ function field(value: unknown, path: readonly string[]): string {
   return current;
 }
 
+/** The target configuration a campaign uses. The default is the one the existing certificates and benchmarks were made with. */
+export const DEFAULT_TARGET_CONFIG = "target.json";
+
+const TARGET_CONFIG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*\.json$/;
+
+/** Which configuration file was chosen and what it held: the name inside config/ and the sha256 of its text (LF endings). */
+export interface TargetConfigRef {
+  readonly name: string;
+  readonly sha256: string;
+}
+
+/** A target configuration is a file name inside config/, never a path. */
+export function checkTargetConfigName(name: string): string {
+  if (!TARGET_CONFIG_NAME.test(name)) {
+    throw new CrewConfigError(`--target-config must be the name of a .json file inside config/ (letters, digits, '_' and '-'), got "${name}".`);
+  }
+  return name;
+}
+
+/** The verifier-image evidence of a configuration: the default one keeps evidence/verifier-image.json. */
+export function verifierEvidenceName(configName: string): string {
+  const name = checkTargetConfigName(configName);
+  return name === DEFAULT_TARGET_CONFIG ? "verifier-image.json" : `verifier-image.${name}`;
+}
+
+/** Reads and validates config/<name>; returns the target and the reference that pins it. */
+export function readTargetConfig(root: string, name: string = DEFAULT_TARGET_CONFIG): { target: TargetConfig; ref: TargetConfigRef } {
+  const file = join(root, "config", checkTargetConfigName(name));
+  if (!existsSync(file)) throw new CrewConfigError(`${file} does not exist.`);
+  const text = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+  const target = parseTargetConfig(readJson(file));
+  return { target, ref: { name, sha256: createHash("sha256").update(text).digest("hex") } };
+}
+
 export interface FixedInputs {
   readonly target: TargetConfig;
+  readonly targetConfig: TargetConfigRef;
   readonly sources: SourcesConfig;
   readonly lock: SourcesLock;
   readonly verifier: VerifierFacts;
 }
 
-export function loadFixedInputs(root: string = repositoryRoot()): FixedInputs {
-  const target = parseTargetConfig(readJson(join(root, "config", "target.json")));
+export function loadFixedInputs(root: string = repositoryRoot(), targetConfigName: string = DEFAULT_TARGET_CONFIG): FixedInputs {
+  const { target, ref } = readTargetConfig(root, targetConfigName);
   const sources = parseSourcesConfig(readJson(join(root, "config", "sources.json")));
   const lock = parseSourcesLock(readJson(join(root, "config", "sources.lock.json")));
-  const evidence = readJson(join(root, "evidence", "verifier-image.json"));
+  const evidence = readJson(join(root, "evidence", verifierEvidenceName(ref.name)));
   const dockerfile = join(root, "docker", "verifier", "Dockerfile");
   const job = join(root, "docker", "verifier", "job.sh");
   if (!existsSync(dockerfile) || !existsSync(job)) throw new CrewConfigError("docker/verifier/Dockerfile and job.sh are required.");
   const baseCommit = field(evidence, ["versions", "base_commit"]);
-  if (baseCommit !== target.baseCommit) throw new CrewConfigError("The verifier image was built for another base commit than config/target.json names.");
+  if (baseCommit !== target.baseCommit) throw new CrewConfigError(`The verifier image was built for another base commit than config/${ref.name} names.`);
   return {
     target,
+    targetConfig: ref,
     sources,
     lock,
     verifier: {

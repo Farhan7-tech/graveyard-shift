@@ -414,6 +414,23 @@ describe("provisional flag and rendering", () => {
     expect(parseCertificate(JSON.parse(certificateJson(withDeps.document))).ok).toBe(true);
   });
 
+  it("records what reproduction needs: PIT threads, targetClasses and targetTests, covered by the certificate id", () => {
+    const base = makeInput();
+    const plain = buildCertificate(base);
+    expect(plain.document.body.verifier).not.toHaveProperty("threads");
+    expect(plain.document.body.verifier).not.toHaveProperty("targetClasses");
+    const recorded = { ...base.verifier, commonsTextVersion: "1.14.0", commonsLang3Version: "3.18.0", threads: 4, targetClasses: ["org.example.*"], targetTests: "org.example.*" };
+    const built = buildCertificate({ ...base, verifier: recorded });
+    expect(built.document.body.verifier).toMatchObject({ threads: 4, targetClasses: ["org.example.*"], targetTests: "org.example.*" });
+    expect(built.certificateId).not.toBe(plain.certificateId);
+    const parsed = parseCertificate(JSON.parse(certificateJson(built.document)));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(parsed.value.body.verifier).toMatchObject({ threads: 4, targetClasses: ["org.example.*"], targetTests: "org.example.*" });
+    const bad = JSON.parse(certificateJson(built.document)) as Record<string, any>;
+    bad["body"].verifier.threads = 0;
+    expect(parseCertificate(bad).ok).toBe(false);
+  });
+
   it("lists claimed and remaining mutations and the replay command", () => {
     const { markdown } = buildCertificate(makeInput());
     expect(markdown).toContain("## Claimed mutations");

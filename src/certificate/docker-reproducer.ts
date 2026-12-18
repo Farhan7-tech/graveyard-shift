@@ -20,7 +20,7 @@ import { promisify } from "node:util";
 import { compareCodeUnits } from "../compare.js";
 import { resolveInWorkspace } from "../fs/workspace.js";
 import { parseMutationsXml, pitReportProblem, PitParseError } from "../pit/parse.js";
-import type { TargetConfig } from "../pit/target.js";
+import { parseTargetConfig, type TargetConfig } from "../pit/target.js";
 import { gitExecutable } from "../tools/executables.js";
 import {
   fileOf,
@@ -295,6 +295,9 @@ function differences(local: TargetConfig, request: ReproduceRequest): string[] {
     ["mutators", local.mutators, request.mutators],
     ["commons-text", local.commonsTextVersion, v.commonsTextVersion ?? local.commonsTextVersion],
     ["commons-lang3", local.commonsLang3Version, v.commonsLang3Version ?? local.commonsLang3Version],
+    ["PIT threads", String(local.threads), String(v.threads ?? local.threads)],
+    ["targetClasses", local.targetClasses.join(","), (v.targetClasses ?? local.targetClasses).join(",")],
+    ["targetTests", local.targetTests, v.targetTests ?? local.targetTests],
   ];
   return pairs
     .filter(([, localValue, recorded]) => localValue !== recorded)
@@ -302,8 +305,9 @@ function differences(local: TargetConfig, request: ReproduceRequest): string[] {
 }
 
 /**
- * The configuration an image is rebuilt with: the local one for what the certificate does not record (threads, test
- * and class selection), the CERTIFICATE's values for what it records. JDK and Maven come from the digest-pinned base
+ * The configuration an image is rebuilt with: the CERTIFICATE's values for what it records (tool versions, commons-text
+ * and commons-lang3, PIT threads, targetClasses and targetTests), the local configuration only for what an older
+ * certificate does not record, and the notes say so. JDK and Maven come from the digest-pinned base
  * image of the archived Dockerfile, which is checked against the recorded digest before anything is built.
  */
 export function recordedConfig(local: TargetConfig, request: ReproduceRequest): RecordedConfig {
@@ -311,6 +315,9 @@ export function recordedConfig(local: TargetConfig, request: ReproduceRequest): 
   const notes = differences(local, request).map((d) => `${d}; the recorded value is used`);
   if (v.commonsTextVersion === null || v.commonsLang3Version === null) {
     notes.push("the certificate does not record its commons-text and commons-lang3 versions; the local configuration's were used for those");
+  }
+  if (v.threads === null || v.targetClasses === null || v.targetTests === null) {
+    notes.push("the certificate does not record its PIT threads, targetClasses and targetTests (an older certificate); the local configuration's were used for those");
   }
   notes.push(`JDK ${v.jdk} and Maven ${v.maven} are those of the base image ${v.baseImageDigest}, pinned by the archived Dockerfile`);
   const config: TargetConfig = {
@@ -320,9 +327,21 @@ export function recordedConfig(local: TargetConfig, request: ReproduceRequest): 
     pitJunit5PluginVersion: v.junitPluginVersion,
     commonsTextVersion: v.commonsTextVersion ?? local.commonsTextVersion,
     commonsLang3Version: v.commonsLang3Version ?? local.commonsLang3Version,
+    threads: v.threads ?? local.threads,
+    targetClasses: v.targetClasses ?? local.targetClasses,
+    targetTests: v.targetTests ?? local.targetTests,
     mutators: request.mutators,
   };
-  return { config, notes };
+  return { config: validatedConfig(config), notes };
+}
+
+/** Recorded values come from the certificate, so they pass the same strict checks as config/target.json before any build. */
+function validatedConfig(config: TargetConfig): TargetConfig {
+  try {
+    return parseTargetConfig(config);
+  } catch (error) {
+    throw new Error(`the certificate records a verifier configuration that is not valid: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
 }
 
 async function lookUp(docker: DockerCommand, reference: string): ReturnType<typeof findImage> {

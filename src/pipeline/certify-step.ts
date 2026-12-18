@@ -18,6 +18,7 @@ import {
   type CertificateInput,
 } from "../certificate/certificate.js";
 import type { JsonObject } from "../json.js";
+import type { TargetConfig } from "../pit/target.js";
 import { dockerRunArgv } from "../verify/docker.js";
 import { GitRepo, reconcileRef } from "../workflow/git-ref.js";
 import { ParkedError } from "../workflow/item-workflow.js";
@@ -28,6 +29,17 @@ import { toJson } from "./nodes.js";
 import { toRef } from "./plan.js";
 import { candidateStaleReason, classHead } from "./staleness.js";
 import { readPhaseFile } from "./verify-step.js";
+
+/** What reproduction needs and the certificate records, so it never has to read the local configuration (newer certificates). */
+export function reproductionInputs(target: TargetConfig): Pick<CertificateInput["verifier"], "commonsTextVersion" | "commonsLang3Version" | "threads" | "targetClasses" | "targetTests"> {
+  return {
+    commonsTextVersion: target.commonsTextVersion,
+    commonsLang3Version: target.commonsLang3Version,
+    threads: target.threads,
+    targetClasses: [...target.targetClasses],
+    targetTests: target.targetTests,
+  };
+}
 
 function baselineEntries(deps: CrewDeps, className: string): BaselineEntry[] {
   return deps.baselineMutations
@@ -139,6 +151,7 @@ export async function certifyNode(ctx: ItemContext, deps: CrewDeps): Promise<Jso
         junitPlugin: s.verifier.junitPlugin,
         mutators: s.verifier.mutators,
         commands: verifierCommands(deps, candidate, cluster),
+        ...reproductionInputs(s.target),
       },
       dockerfile: s.verifier.dockerfile,
       jobScript: s.verifier.jobScript,
