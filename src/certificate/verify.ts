@@ -24,6 +24,7 @@ import {
   BASELINE_CLASS_SCHEMA,
   CERTIFICATE_FILE,
   CERTIFICATE_MARKDOWN,
+  MARKDOWN_RULE,
   ORIGINAL_RUN_COUNT,
   certificateIdOf,
   inspectPatch,
@@ -31,6 +32,7 @@ import {
   isTestSourcePath,
   parseCertificate,
   patchProblems,
+  renderMarkdown,
   sha256Of,
   sourceContainsQuote,
   type CertificateAssertion,
@@ -58,6 +60,10 @@ export interface VerificationReport {
   readonly integrity: SectionResult;
   readonly reproduced: SectionResult;
   readonly external: SectionResult;
+  /** True only when REPRODUCED showed that the tree of the final candidate commit equals base + the archived patch. */
+  readonly finalCommitVerified: boolean;
+  /** The commit the recorded SonarQube result analysed, or null when there is no recorded result. */
+  readonly externalHead: string | null;
   /** 0 only when INTEGRITY and REPRODUCED passed (INTEGRITY alone with `integrityOnly`). */
   readonly exitCode: 0 | 1;
 }
@@ -69,6 +75,11 @@ export interface VerifyOptions {
   readonly workDir: string | null;
   /** A local clone of the target to reuse, or null for a fresh clone. */
   readonly existingClone: string | null;
+  /**
+   * The certificate_id the caller trusts (obtained somewhere other than the archive). A certificate whose id differs
+   * fails INTEGRITY: a forged body can always be re-hashed to a self-consistent id.
+   */
+  readonly expectId?: string | null;
 }
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
@@ -281,11 +292,61 @@ function checkAuditFile(ctx: IntegrityContext): void {
   const { audit } = ctx.doc.body;
   const same =
     parsed.model === audit.model &&
+    parsed.label === audit.label &&
     parsed.candidateSha256 === audit.candidateSha256 &&
     parsed.overall === audit.overall &&
-    canonicalize(parsed.assertions.map((a) => [a.assertionId, a.disposition, a.expected, a.code, a.unsourcedFacts])) ===
-      canonicalize(audit.assertions.map((a) => [a.assertionId, a.disposition, a.expected, a.code, a.unsourcedFacts ?? []]));
-  if (!same) fail(ctx, "audit.json differs from the audit recorded in the body");
+    parsed.failClosedReason === audit.failClosedReason &&
+    canonicalize(parsed.assertions.map(auditEntry)) === canonicalize(audit.assertions.map(auditEntry));
+  if (!same) fail(ctx, "audit.json differs from the audit recorded in the body (assertions, quotes, dispositions or explanations)");
+}
+
+interface AuditEntryShape {
+  readonly assertionId: string;
+  readonly line: number;
+  readonly code: string;
+  readonly expected: string;
+  readonly explanation: string;
+  readonly disposition: string;
+  readonly unsourcedFacts?: readonly string[];
+  readonly quotes: ReadonlyArray<{ sourceId: string; sourceKind: string; quote: string; location: string; verified: boolean }>;
+}
+
+/** Everything an audit entry says, in the one shape the archive file and the body are compared in. */
+function auditEntry(a: AuditEntryShape): unknown {
+  return [
+    a.assertionId,
+    a.line,
+    a.code,
+    a.expected,
+    a.explanation,
+    a.disposition,
+    a.unsourcedFacts ?? [],
+    a.quotes.map((q) => [q.sourceId, q.sourceKind, q.quote, q.location, q.verified]),
+  ];
+}
+
+/**
+ * certificate.md must be exactly the rendering of certificate.json. A certificate made before the rule was recorded is
+ * not compared, and the report says so instead of passing it silently.
+ */
+function checkMarkdown(ctx: IntegrityContext): void {
+  const rule = ctx.doc.body.markdownRule;
+  if (rule === undefined) {
+    ctx.confirmed.push(`${CERTIFICATE_MARKDOWN}: not checked for this certificate version (it records no markdown rule)`);
+    return;
+  }
+  if (rule !== MARKDOWN_RULE) {
+    fail(ctx, `${CERTIFICATE_MARKDOWN}: the certificate records markdown rule ${rule}, which this verifier does not know (${MARKDOWN_RULE})`);
+    return;
+  }
+  const read = readArchiveFile(ctx.certDir, CERTIFICATE_MARKDOWN);
+  if (!read.ok) {
+    fail(ctx, read.error);
+  } else if (read.data.toString("utf8") !== renderMarkdown(ctx.doc)) {
+    fail(ctx, `${CERTIFICATE_MARKDOWN} changed: it is not the rendering of certificate.json (rule ${MARKDOWN_RULE})`);
+  } else {
+    ctx.confirmed.push(`${CERTIFICATE_MARKDOWN} is byte for byte the rendering of certificate.json (rule ${MARKDOWN_RULE})`);
+  }
 }
 
 function parseAuditJson(raw: string): AuditVerdict | string {
@@ -413,6 +474,7 @@ export function verifyIntegrity(certDir: string, doc: CertificateFile): SectionR
   checkPatchFile(ctx);
   checkQuotes(ctx);
   checkAuditFile(ctx);
+  checkMarkdown(ctx);
   checkMutationClaims(ctx);
   checkPitArchive(ctx);
   checkBaselineArchive(ctx);
@@ -441,6 +503,11 @@ function compareEnvironment(doc: CertificateFile, obs: ReproduceObservation): st
     problems.push(`the patch changed [${obs.changedFiles.join(", ")}], expected only ${body.test.path}`);
   }
   if (obs.patchedTestSha256 !== body.test.sha256) problems.push("the patched test file does not have the recorded sha256");
+  if (obs.finalCandidateTreeHash !== null && obs.finalCandidateTreeHash !== obs.patchedTreeHash) {
+    problems.push(
+      `the tree of final candidate commit ${body.target.finalCandidateCommit} is ${obs.finalCandidateTreeHash}, but base + the archived patch gives ${obs.patchedTreeHash}`,
+    );
+  }
   if (!obs.imageRebuilt && obs.imageId !== body.verifier.imageId) {
     problems.push(`verifier image is ${obs.imageId}, the certificate says ${body.verifier.imageId}`);
   }
@@ -507,7 +574,12 @@ function buildRequest(certDir: string, doc: CertificateFile, options: VerifyOpti
   const archived = (path: string): string => resolveInWorkspace(certDir, path);
   return {
     workDir,
-    target: { repository: body.target.repository, baseCommit: body.target.baseCommit, existingClone: options.existingClone },
+    target: {
+      repository: body.target.repository,
+      baseCommit: body.target.baseCommit,
+      existingClone: options.existingClone,
+      finalCandidateCommit: body.target.finalCandidateCommit,
+    },
     patchPath: archived(body.patch.artifact),
     testPath: body.test.path,
     targetClass: body.cluster.className,
@@ -517,6 +589,12 @@ function buildRequest(certDir: string, doc: CertificateFile, options: VerifyOpti
       jobScriptPath: archived(ARTIFACT_PATHS.job),
       imageId: body.verifier.imageId,
       baseImageDigest: body.verifier.baseImageDigest,
+      pitVersion: body.verifier.pit,
+      junitPluginVersion: body.verifier.junitPlugin,
+      jdk: body.verifier.jdk,
+      maven: body.verifier.maven,
+      commonsTextVersion: body.verifier.commonsTextVersion ?? null,
+      commonsLang3Version: body.verifier.commonsLang3Version ?? null,
     },
     mutators: body.verifier.mutators,
     commands: body.verifier.commands,
@@ -530,37 +608,61 @@ function buildRequest(certDir: string, doc: CertificateFile, options: VerifyOpti
   };
 }
 
-async function verifyReproduced(certDir: string, doc: CertificateFile, options: VerifyOptions): Promise<SectionResult> {
+interface ReproducedResult {
+  readonly result: SectionResult;
+  /** The tree of the final candidate commit was obtained and equals base + the archived patch. */
+  readonly finalCommitVerified: boolean;
+}
+
+function unverified(result: SectionResult): ReproducedResult {
+  return { result, finalCommitVerified: false };
+}
+
+function treeLine(doc: CertificateFile, obs: ReproduceObservation): string {
+  const commit = doc.body.target.finalCandidateCommit;
+  if (obs.finalCandidateTreeHash === null) {
+    return `final candidate commit ${commit} could not be obtained, so its tree was NOT compared with base + patch: the certificate is not treated as final`;
+  }
+  return `final candidate commit ${commit} has tree ${obs.finalCandidateTreeHash}, equal to base + the archived patch`;
+}
+
+function reproducedLines(doc: CertificateFile, observation: ReproduceObservation): string[] {
+  return [
+    `production tree ${observation.productionTreeHash} unchanged by the patch; only ${doc.body.test.path} changed`,
+    treeLine(doc, observation),
+    `original phase passed: ${observation.original.testsRun} test(s), no failure, error or skip`,
+    `${doc.body.claimed.length} claimed and ${(doc.body.additionalKills ?? []).length} additional mutation(s) KILLED by the new test; ${doc.body.cluster.className} baseline statuses reproduced`,
+    observation.imageRebuilt ? "verifier image was rebuilt from the archived Dockerfile (its id may differ from the recorded one)" : `verifier image ${observation.imageId} reused`,
+    ...(observation.notes ?? []),
+  ];
+}
+
+async function verifyReproduced(certDir: string, doc: CertificateFile, options: VerifyOptions): Promise<ReproducedResult> {
   if (options.port === null || options.workDir === null) {
-    return {
+    return unverified({
       status: "UNAVAILABLE",
       lines: ["no reproduction adapter or work directory is available, so nothing was rebuilt or rerun (a hash match is not a reproduction)"],
-    };
+    });
   }
   try {
     const observation = await options.port.reproduce(buildRequest(certDir, doc, options, options.workDir));
     const differences = compareObservation(doc, observation);
     if (differences.length > 0) {
-      return { status: "FAIL", lines: differences.map((d) => `MISMATCH ${d}`) };
+      return unverified({ status: "FAIL", lines: differences.map((d) => `MISMATCH ${d}`) });
     }
     return {
-      status: "PASS",
-      lines: [
-        `production tree ${observation.productionTreeHash} unchanged by the patch; only ${doc.body.test.path} changed`,
-        `original phase passed: ${observation.original.testsRun} test(s), no failure, error or skip`,
-        `${doc.body.claimed.length} claimed and ${(doc.body.additionalKills ?? []).length} additional mutation(s) KILLED by the new test; ${doc.body.cluster.className} baseline statuses reproduced`,
-        observation.imageRebuilt ? "verifier image was rebuilt from the archived Dockerfile (its id may differ from the recorded one)" : `verifier image ${observation.imageId} reused`,
-      ],
+      result: { status: "PASS", lines: reproducedLines(doc, observation) },
+      finalCommitVerified: observation.finalCandidateTreeHash === observation.patchedTreeHash,
     };
   } catch (error) {
     const message = redactSecrets(error instanceof Error ? error.message : String(error));
     if (error instanceof ReproduceInfrastructureError) {
-      return {
+      return unverified({
         status: "UNAVAILABLE",
         lines: [`could not run: ${message}`, "nothing was reproduced and nothing was contradicted; fix the environment and run it again"],
-      };
+      });
     }
-    return { status: "FAIL", lines: [`reproduction failed: ${message}`] };
+    return unverified({ status: "FAIL", lines: [`reproduction failed: ${message}`] });
   }
 }
 
@@ -569,7 +671,7 @@ async function verifyReproduced(certDir: string, doc: CertificateFile, options: 
 // ---------------------------------------------------------------------------------------------
 
 /** Shows the recorded external result. It is read from the file, never re-queried, and not authenticated by the id. */
-export function describeExternal(doc: CertificateFile): SectionResult {
+export function describeExternal(doc: CertificateFile, finalCommitVerified = false): SectionResult {
   const { external, body } = doc;
   if (external.state === "unavailable") {
     return { status: "UNAVAILABLE", lines: [`external verification is unavailable: ${external.reason}`, "re-queried: no"] };
@@ -581,6 +683,9 @@ export function describeExternal(doc: CertificateFile): SectionResult {
     `SonarQube project ${external.sonarProject}, pull request ${external.pullRequest}, analysis ${external.analysis ?? "n/a"}`,
     `analysed head ${external.head}: ${matches ? "matches" : "DOES NOT MATCH"} the final candidate commit ${body.target.finalCandidateCommit}`,
     `quality gate status ${external.status}, recorded ${external.checkedAt}${link}`,
+    finalCommitVerified
+      ? "the final candidate commit was verified by REPRODUCED (its tree equals base + the archived patch)"
+      : "the final candidate commit is NOT verified in this run (REPRODUCED did not confirm its tree), so this record does not make the certificate final",
     "re-queried: no (this command needs no credentials); the recorded text is not covered by certificate_id",
   ];
   return { status: matches && passing ? "PASS" : "FAIL", lines };
@@ -604,18 +709,22 @@ export async function verifyCertificate(certDir: string, options: VerifyOptions)
       integrity: { status: "FAIL", lines: [`MISMATCH ${doc}`] },
       reproduced: notRun("not run: the certificate cannot be read"),
       external: notRun("not run: the certificate cannot be read"),
+      finalCommitVerified: false,
+      externalHead: null,
       exitCode: 1,
     };
   }
-  const integrity = verifyIntegrity(certDir, doc);
-  const external = describeExternal(doc);
+  const integrity = withExpectedId(verifyIntegrity(certDir, doc), doc, options.expectId ?? null);
   let reproduced: SectionResult;
+  let finalCommitVerified = false;
   if (integrity.status !== "PASS") {
     reproduced = notRun("not run: INTEGRITY failed, so the archive is not trusted as input");
   } else if (options.integrityOnly) {
     reproduced = notRun("not run: --integrity-only");
   } else {
-    reproduced = await verifyReproduced(certDir, doc, options);
+    const outcome = await verifyReproduced(certDir, doc, options);
+    reproduced = outcome.result;
+    finalCommitVerified = outcome.finalCommitVerified;
   }
   const passed = integrity.status === "PASS" && (options.integrityOnly || reproduced.status === "PASS");
   return {
@@ -623,24 +732,45 @@ export async function verifyCertificate(certDir: string, options: VerifyOptions)
     provisional: doc.provisional,
     integrity,
     reproduced,
-    external,
+    external: describeExternal(doc, finalCommitVerified),
+    finalCommitVerified,
+    externalHead: doc.external.state === "recorded" ? doc.external.head : null,
     exitCode: passed ? 0 : 1,
   };
+}
+
+/** INTEGRITY with the caller's trusted certificate_id applied: a different id fails, whatever the archive says. */
+function withExpectedId(integrity: SectionResult, doc: CertificateFile, expectId: string | null): SectionResult {
+  if (expectId === null) return integrity;
+  if (doc.certificate_id !== expectId) {
+    const line = `MISMATCH certificate_id is ${doc.certificate_id}, but ${expectId} was expected (--expect-id): this is not the certificate that was issued, even if it is self-consistent`;
+    return { status: "FAIL", lines: [line, ...integrity.lines.filter((l) => l.startsWith("MISMATCH "))] };
+  }
+  return { status: integrity.status, lines: [...integrity.lines, `certificate_id equals the expected id ${expectId} (--expect-id)`] };
 }
 
 function section(name: string, result: SectionResult): string[] {
   return [`${name.padEnd(11)} ${result.status}`, ...result.lines.map((l) => `  - ${l}`)];
 }
 
+/** What the header says about the certificate: final only with a passing external record AND a verified final commit. */
+function statusText(report: VerificationReport): string {
+  if (report.provisional === true || report.externalHead === null) return "PROVISIONAL";
+  if (report.finalCommitVerified) {
+    return `final: SonarQube OK at ${report.externalHead}, external record not authenticated by the id`;
+  }
+  return `PROVISIONAL: SonarQube OK is recorded at ${report.externalHead}, but the final candidate commit was not verified against base + patch`;
+}
+
+export const AUDIT_NOTE =
+  "Audit: a recorded model judgement (llm-judgement), re-checked here for quote existence and archive consistency, not re-run.";
+
 /** The text the command prints. */
 export function formatReport(report: VerificationReport): string {
-  let header = "Certificate: unreadable";
-  if (report.certificateId !== null) {
-    const kind = report.provisional === true ? "PROVISIONAL" : "final";
-    header = `Certificate ${report.certificateId} (${kind})`;
-  }
+  const header = report.certificateId === null ? "Certificate: unreadable" : `Certificate ${report.certificateId} (${statusText(report)})`;
   return [
     header,
+    AUDIT_NOTE,
     ...section("INTEGRITY", report.integrity),
     ...section("REPRODUCED", report.reproduced),
     ...section("EXTERNAL", report.external),

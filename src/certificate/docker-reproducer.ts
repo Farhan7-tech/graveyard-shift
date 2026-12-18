@@ -138,6 +138,7 @@ function text(buffer: Buffer): string {
 export function requestProblems(request: ReproduceRequest): string[] {
   const problems: string[] = [];
   if (!COMMIT.test(request.target.baseCommit)) problems.push("the base commit is not a full lowercase SHA");
+  if (!COMMIT.test(request.target.finalCandidateCommit)) problems.push("the final candidate commit is not a full lowercase SHA");
   const { existingClone } = request.target;
   if (existingClone === null && !REMOTE_URL.test(request.target.repository)) {
     problems.push("the repository must be an https:// URL");
@@ -229,6 +230,8 @@ export function parsePorcelain(raw: string): string[] {
 
 interface Patched {
   readonly tar: Buffer;
+  /** Git tree of the whole patched checkout (`git write-tree`). */
+  readonly treeHash: string;
   readonly productionTreeHash: string;
   readonly changedFiles: readonly string[];
   readonly testSha256: string;
@@ -246,7 +249,25 @@ async function applyPatch(request: ReproduceRequest, git: GitRunner, checkout: C
   if (test === undefined) {
     throw new Error(`the patched checkout has no file ${request.testPath}`);
   }
-  return { tar: patched.tar, productionTreeHash, changedFiles, testSha256: sha256Of(test.data) };
+  return { tar: patched.tar, treeHash: tree, productionTreeHash, changedFiles, testSha256: sha256Of(test.data) };
+}
+
+/**
+ * The tree of the certificate's final candidate commit, fetched from the clone's origin when the clone lacks it, or
+ * null when the commit cannot be obtained (it is then not verified, and never reported as verified).
+ */
+export async function finalCandidateTree(git: GitRunner, dir: string, commit: string): Promise<string | null> {
+  const present = await git(dir, ["cat-file", "-t", `${commit}^{commit}`]).then(
+    (out) => text(out) === "commit",
+    () => false,
+  );
+  if (!present) {
+    await git(dir, ["fetch", "--quiet", "origin", commit]).catch(() => undefined);
+  }
+  return git(dir, ["rev-parse", "--verify", `${commit}^{tree}`]).then(
+    (out) => text(out),
+    () => null,
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -256,6 +277,52 @@ async function applyPatch(request: ReproduceRequest, git: GitRunner, checkout: C
 interface ResolvedImage {
   readonly id: string;
   readonly rebuilt: boolean;
+  /** Facts the report shows about how the image was found or built. */
+  readonly notes: readonly string[];
+}
+
+interface RecordedConfig {
+  readonly config: TargetConfig;
+  readonly notes: readonly string[];
+}
+
+/** Notes for every recorded value the local configuration does not have. */
+function differences(local: TargetConfig, request: ReproduceRequest): string[] {
+  const v = request.verifier;
+  const pairs: ReadonlyArray<readonly [string, string, string]> = [
+    ["PIT", local.pitVersion, v.pitVersion],
+    ["pit junit5 plugin", local.pitJunit5PluginVersion, v.junitPluginVersion],
+    ["mutators", local.mutators, request.mutators],
+    ["commons-text", local.commonsTextVersion, v.commonsTextVersion ?? local.commonsTextVersion],
+    ["commons-lang3", local.commonsLang3Version, v.commonsLang3Version ?? local.commonsLang3Version],
+  ];
+  return pairs
+    .filter(([, localValue, recorded]) => localValue !== recorded)
+    .map(([what, localValue, recorded]) => `the local configuration has ${what} ${localValue}, the certificate recorded ${recorded}`);
+}
+
+/**
+ * The configuration an image is rebuilt with: the local one for what the certificate does not record (threads, test
+ * and class selection), the CERTIFICATE's values for what it records. JDK and Maven come from the digest-pinned base
+ * image of the archived Dockerfile, which is checked against the recorded digest before anything is built.
+ */
+export function recordedConfig(local: TargetConfig, request: ReproduceRequest): RecordedConfig {
+  const v = request.verifier;
+  const notes = differences(local, request).map((d) => `${d}; the recorded value is used`);
+  if (v.commonsTextVersion === null || v.commonsLang3Version === null) {
+    notes.push("the certificate does not record its commons-text and commons-lang3 versions; the local configuration's were used for those");
+  }
+  notes.push(`JDK ${v.jdk} and Maven ${v.maven} are those of the base image ${v.baseImageDigest}, pinned by the archived Dockerfile`);
+  const config: TargetConfig = {
+    ...local,
+    baseCommit: request.target.baseCommit,
+    pitVersion: v.pitVersion,
+    pitJunit5PluginVersion: v.junitPluginVersion,
+    commonsTextVersion: v.commonsTextVersion ?? local.commonsTextVersion,
+    commonsLang3Version: v.commonsLang3Version ?? local.commonsLang3Version,
+    mutators: request.mutators,
+  };
+  return { config, notes };
 }
 
 async function lookUp(docker: DockerCommand, reference: string): ReturnType<typeof findImage> {
@@ -272,10 +339,8 @@ async function buildFromArchive(
   deps: DockerReproducerDeps,
   checkout: Checkout,
 ): Promise<ResolvedImage> {
-  const config = { ...options.loadConfig(), baseCommit: request.target.baseCommit };
-  if (config.mutators !== request.mutators) {
-    throw new Error(`the target configuration uses mutators ${config.mutators}, the certificate says ${request.mutators}`);
-  }
+  const { config, notes: configNotes } = recordedConfig(options.loadConfig(), request);
+  const notes = ["the recorded image is not present locally; the image was rebuilt from the archived files", ...configNotes];
   const definition = defineImage(
     readFileText(request.verifier.dockerfilePath),
     readFileText(request.verifier.jobScriptPath),
@@ -286,7 +351,7 @@ async function buildFromArchive(
   }
   const reused = await lookUp(deps.docker, definition.tag);
   if (reused !== null) {
-    return { id: reused.id, rebuilt: reused.id !== request.verifier.imageId };
+    return { id: reused.id, rebuilt: reused.id !== request.verifier.imageId, notes };
   }
   const contextDir = resolveInWorkspace(request.workDir, "verifier-context");
   try {
@@ -299,7 +364,7 @@ async function buildFromArchive(
       logLabel: "verifier-build.log in the work directory",
       run: deps.docker,
     });
-    return { id: (await inspectImage(definition.tag, deps.docker)).id, rebuilt: true };
+    return { id: (await inspectImage(definition.tag, deps.docker)).id, rebuilt: true, notes };
   } catch (error) {
     throw infrastructure("could not build the verifier image from the archived Dockerfile", error);
   }
@@ -318,7 +383,7 @@ async function resolveImage(
 ): Promise<ResolvedImage> {
   const recorded = await lookUp(deps.docker, request.verifier.imageId);
   if (recorded !== null) {
-    return { id: recorded.id, rebuilt: false };
+    return { id: recorded.id, rebuilt: false, notes: [] };
   }
   return buildFromArchive(request, options, deps, checkout);
 }
@@ -469,6 +534,7 @@ async function reproduce(request: ReproduceRequest, options: DockerReproducerOpt
   const pitWithoutTest = observePit(without, "base source");
 
   const patched = await applyPatch(request, deps.git, checkout);
+  const finalCandidateTreeHash = await finalCandidateTree(deps.git, checkout.dir, request.target.finalCandidateCommit);
   const original = await runJob(request, deps, image, {
     name: "original",
     label: "original",
@@ -489,6 +555,9 @@ async function reproduce(request: ReproduceRequest, options: DockerReproducerOpt
     productionTreeHash: patched.productionTreeHash,
     changedFiles: patched.changedFiles,
     patchedTestSha256: patched.testSha256,
+    patchedTreeHash: patched.treeHash,
+    finalCandidateTreeHash,
+    notes: image.notes,
     imageId: image.id,
     imageRebuilt: image.rebuilt,
     original: observedOriginal,

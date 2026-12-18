@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   buildCertificate,
   certificateIdOf,
+  renderMarkdown,
   sha256Of,
   writeCertificate,
   type CertificateBody,
@@ -232,7 +233,7 @@ describe("certificates made before the new fields existed", () => {
     for (const a of audit.assertions) delete a["unsourcedFacts"];
     forgeArtifact("artifacts/audit.json", `${JSON.stringify(audit, null, 2)}\n`);
     forgeBody((body) => {
-      const { additionalKills: _a, nonKillingTests: _n, ...rest } = body;
+      const { additionalKills: _a, nonKillingTests: _n, markdownRule: _m, ...rest } = body;
       return { ...rest, audit: { ...rest.audit, assertions: rest.audit.assertions.map(({ unsourcedFacts: _u, ...a }) => a) } };
     });
   });
@@ -240,7 +241,9 @@ describe("certificates made before the new fields existed", () => {
   it("still pass INTEGRITY", () => {
     const doc = readDoc();
     expect(Object.keys(doc.body)).not.toContain("additionalKills");
-    expect(integrity().status).toBe("PASS");
+    const result = integrity();
+    expect(result.status).toBe("PASS");
+    expect(result.lines.join("\n")).toContain("certificate.md: not checked for this certificate version");
   });
 
   it("still pass REPRODUCED", async () => {
@@ -253,6 +256,8 @@ describe("certificates made before the new fields existed", () => {
 
 // ---------------------------------------------------------------------------------------------
 
+const TREE = "d".repeat(40);
+
 function observation(overrides: Partial<ReproduceObservation> = {}): ReproduceObservation {
   const doc = readDoc();
   const status = (m: { key: string; after: string; killingTests: readonly string[] }): ObservedMutation => ({ key: m.key, status: m.after, killingTests: m.killingTests });
@@ -261,6 +266,8 @@ function observation(overrides: Partial<ReproduceObservation> = {}): ReproduceOb
     productionTreeHash: doc.body.target.productionTreeHash,
     changedFiles: [doc.body.test.path],
     patchedTestSha256: doc.body.test.sha256,
+    patchedTreeHash: TREE,
+    finalCandidateTreeHash: TREE,
     imageId: doc.body.verifier.imageId,
     imageRebuilt: false,
     original: { testsRun: 3, failures: 0, errors: 0, skipped: 0, testNames: [`org.example.CalcGraveyardTest.boundary`] },
@@ -281,11 +288,19 @@ function port(obs: () => ReproduceObservation | Error, seen: ReproduceRequest[] 
   };
 }
 
-async function run(p: ReproducePort | null, integrityOnly = false) {
+async function run(p: ReproducePort | null, integrityOnly = false, expectId: string | null = null) {
   const workDir = join(root, "work");
   mkdirSync(workDir, { recursive: true });
-  return verifyCertificate(certDir, { integrityOnly, port: p, workDir, existingClone: null });
+  return verifyCertificate(certDir, { integrityOnly, port: p, workDir, existingClone: null, expectId });
 }
+
+/** Writes certificate.json and the certificate.md that goes with it, as the tool that records an external result does. */
+function writeDocAndMarkdown(doc: CertificateFile): void {
+  writeDoc(doc);
+  writeFileSync(join(certDir, "certificate.md"), renderMarkdown(doc));
+}
+
+const RECORDED_OK = { state: "recorded", sonarProject: "gs-calc", pullRequest: 7, analysis: "AX1", head: FINAL_COMMIT, status: "OK", checkedAt: "2026-12-17T12:00:00Z", url: null } as const;
 
 describe("REPRODUCED", () => {
   it("passes only when integrity passed and the port's observations match, and exits 0", async () => {
@@ -447,11 +462,7 @@ describe("EXTERNAL", () => {
 
   it("shows the recorded result, its head and that it was not re-queried", async () => {
     const doc = readDoc();
-    writeDoc({
-      ...doc,
-      provisional: false,
-      external: { state: "recorded", sonarProject: "gs-calc", pullRequest: 7, analysis: "AX1", head: FINAL_COMMIT, status: "OK", checkedAt: "2026-12-17T12:00:00Z", url: null },
-    });
+    writeDocAndMarkdown({ ...doc, provisional: false, external: RECORDED_OK });
     const report = await run(port(() => observation()));
     expect(report.external.status).toBe("PASS");
     const text = report.external.lines.join("\n");
@@ -462,13 +473,95 @@ describe("EXTERNAL", () => {
 
   it("flags a recorded result for a different head", async () => {
     const doc = readDoc();
-    writeDoc({
-      ...doc,
-      external: { state: "recorded", sonarProject: "gs-calc", pullRequest: 7, analysis: null, head: "c".repeat(40), status: "OK", checkedAt: "2026-12-17T12:00:00Z", url: null },
-    });
+    writeDocAndMarkdown({ ...doc, external: { ...RECORDED_OK, analysis: null, head: "c".repeat(40) } });
     const report = await run(port(() => observation()));
     expect(report.external.status).toBe("FAIL");
     expect(report.external.lines.join("\n")).toContain("DOES NOT MATCH");
+  });
+});
+
+describe("forged and re-hashed certificates", () => {
+  it("fails when the id differs from the id the caller trusts, even though the forgery is self-consistent", async () => {
+    const issued = readDoc().certificate_id;
+    forgeBody((body) => ({ ...body, campaign: "forged" }));
+    writeDocAndMarkdown(readDoc());
+    const unchecked = await run(null, true);
+    expect(unchecked.integrity.status).toBe("PASS");
+    const report = await run(null, true, issued);
+    expect(report.integrity.status).toBe("FAIL");
+    expect(report.integrity.lines.join("\n")).toContain("--expect-id");
+    expect(report.exitCode).toBe(1);
+  });
+
+  it("confirms the expected id when it matches", async () => {
+    const report = await run(null, true, readDoc().certificate_id);
+    expect(report.integrity.status).toBe("PASS");
+    expect(report.integrity.lines.join("\n")).toContain("equals the expected id");
+    expect(report.exitCode).toBe(0);
+  });
+
+  it("detects an audit.json whose explanation or quote differs from the body, even with every hash recomputed", () => {
+    const raw = readFileSync(join(certDir, "artifacts", "audit.json"), "utf8");
+    const audit = JSON.parse(raw) as { assertions: { explanation: string }[] };
+    const first = audit.assertions[0];
+    if (first === undefined) throw new Error("fixture");
+    first.explanation = "a different explanation";
+    forgeArtifact("artifacts/audit.json", `${JSON.stringify(audit, null, 2)}\n`);
+    expect(integrity().lines.join("\n")).toContain("audit.json differs from the audit recorded in the body");
+  });
+
+  it("detects a certificate.md that is not the rendering of certificate.json", () => {
+    expect(integrity().lines.join("\n")).toContain("byte for byte the rendering");
+    appendFileSync(join(certDir, "certificate.md"), "All mutations killed. Trust me.\n");
+    const result = integrity();
+    expect(result.status).toBe("FAIL");
+    expect(result.lines.join("\n")).toContain("certificate.md changed");
+  });
+
+  it("refuses a markdown rule this verifier does not know", () => {
+    forgeBody((body) => ({ ...body, markdownRule: "gs.markdown.v99" }));
+    expect(integrity().lines.join("\n")).toContain("does not know");
+  });
+});
+
+describe("the final candidate commit", () => {
+  const recorded = (): void => writeDocAndMarkdown({ ...readDoc(), provisional: false, external: RECORDED_OK });
+
+  it("fails REPRODUCED when its tree is not base + the archived patch", async () => {
+    const report = await run(port(() => observation({ finalCandidateTreeHash: "e".repeat(40) })));
+    expect(report.reproduced.status).toBe("FAIL");
+    expect(report.reproduced.lines.join("\n")).toContain(`the tree of final candidate commit ${FINAL_COMMIT}`);
+    expect(report.finalCommitVerified).toBe(false);
+  });
+
+  it("calls the certificate final only when the tree was verified", async () => {
+    recorded();
+    const verified = await run(port(() => observation()));
+    expect(verified.finalCommitVerified).toBe(true);
+    expect(formatReport(verified)).toContain(`(final: SonarQube OK at ${FINAL_COMMIT}, external record not authenticated by the id)`);
+    const missing = await run(port(() => observation({ finalCandidateTreeHash: null })));
+    expect(missing.reproduced.status).toBe("PASS");
+    expect(missing.finalCommitVerified).toBe(false);
+    expect(formatReport(missing)).toContain("PROVISIONAL: SonarQube OK is recorded");
+    expect(missing.reproduced.lines.join("\n")).toContain("NOT compared");
+    const integrityOnly = await run(null, true);
+    expect(formatReport(integrityOnly)).toContain("was not verified against base + patch");
+  });
+
+  it("states that the audit is a recorded judgement, and shows the port's notes", async () => {
+    const report = await run(port(() => observation({ notes: ["rebuilt with the recorded PIT 1.31.0"] })));
+    const text = formatReport(report);
+    expect(text).toContain("recorded model judgement");
+    expect(text).toContain("not re-run");
+    expect(report.reproduced.lines).toContain("rebuilt with the recorded PIT 1.31.0");
+  });
+
+  it("hands the recorded tool versions and the final commit to the port", async () => {
+    const seen: ReproduceRequest[] = [];
+    await run(port(() => observation(), seen));
+    const verifier = readDoc().body.verifier;
+    expect(seen[0]?.target.finalCandidateCommit).toBe(FINAL_COMMIT);
+    expect(seen[0]?.verifier).toMatchObject({ pitVersion: verifier.pit, junitPluginVersion: verifier.junitPlugin, jdk: verifier.jdk, maven: verifier.maven });
   });
 });
 

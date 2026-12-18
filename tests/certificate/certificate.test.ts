@@ -3,15 +3,20 @@ import {
   buildCertificate,
   certificateIdOf,
   CertificateBuildError,
+  certificateJson,
   inspectPatch,
+  MARKDOWN_RULE,
   parseCertificate,
   patchProblems,
+  renderMarkdown,
+  sourceContainsQuote,
   summarizeCosts,
   withExternal,
   type CertificateBody,
   type ExternalRecord,
 } from "../../src/certificate/certificate.js";
 import { canonicalize } from "../../src/certificate/jcs.js";
+import { verifyQuote } from "../../src/sources/quote.js";
 import type { CostRecord } from "../../src/contracts.js";
 import { createHash } from "node:crypto";
 import {
@@ -151,6 +156,18 @@ describe("a certificate is refused when evidence is missing or inconsistent", ()
     if (first === undefined) throw new Error("fixture");
     const forged = { ...audit, assertions: [{ ...first, quotes: first.quotes.map((q) => ({ ...q, quote: "always returns true" })) }] };
     expect(problemsOf(() => buildCertificate(makeInput({ audit: forged })))).toContain("quote is not in source");
+  });
+
+  it("checks quotes with the Auditor's own rule: stars and whitespace normalised, at least 12 characters", () => {
+    const source = "/**\n * Returns true when the value\n * is at least 10, and false below.\n */\n";
+    expect(sourceContainsQuote(source, "true when the value is at least 10")).toBe(true);
+    expect(sourceContainsQuote(source, "true  when\nthe value")).toBe(true);
+    expect(sourceContainsQuote(source, "true when")).toBe(false);
+    expect(sourceContainsQuote(source, "          ")).toBe(false);
+    expect(sourceContainsQuote(source, "True when the value")).toBe(false);
+    for (const quote of ["true when the value is at least 10", "false below."]) {
+      expect(verifyQuote({ text: source }, quote) !== null).toBe(sourceContainsQuote(source, quote));
+    }
   });
 
   it("rejects an audit of another candidate revision", () => {
@@ -377,11 +394,24 @@ describe("provisional flag and rendering", () => {
   it("becomes final only for a passing result on the exact final commit", () => {
     const built = buildCertificate(makeInput({ external: recorded() }));
     expect(built.document.provisional).toBe(false);
-    expect(built.markdown).toContain("Final: a passing external result");
+    expect(built.markdown).toContain(`Final: SonarQube OK at \`${FINAL_COMMIT}\``);
+    expect(built.markdown).toContain("not authenticated by the certificate id");
     expect(built.markdown).toContain("gs-calc");
     expect(buildCertificate(makeInput({ external: recorded({ head: "c".repeat(40) }) })).document.provisional).toBe(true);
     expect(buildCertificate(makeInput({ external: recorded({ status: "ERROR" }) })).document.provisional).toBe(true);
     expect(buildCertificate(makeInput({ external: recorded({ head: "c".repeat(40) }) })).markdown).toContain("DOES NOT MATCH");
+  });
+
+  it("records the markdown rule, and the dependency versions when given", () => {
+    const plain = buildCertificate(makeInput());
+    expect(plain.document.body.markdownRule).toBe(MARKDOWN_RULE);
+    expect(plain.document.body.verifier).not.toHaveProperty("commonsTextVersion");
+    expect(plain.markdown).toBe(renderMarkdown(plain.document));
+    const base = makeInput();
+    const withDeps = buildCertificate({ ...base, verifier: { ...base.verifier, commonsTextVersion: "1.14.0", commonsLang3Version: "3.18.0" } });
+    expect(withDeps.document.body.verifier).toMatchObject({ commonsTextVersion: "1.14.0", commonsLang3Version: "3.18.0" });
+    expect(withDeps.markdown).toContain("commons-text 1.14.0, commons-lang3 3.18.0");
+    expect(parseCertificate(JSON.parse(certificateJson(withDeps.document))).ok).toBe(true);
   });
 
   it("lists claimed and remaining mutations and the replay command", () => {

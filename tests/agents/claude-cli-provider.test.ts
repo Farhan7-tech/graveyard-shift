@@ -7,6 +7,7 @@ import {
   ClaudeCliSchemaError,
   ClaudeCliTimeoutError,
   claudeExecutable,
+  cliEnvironment,
   createClaudeCliProvider,
   interpretStructured,
   parseCliOutput,
@@ -303,6 +304,40 @@ describe("createClaudeCliProvider", () => {
 
   it("serves its model id so an agent's model selects it", () => {
     expect(harness(ok(cliJson())).provider.id).toBe("claude-sonnet-5-5");
+  });
+});
+
+describe("the environment of claude -p", () => {
+  const parent = {
+    PATH: "/usr/bin",
+    HOME: "/home/x",
+    LANG: "C.UTF-8",
+    TMPDIR: "/tmp",
+    CLAUDE_CONFIG_DIR: "/home/x/.claude",
+    ANTHROPIC_API_KEY: "test-key-not-real",
+    GITHUB_TOKEN: "ghp_not_real",
+    SONAR_TOKEN: "squ_not_real",
+    ANTHROPIC_BASE_URL: "https://api.anthropic.com/",
+    NPM_TOKEN: "x",
+  };
+
+  it("passes only the allowlisted variables to the child", async () => {
+    const h = harness(ok(cliJson()), { env: parent });
+    await h.provider.generate(request());
+    expect(h.invocations[0]?.env).toEqual({
+      PATH: "/usr/bin",
+      HOME: "/home/x",
+      LANG: "C.UTF-8",
+      TMPDIR: "/tmp",
+      CLAUDE_CONFIG_DIR: "/home/x/.claude",
+      ANTHROPIC_API_KEY: "test-key-not-real",
+    });
+  });
+
+  it("never passes other credentials, matches names without regard to case, and adds nothing that is absent", () => {
+    const env = cliEnvironment({ Path: "C:\\bin", SystemRoot: "C:\\Windows", GITHUB_TOKEN: "t", SONAR_TOKEN: "t", USERPROFILE: "" });
+    expect(env).toEqual({ Path: "C:\\bin", SystemRoot: "C:\\Windows" });
+    expect(Object.keys(cliEnvironment({}))).toEqual([]);
   });
 });
 

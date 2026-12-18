@@ -14,6 +14,7 @@ import {
   assertModelSeparation,
   failClosedVerdict,
   finishAudit,
+  modelKey,
   renderAuditorInput,
   validateAuditorInput,
   type AuditorInput,
@@ -443,7 +444,7 @@ export async function acceptAuditNode(ctx: ItemContext, deps: CrewDeps, input: J
     const writerModel = wv["writerModel"];
     const writerModels = [typeof writerModel === "string" ? writerModel : "unknown", ...(wv["writerServedModels"] as string[])];
     const served = deps.store.servedModels(ctx.item.id, "auditor");
-    const clash = served.find((m) => writerModels.some((w) => w.toLowerCase() === m.toLowerCase()));
+    const clash = served.find((m) => writerModels.some((w) => modelKey(w) === modelKey(m)));
     let verdict: AuditVerdict;
     if (typeof input["content"] !== "string") {
       verdict = failClosedVerdict(auditInput, model, "The Auditor returned no answer text.");
