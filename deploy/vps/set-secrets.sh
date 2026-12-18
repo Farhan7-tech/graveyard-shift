@@ -6,7 +6,7 @@
 set -euo pipefail
 umask 077
 
-if [ ! -t 0 ]; then
+if [[ ! -t 0 ]]; then
   echo "set-secrets: run this in an interactive terminal; the values are read from the keyboard." >&2
   exit 2
 fi
@@ -21,7 +21,7 @@ echo
 read -rsp "GITHUB_TOKEN: " github_token
 echo
 
-if [ -z "$anthropic_key" ] || [ -z "$github_token" ]; then
+if [[ -z "$anthropic_key" || -z "$github_token" ]]; then
   echo "set-secrets: both values are required; nothing was written." >&2
   exit 2
 fi
@@ -29,6 +29,8 @@ case "$anthropic_key$github_token" in
   *$'\n'* | *$'\r'* | *\"* | *\'* | *' '*)
     echo "set-secrets: a value contains a space, quote or line break; nothing was written." >&2
     exit 2
+    ;;
+  *)
     ;;
 esac
 

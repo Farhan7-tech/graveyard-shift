@@ -724,7 +724,7 @@ export function runTirionProcess(
     const finish = (outcome: TirionRunOutcome): void => {
       if (settled) return;
       settled = true;
-      timers.forEach(clearTimeout);
+      for (const timer of timers) clearTimeout(timer);
       if (pending !== "") spec.onStdoutLine(pending);
       resolve(outcome);
     };

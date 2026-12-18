@@ -6,6 +6,7 @@
  * those mutations killed by the new test class. Anything less is a blocker, never a partial pass.
  */
 import { createHash } from "node:crypto";
+import { compareCodeUnits } from "../compare.js";
 import type { Candidate, Cluster, MutationRef, VerifyVerdict } from "../contracts.js";
 import { toRef } from "../pipeline/plan.js";
 import { verifyRound } from "../pipeline/verify-step.js";
@@ -20,7 +21,7 @@ export function classCluster(deps: GatekeeperDeps, state: ClassState): Cluster {
     .mutations(deps.campaign)
     .filter((m) => m.state === "killed" && m.className === state.className)
     .map((m) => m.key)
-    .sort();
+    .sort(compareCodeUnits);
   if (killed.length === 0) throw new GatekeeperError(`The ledger records no killed mutation of ${state.className}.`);
   const refs: MutationRef[] = [];
   for (const key of killed) {
@@ -28,7 +29,8 @@ export function classCluster(deps: GatekeeperDeps, state: ClassState): Cluster {
     if (baseline === undefined) throw new GatekeeperError(`The killed mutation ${key} is not in the baseline report.`);
     refs.push(toRef(baseline));
   }
-  const id = `gk_${createHash("sha256").update(`${state.className}\n${killed.join(",")}`).digest("hex").slice(0, 16)}`;
+  const digest = createHash("sha256").update(`${state.className}\n${killed.join(",")}`).digest("hex").slice(0, 16);
+  const id = `gk_${digest}`;
   return { id, className: state.className, method: "*", descriptor: "", mutations: refs };
 }
 

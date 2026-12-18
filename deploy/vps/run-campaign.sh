@@ -18,7 +18,7 @@ log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
 require() {
   local name="$1"
-  if [ -z "${!name:-}" ]; then
+  if [[ -z "${!name:-}" ]]; then
     log "run-campaign: $name is not set in campaign.env"
     exit 2
   fi
@@ -35,18 +35,18 @@ cd "$(dirname "$0")/../.."
 log "run-campaign: campaign=$CAMPAIGN state=$STATE target=$TARGET target_config=$TARGET_CONFIG baseline=$BASELINE limit_usd=$LIMIT_USD"
 
 args=(run --campaign "$CAMPAIGN" --state "$STATE" --target "$TARGET" --target-config "$TARGET_CONFIG" --baseline "$BASELINE" --limit-usd "$LIMIT_USD")
-if [ -n "${OPENING_USD:-}" ]; then args+=(--opening-usd "$OPENING_USD"); fi
-if [ -n "${BASELINE_TESTS:-}" ]; then args+=(--baseline-tests "$BASELINE_TESTS"); fi
+if [[ -n "${OPENING_USD:-}" ]]; then args+=(--opening-usd "$OPENING_USD"); fi
+if [[ -n "${BASELINE_TESTS:-}" ]]; then args+=(--baseline-tests "$BASELINE_TESTS"); fi
 for class in ${CLASSES:-}; do args+=(--class "$class"); done
 # shellcheck disable=SC2206
-if [ -n "${CREW_EXTRA_ARGS:-}" ]; then args+=(${CREW_EXTRA_ARGS}); fi
+if [[ -n "${CREW_EXTRA_ARGS:-}" ]]; then args+=(${CREW_EXTRA_ARGS}); fi
 
 # 1. The crew.
 crew_status=0
 npm run --silent crew -- "${args[@]}" || crew_status=$?
 log "run-campaign: crew run exited with $crew_status"
 
-if [ "$crew_status" -gt 128 ]; then
+if [[ "$crew_status" -gt 128 ]]; then
   # Killed by a signal: end the same way, so the unit counts it as abnormal and restarts (which resumes the campaign).
   signal=$((crew_status - 128))
   log "run-campaign: the crew was killed by signal $signal; ending by the same signal"
@@ -59,8 +59,8 @@ fi
 case "$crew_status" in
   0 | 1)
     gate_args=(--state "$STATE" --target "$TARGET" --target-config "$TARGET_CONFIG")
-    if [ "$BASELINE" != "fresh" ]; then gate_args+=(--baseline "$BASELINE"); fi
-    if [ -n "${BASELINE_TESTS:-}" ]; then gate_args+=(--baseline-tests "$BASELINE_TESTS"); fi
+    if [[ "$BASELINE" != "fresh" ]]; then gate_args+=(--baseline "$BASELINE"); fi
+    if [[ -n "${BASELINE_TESTS:-}" ]]; then gate_args+=(--baseline-tests "$BASELINE_TESTS"); fi
     gate_status=0
     npx tsx scripts/gatekeeper.ts "${gate_args[@]}" || gate_status=$?
     log "run-campaign: gatekeeper exited with $gate_status (does not affect the run)"
@@ -72,7 +72,7 @@ esac
 
 # 3. The Gazette, from the genuine ledgers and logs. A failure here is reported but never changes the run's result.
 gazette_args=(--state "$STATE")
-if [ "$BASELINE" != "fresh" ]; then gazette_args+=(--baseline "$BASELINE"); fi
+if [[ "$BASELINE" != "fresh" ]]; then gazette_args+=(--baseline "$BASELINE"); fi
 gazette_status=0
 npm run --silent gazette -- "${gazette_args[@]}" || gazette_status=$?
 log "run-campaign: gazette exited with $gazette_status"

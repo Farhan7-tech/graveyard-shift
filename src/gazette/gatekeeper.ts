@@ -96,7 +96,7 @@ export function parseGatekeeperSummary(value: unknown): GatekeeperResult {
   if (!Array.isArray(value["classes"])) return { state: "invalid", error: "the summary has no classes array" };
   const entries = value["classes"] as unknown[];
   const classes = entries.map(classOf);
-  const bad = classes.findIndex((c) => c === null);
+  const bad = classes.indexOf(null);
   if (bad >= 0) return { state: "invalid", error: `classes[${bad}] has no class name` };
   return {
     state: "present",

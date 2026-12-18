@@ -150,8 +150,10 @@ export function certificatesSection(ctx: BuildContext): Section | null {
   ]);
   const blocks: Block[] = [];
   if (rows.length > 0) {
-    blocks.push(paragraph("Replay prints three separate results: INTEGRITY (hashes and archived evidence), REPRODUCED (rebuild and rerun in the verifier; needs Docker and the verifier image) and EXTERNAL (the recorded SonarQube result). Add --integrity-only for the first alone."));
-    blocks.push(table("Certificates and how to replay them", ["Cluster", "Certificate", "Status", "External", "Replay command"], rows));
+    blocks.push(
+      paragraph("Replay prints three separate results: INTEGRITY (hashes and archived evidence), REPRODUCED (rebuild and rerun in the verifier; needs Docker and the verifier image) and EXTERNAL (the recorded SonarQube result). Add --integrity-only for the first alone."),
+      table("Certificates and how to replay them", ["Cluster", "Certificate", "Status", "External", "Replay command"], rows),
+    );
   }
   if (problems.length > 0) blocks.push({ kind: "list", items: problems.map((p) => clip(p, 300)) });
   return { id: "certificates", title: "Certificates", blocks };
@@ -168,8 +170,7 @@ export function notesSection(ctx: BuildContext): Section {
     { kind: "list", items: data.report.definitions },
   ];
   if (data.missing.length > 0) {
-    blocks.push(paragraph("Sources not found in this state:"));
-    blocks.push({ kind: "list", items: data.missing });
+    blocks.push(paragraph("Sources not found in this state:"), { kind: "list", items: data.missing });
   }
   return { id: "notes", title: "Notes and definitions", blocks };
 }

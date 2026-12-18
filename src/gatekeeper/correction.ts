@@ -126,7 +126,7 @@ async function verdictOf(ctx: ItemContext, deps: GatekeeperDeps, state: ClassSta
   const input = buildAuditorInput(content, await deps.corpus(state.className));
   const model = deps.settings.auditorModel;
   const correct = loadStepOutput(ctx, "correct");
-  const writerModels = [String(correct["writerModel"] ?? "unknown"), ...((correct["writerServedModels"] as string[] | undefined) ?? [])];
+  const writerModels = [typeof correct["writerModel"] === "string" ? correct["writerModel"] : "unknown", ...((correct["writerServedModels"] as string[] | undefined) ?? [])];
   const clash = deps.store.servedModels(ctx.item.id, "auditor").find((m) => writerModels.some((w) => w.toLowerCase() === m.toLowerCase()));
   if (typeof answer["content"] !== "string") return failClosedVerdict(input, model, "The Auditor returned no answer text.");
   if (clash !== undefined) return failClosedVerdict(input, model, `The call was served by ${clash}, a model the Writer used; the audit is not independent.`);
@@ -136,7 +136,8 @@ async function verdictOf(ctx: ItemContext, deps: GatekeeperDeps, state: ClassSta
 /** After the Auditor: a supported correction becomes a new commit on the class head. */
 export function acceptFixNode(ctx: ItemContext, deps: GatekeeperDeps, input: JsonObject): Promise<JsonObject> {
   return classStep(ctx, deps, "accept_fix", async (prev): Promise<Advance> => {
-    const content = String(loadStepOutput(ctx, "correct")["content"] ?? "");
+    const corrected = loadStepOutput(ctx, "correct")["content"];
+    const content = typeof corrected === "string" ? corrected : "";
     const verdict = await verdictOf(ctx, deps, prev, content, input);
     writeJsonAtomic(join(ctx.stateDir, "artifacts", ctx.item.id, "audit-fix.json"), verdict);
     ctx.log.append("audit.completed", { overall: verdict.overall, fail_closed_reason: verdict.failClosedReason, model: verdict.model, label: verdict.label, stage: "correction" }, ctx.item.id);

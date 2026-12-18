@@ -72,7 +72,7 @@ async function diffProblem(input: PlanInput, head: string, testPath: string): Pr
 async function planGroup(input: PlanInput, testPath: string, group: readonly AcceptedTest[]): Promise<ClassPlan> {
   const classNames = [...new Set(group.map((t) => t.className))];
   const className = classNames[0] ?? "";
-  const last = group[group.length - 1];
+  const last = group.at(-1);
   const head = last?.commit ?? input.base;
   const problem =
     classNames.length === 1 ? ((await chainProblem(input, group)) ?? (await diffProblem(input, head, testPath))) : `the test file ${testPath} is shared by ${classNames.join(", ")}`;

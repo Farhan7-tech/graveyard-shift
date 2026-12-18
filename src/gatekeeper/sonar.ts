@@ -165,7 +165,7 @@ async function pollOnce(input: WaitInput): Promise<Poll> {
 }
 
 function analysedHead(poll: Poll, head: string): boolean {
-  return poll.pr !== undefined && poll.pr.commitSha === head && poll.pr.analysisDate !== null;
+  return poll.pr?.commitSha === head && poll.pr.analysisDate !== null;
 }
 
 /** The status to record when the time ran out, from the last thing SonarQube said. */

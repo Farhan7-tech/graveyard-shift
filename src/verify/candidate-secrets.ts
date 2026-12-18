@@ -14,7 +14,7 @@ export interface SecretHit {
 /** A known token prefix followed by enough characters to be a token and not a word. */
 const TOKEN_PATTERNS: ReadonlyArray<{ readonly what: string; readonly pattern: RegExp }> = [
   { what: "a GitHub token (ghp_)", pattern: /ghp_[A-Za-z0-9]{8,}/ },
-  { what: "a GitHub fine-grained token (github_pat_)", pattern: /github_pat_[A-Za-z0-9_]{8,}/ },
+  { what: "a GitHub fine-grained token (github_pat_)", pattern: /github_pat_\w{8,}/ },
   { what: "an Anthropic key (sk-ant-)", pattern: /sk-ant-[A-Za-z0-9_-]{8,}/ },
   { what: "a SonarQube token (sqp_)", pattern: /sqp_[A-Za-z0-9]{8,}/ },
   { what: "a SonarQube token (squ_)", pattern: /squ_[A-Za-z0-9]{8,}/ },

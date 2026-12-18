@@ -61,7 +61,7 @@ export class FakeRemote {
     this.calls.push({ args: [...args], env: options?.env });
     if (!args.includes("push")) return runGit(repo, hooks, args, options);
     this.pushes.push({ args: [...args], env: options?.env });
-    const spec = args[args.length - 1] ?? "";
+    const spec = args.at(-1) ?? "";
     const [sha = "", ref = ""] = spec.split(":");
     const current = this.branchSha(ref.replace(/^refs\/heads\//, ""));
     if (current !== undefined && !this.isAncestor(current, sha)) {

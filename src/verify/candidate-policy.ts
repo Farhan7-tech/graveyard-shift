@@ -1729,7 +1729,7 @@ function structureFindings(parsed: ParsedJava, info: PathInfo): PolicyFinding[] 
 }
 
 /** The verifier runs each new method by name (`-Dtest=Class#method`), so the name must be plain. */
-const TEST_METHOD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const TEST_METHOD_NAME = /^[A-Za-z_]\w*$/;
 
 function testFindings(parsed: ParsedJava, methods: readonly TestMethodInfo[]): PolicyFinding[] {
   const out: PolicyFinding[] = [];

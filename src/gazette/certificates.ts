@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ARTIFACT_PATHS, CERTIFICATE_FILE, parseCertificate, type CertificateAssertion, type CertificateFile, type CertificateMutation } from "../certificate/certificate.js";
+import { compareCodeUnits } from "../compare.js";
 import { isRecord } from "../json.js";
 import { parseMutationsXml } from "../pit/parse.js";
 
@@ -160,7 +161,7 @@ export function featuredCase(cert: StateCertificate, stateDir: string): Featured
     method: body.cluster.method,
     mutations: body.claimed,
     statuses: classStatuses(cert, stateDir),
-    killingTests: (own.length > 0 ? own : [...killing]).sort(),
+    killingTests: (own.length > 0 ? own : [...killing]).sort(compareCodeUnits),
     assertions: body.audit.assertions,
   };
 }

@@ -37,11 +37,11 @@ function cellMarkdown(cell: Cell): string {
 }
 
 function tableCell(cell: Cell): string {
-  return cellMarkdown(cell).replaceAll("|", "\\|");
+  return cellMarkdown(cell).replaceAll("|", String.raw`\|`);
 }
 
 function tableMarkdown(block: Extract<Block, { kind: "table" }>): string {
-  const head = `| ${block.head.map((h) => escapeMarkdown(h).replaceAll("|", "\\|")).join(" | ")} |`;
+  const head = `| ${block.head.map((h) => escapeMarkdown(h).replaceAll("|", String.raw`\|`)).join(" | ")} |`;
   const rule = `| ${block.head.map(() => "---").join(" | ")} |`;
   const rows = block.rows.map((row) => `| ${row.map(tableCell).join(" | ")} |`);
   return [`**${escapeMarkdown(block.caption)}**`, "", head, rule, ...rows].join("\n");

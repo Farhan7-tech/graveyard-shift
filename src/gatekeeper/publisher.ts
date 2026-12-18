@@ -38,7 +38,7 @@ export interface PublisherOptions {
   readonly remoteOverride?: string;
 }
 
-const POSIX_HELPER = ["#!/bin/sh", 'case "$1" in', "  Username*) printf '%s\\n' x-access-token ;;", `  *) printf '%s\\n' "$${ASKPASS_TOKEN_VARIABLE}" ;;`, "esac", ""].join("\n");
+const POSIX_HELPER = ["#!/bin/sh", 'case "$1" in', String.raw`  Username*) printf '%s\n' x-access-token ;;`, String.raw`  *) printf '%s\n' "$${ASKPASS_TOKEN_VARIABLE}" ;;`, "esac", ""].join("\n");
 
 const WINDOWS_HELPER = [
   "@echo off",

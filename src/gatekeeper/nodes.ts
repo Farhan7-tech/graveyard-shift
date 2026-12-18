@@ -53,7 +53,7 @@ export async function prepareNode(ctx: ItemContext, deps: GatekeeperDeps): Promi
 export function recheckNode(ctx: ItemContext, deps: GatekeeperDeps): Promise<JsonObject> {
   return classStep(ctx, deps, "recheck", async (prev) => {
     const content = await headContent(deps, prev.head, prev.testPath);
-    const last = loadItemEvidence(ctx, prev.items[prev.items.length - 1] ?? "");
+    const last = loadItemEvidence(ctx, prev.items.at(-1) ?? "");
     const checked = await recheckContent(ctx, deps, { state: prev, content, sessionId: last.candidate.tirionSessionId, round: 1 }, "recheck at the class head");
     return { next: "reissue", state: prev, extra: { verdict: toJson(checked.verdict) } };
   });
@@ -62,7 +62,7 @@ export function recheckNode(ctx: ItemContext, deps: GatekeeperDeps): Promise<Jso
 async function evidenceFor(ctx: ItemContext, deps: GatekeeperDeps, prev: ClassState, stage: 1 | 2): Promise<StageEvidence> {
   const content = await headContent(deps, prev.head, prev.testPath);
   if (stage === 1) {
-    const last = loadItemEvidence(ctx, prev.items[prev.items.length - 1] ?? "");
+    const last = loadItemEvidence(ctx, prev.items.at(-1) ?? "");
     return { verdict: loadStepOutput(ctx, "recheck")["verdict"] as unknown as VerifyVerdict, round: 1, audit: last.audit, content };
   }
   return {

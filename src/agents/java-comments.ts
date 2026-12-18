@@ -7,18 +7,45 @@
  * character literals are copied as they are (a `//` inside a string is not a comment).
  */
 
-const LINE_BREAK_ESCAPE = /(\\+)u+(002[fFaA]|000[aAdD])/g;
+/** The hex digits (lower case) of the escapes that can start or end a comment: slash, star, line feed, carriage return. */
+const COMMENT_ESCAPE_HEX: ReadonlySet<string> = new Set(["002f", "002a", "000a", "000d"]);
+
+/** End of the run of the character `char` that starts at `start`. */
+function runEnd(source: string, start: number, char: string): number {
+  let i = start;
+  while (source.charAt(i) === char) i += 1;
+  return i;
+}
 
 /**
  * Java reads unicode escapes before it tokenises, so `\u002f\u002f` starts a comment. Decodes only the escapes that
- * can start or end a comment (slash, star, line feed, carriage return); an escape counts when it follows an even
- * number of backslashes.
+ * can start or end a comment (slash, star, line feed, carriage return); an escape counts when it follows an odd
+ * number of backslashes (the last one starts the escape). One pass, linear in the length of the source.
  */
 function decodeCommentEscapes(source: string): string {
-  return source.replace(LINE_BREAK_ESCAPE, (match: string, slashes: string, hex: string) => {
-    if (slashes.length % 2 === 0) return match;
-    return slashes.slice(1) + String.fromCodePoint(Number.parseInt(hex, 16));
-  });
+  const out: string[] = [];
+  let i = 0;
+  while (i < source.length) {
+    if (source.charAt(i) !== "\\") {
+      const next = source.indexOf("\\", i);
+      const end = next < 0 ? source.length : next;
+      out.push(source.slice(i, end));
+      i = end;
+      continue;
+    }
+    const slashesEnd = runEnd(source, i, "\\");
+    const slashes = slashesEnd - i;
+    const digitsStart = runEnd(source, slashesEnd, "u");
+    const hex = source.slice(digitsStart, digitsStart + 4);
+    if (digitsStart > slashesEnd && slashes % 2 === 1 && COMMENT_ESCAPE_HEX.has(hex.toLowerCase())) {
+      out.push("\\".repeat(slashes - 1), String.fromCodePoint(Number.parseInt(hex, 16)));
+      i = digitsStart + 4;
+    } else {
+      out.push(source.slice(i, slashesEnd));
+      i = slashesEnd;
+    }
+  }
+  return out.join("");
 }
 
 function lineCommentEnd(source: string, start: number): number {

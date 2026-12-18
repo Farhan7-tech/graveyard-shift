@@ -97,7 +97,7 @@ async function staleness(ctx: ItemContext, deps: CrewDeps): Promise<Restart | un
   const pending = DECISION_STEPS.find((step) => isSuperseded(ctx, step));
   if (pending !== undefined) return { reason: `an earlier restart of the item is unfinished (${pending} was superseded)`, supersedes: NOTHING };
   const scout = tryLoad(ctx, "scout");
-  if (scout === undefined || scout["terminal"] !== null) return undefined;
+  if (scout?.["terminal"] !== null) return undefined;
   // A finished certification is never restarted: its commit exists and only the record is missing.
   if (typeof tryLoad(ctx, "certify")?.["commit"] === "string") return undefined;
   const campaignId = ctx.item.campaignId;

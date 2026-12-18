@@ -118,7 +118,7 @@ export async function classStep(
     }
     persist(ctx, deps, advance.state);
     ctx.log.append("gatekeeper.step", { step: name, next: advance.next, head: advance.state.head, blocker: advance.state.blocker }, ctx.item.id);
-    return toJson({ next: advance.next, state: advance.state, ...(advance.extra ?? {}) });
+    return toJson({ next: advance.next, state: advance.state, ...advance.extra });
   });
   return result.output;
 }

@@ -7,8 +7,27 @@ import { ClaudeCliError } from "../agents/claude-cli-provider.js";
 /** Pauses before the first and the second repeat of a call. */
 export const TRANSIENT_BACKOFF_MS: readonly number[] = [30_000, 120_000];
 
-const TRANSIENT_TEXT =
-  /rate.?limit|too many requests|overloaded|temporarily unavailable|service unavailable|bad gateway|gateway time-?out|internal server error|\b(?:429|500|502|503|504|529)\b|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|socket hang up|network|fetch failed|connection (?:reset|refused|error|closed)|timed? ?out/i;
+const TRANSIENT_TEXT_PATTERNS: readonly RegExp[] = [
+  /rate.?limit/i,
+  /too many requests/i,
+  /overloaded/i,
+  /temporarily unavailable/i,
+  /service unavailable/i,
+  /bad gateway/i,
+  /gateway time-?out/i,
+  /internal server error/i,
+  /\b(?:429|500|502|503|504|529)\b/,
+  /ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE/i,
+  /socket hang up/i,
+  /network/i,
+  /fetch failed/i,
+  /connection (?:reset|refused|error|closed)/i,
+  /timed? ?out/i,
+];
+
+function looksTransient(text: string): boolean {
+  return TRANSIENT_TEXT_PATTERNS.some((pattern) => pattern.test(text));
+}
 
 const NETWORK_CODES: ReadonlySet<string> = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "EPIPE"]);
 
@@ -21,7 +40,7 @@ function cliFailureIsTransient(error: ClaudeCliError): boolean {
   if (error.kind === "timeout") return true;
   if (error.kind !== "exit" && error.kind !== "is_error") return false;
   // A call that stopped at its own cost cap is spent, not unlucky.
-  return !/budget/i.test(error.message) && TRANSIENT_TEXT.test(error.message);
+  return !/budget/i.test(error.message) && looksTransient(error.message);
 }
 
 /** True for a failure that a later call may well not repeat. */

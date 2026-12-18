@@ -1,6 +1,7 @@
 /**
  * Themed sections. Each is short and returns null (is hidden) when it has nothing to show; the summary keeps the zeros.
  */
+import { compareCodeUnits } from "../compare.js";
 import type { AssertionAudit, AuditVerdict } from "../contracts.js";
 import type { ItemRecord, MutationRecord } from "../pipeline/outcomes.js";
 import { code, joinCells, link, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
@@ -42,7 +43,7 @@ function killedBy(mutations: readonly MutationRecord[], itemId: string): Mutatio
 function killingTests(killed: readonly MutationRecord[]): string[] {
   const names = new Set<string>();
   for (const m of killed) for (const t of (m.test ?? "").split("|")) if (t !== "") names.add(testLabel(t));
-  return [...names].sort();
+  return [...names].sort(compareCodeUnits);
 }
 
 function certificateCell(ctx: BuildContext, itemId: string): Cell {

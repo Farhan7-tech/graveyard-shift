@@ -38,9 +38,13 @@ function cellHtml(cell: Cell): string {
   return spansOf(cell).map(spanHtml).join("");
 }
 
+function dataCellHtml(cell: Cell): string {
+  return `<td>${cellHtml(cell)}</td>`;
+}
+
 function tableHtml(block: Extract<Block, { kind: "table" }>): string {
   const head = block.head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join("");
-  const rows = block.rows.map((row) => `<tr>${row.map((c) => `<td>${cellHtml(c)}</td>`).join("")}</tr>`).join("\n");
+  const rows = block.rows.map((row) => `<tr>${row.map(dataCellHtml).join("")}</tr>`).join("\n");
   return `<div class="scroll"><table>\n<caption>${escapeHtml(block.caption)}</caption>\n<thead><tr>${head}</tr></thead>\n<tbody>\n${rows}\n</tbody>\n</table></div>`;
 }
 
@@ -49,9 +53,9 @@ function blockHtml(block: Block, level: number): string {
     case "paragraph":
       return `<p>${cellHtml(block.text)}</p>`;
     case "list":
-      return `<ul>\n${block.items.map((i) => `<li>${cellHtml(i)}</li>`).join("\n")}\n</ul>`;
+      return `<ul>\n${block.items.map((i) => ["<li>", cellHtml(i), "</li>"].join("")).join("\n")}\n</ul>`;
     case "facts":
-      return `<dl>\n${block.items.map((f) => `<dt>${escapeHtml(f.label)}</dt><dd>${cellHtml(f.value)}</dd>`).join("\n")}\n</dl>`;
+      return `<dl>\n${block.items.map((f) => ["<dt>", escapeHtml(f.label), "</dt><dd>", cellHtml(f.value), "</dd>"].join("")).join("\n")}\n</dl>`;
     case "table":
       return tableHtml(block);
     case "heading":

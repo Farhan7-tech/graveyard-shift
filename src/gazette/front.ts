@@ -198,9 +198,11 @@ function certificatesCell(c: GatekeeperClass): Cell {
 }
 
 function sonarCell(c: GatekeeperClass): Cell {
-  if (c.sonar === null || c.sonar.status === null) return "no result";
-  const date = c.sonar.analysisDate === null ? "" : ` (${stamp(c.sonar.analysisDate)})`;
-  return [maybeLink(c.sonar.status, c.sonar.url), date];
+  const { sonar } = c;
+  const status = sonar?.status ?? null;
+  if (sonar === null || status === null) return "no result";
+  const date = sonar.analysisDate === null ? "" : ` (${stamp(sonar.analysisDate)})`;
+  return [maybeLink(status, sonar.url), date];
 }
 
 function prCell(c: GatekeeperClass): Cell {
