@@ -170,6 +170,11 @@ export function createGatekeeperRunner(ctx: ItemContext, deps: GatekeeperDeps): 
   return new AgentWorkflowRunner({ runtime, journal: false, agents: [auditorSpec(deps.settings.auditorModel)], onEvent: onWorkflowEvent(ctx) });
 }
 
-export function gatekeeperRuntime(deps: GatekeeperDeps): ItemRuntime {
-  return { workflow: buildGatekeeperWorkflow(), createRunner: (ctx) => createGatekeeperRunner(ctx, deps) };
+/** `reopened` holds the ids of finished items that `--retry-class` re-opened; each starts again from its first node. */
+export function gatekeeperRuntime(deps: GatekeeperDeps, reopened: Set<string> = new Set()): ItemRuntime {
+  return {
+    workflow: buildGatekeeperWorkflow(),
+    createRunner: (ctx) => createGatekeeperRunner(ctx, deps),
+    reopenFinished: (ctx) => (reopened.delete(ctx.item.id) ? "re-opened by --retry-class" : undefined),
+  };
 }

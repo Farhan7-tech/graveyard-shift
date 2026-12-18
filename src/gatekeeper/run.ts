@@ -32,6 +32,7 @@ import { gatekeeperConfig, sonarTimeoutMs, SONAR_POLL_MS, TOKEN_VARIABLE } from 
 import { assertSafeFork, createGithubClient, type GithubClient } from "./github.js";
 import { planClasses, type ClassPlan } from "./plan.js";
 import { createGitPublisher, type GitPublisher, type RunGitFn } from "./publisher.js";
+import { reopenClass } from "./retry.js";
 import { createSonarClient, type SonarClient } from "./sonar.js";
 import type { GatekeeperDeps } from "./state.js";
 import { gatekeeperDir, writeSummary } from "./summary.js";
@@ -48,6 +49,11 @@ export interface GatekeeperOptions {
   readonly classes?: readonly string[];
   /** Read-only: check the fork and print what would be published. */
   readonly dryRun?: boolean;
+  /**
+   * Re-opens this class (simple or fully qualified name) when its recorded blocker is a retryable publication failure and
+   * no branch or pull request exists for it on the fork yet; refused otherwise. The run then continues as usual.
+   */
+  readonly retryClass?: string | undefined;
   /** A PIT mutations.xml name in the work root; by default the crew's fresh baseline in the state directory. */
   readonly baseline?: string | undefined;
   readonly baselineTests?: number | undefined;
@@ -243,7 +249,10 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
   const crew = readCrewConfig(options.stateDir);
   const fixed = options.fixed ?? loadFixedInputs(undefined, targetConfigName(options, crew));
   checkTargetConfigPin(crew.targetConfig, fixed.targetConfig, true);
-  if (options.dryRun === true) return dryRun(options, fixed, crew, env);
+  if (options.dryRun === true) {
+    if (options.retryClass !== undefined) throw new GatekeeperError("--retry-class changes the state of a class; it cannot be combined with --dry-run.");
+    return dryRun(options, fixed, crew, env);
+  }
   const config = gatekeeperConfig(fixed.target);
   const { github, token } = githubOf(options, fixed, env, options.publisher === undefined);
   const settings = settingsOf(options, fixed, crew, env);
@@ -293,11 +302,12 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
       sonarTimeoutMs: options.sonarTimeoutMs ?? sonarTimeoutMs(env),
       sonarPollMs: options.sonarPollMs ?? SONAR_POLL_MS,
     };
+    const reopened = new Set<string>();
     const campaign = await runCampaign({
       campaignId: crew.campaign,
       items: [],
       stateDir: options.stateDir,
-      runtime: gatekeeperRuntime(deps),
+      runtime: gatekeeperRuntime(deps, reopened),
       onlyListed: true,
       // A class that fails (a stale SonarQube analysis, a lost connection) keeps its failed status so the next run resumes
       // it at that step; an immediate second attempt would only wait again and then park the class for good.
@@ -309,9 +319,14 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
         reconcileModelCalls(store, costs, (e, f) => logFn(e, f));
         // Safety first: nothing else happens unless the target is the configured fork.
         assertSafeFork(await github.getRepo(), config);
+        const retry = options.retryClass;
+        if (retry !== undefined) {
+          reopened.add(await reopenClass({ ledger: campaignEnv.ledger, fence: campaignEnv.fence, log: campaignEnv.log, hold: campaignEnv.hold, stateDir: options.stateDir, campaign: crew.campaign, github, name: retry }));
+        }
+        const asked = options.classes ?? [];
         const plans = wantedClasses(
           await planClasses({ store, campaign: crew.campaign, repo: options.targetRepo, hooksDir: settings.hooksDir, base: settings.target.baseCommit }),
-          options.classes ?? [],
+          retry !== undefined && asked.length > 0 ? [...asked, retry] : asked,
         );
         return plans.map<CampaignItem>((p) => ({ key: `gatekeeper:${p.className}:${p.head.slice(0, 12)}`, payload: { kind: "gatekeeper", className: p.className } }));
       },

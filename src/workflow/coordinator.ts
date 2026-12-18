@@ -35,6 +35,11 @@ export interface ItemRuntime {
    * fit: the item starts again from its first node instead, and reuses only the steps that still fit.
    */
   readonly restartIfStale?: (ctx: ItemContext) => Promise<string | undefined>;
+  /**
+   * Asked before an item whose saved checkpoint is terminal is finalized. A text answer says the item was re-opened on
+   * purpose (its steps from some point on were superseded): it starts again from its first node instead.
+   */
+  readonly reopenFinished?: (ctx: ItemContext) => string | undefined;
 }
 
 export interface CoordinatorOptions {
@@ -335,9 +340,14 @@ async function processItem(ctx: ItemContext, runtime: ItemRuntime): Promise<{ ou
   let checkpoint = stored === undefined ? undefined : (JSON.parse(stored.body) as AgentWorkflowCheckpoint);
 
   if (checkpoint !== undefined && isTerminalCheckpoint(checkpoint)) {
-    ledger.setItemStatus(fence, current.id, "completed");
-    log.append("item.finalized", { key: current.key, checkpoint_id: checkpoint.id, phase: checkpoint.phase }, current.id);
-    return { outcome: "finalized" };
+    const reopen = runtime.reopenFinished?.(itemCtx);
+    if (reopen === undefined) {
+      ledger.setItemStatus(fence, current.id, "completed");
+      log.append("item.finalized", { key: current.key, checkpoint_id: checkpoint.id, phase: checkpoint.phase }, current.id);
+      return { outcome: "finalized" };
+    }
+    log.append("item.restarted", { key: current.key, reason: reopen, from_checkpoint: checkpoint.id }, current.id);
+    checkpoint = undefined;
   }
   const restart = checkpoint === undefined ? undefined : await runtime.restartIfStale?.(itemCtx);
   if (restart !== undefined) {

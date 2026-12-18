@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { certificateIdOf, parseCertificate, type CertificateFile } from "../../src/certificate/certificate.js";
 import { gatekeeperConfig, type GatekeeperConfig } from "../../src/gatekeeper/config.js";
 import { branchName } from "../../src/gatekeeper/plan.js";
-import { ASKPASS_TOKEN_VARIABLE } from "../../src/gatekeeper/publisher.js";
+import { GithubError } from "../../src/gatekeeper/github.js";
+import { ASKPASS_TOKEN_VARIABLE, type RunGitFn } from "../../src/gatekeeper/publisher.js";
+import { isRetryablePublicationText } from "../../src/gatekeeper/retry.js";
+import { readRunLog } from "../../src/workflow/coordinator.js";
 import { runGatekeeper, type GatekeeperOptions, type GatekeeperRun } from "../../src/gatekeeper/run.js";
 import type { SonarIssue } from "../../src/gatekeeper/sonar.js";
 import { GatekeeperError, type GatekeeperSummary, type GatekeeperSummaryClass } from "../../src/gatekeeper/types.js";
@@ -342,6 +345,160 @@ describe("reconciling before acting", () => {
     expect(github.created).toBe(1);
     expect(github.prs).toHaveLength(1);
     expect(summaryOf(second).pr?.number).toBe(1);
+  });
+});
+
+const FORBIDDEN = [
+  "remote: Permission to example/validator.git denied to bot.",
+  "fatal: unable to access 'https://github.com/example/validator.git/': The requested URL returned error: 403",
+].join("\n");
+
+/** The fork's Git remote, refusing every push with HTTP 403 while `gate.denied` is set (a token without Contents write). */
+function denyPushes(gate: { denied: boolean }): RunGitFn {
+  return (repo, hooks, args, opts) =>
+    gate.denied && args.includes("push") && !args.includes("--dry-run") ? Promise.resolve({ code: 128, stdout: "", stderr: FORBIDDEN }) : remote.run(repo, hooks, args, opts);
+}
+
+describe("retryable publication failures", () => {
+  it("a 403 on the push fails the class; the next run publishes once, without a duplicate branch or PR", async () => {
+    await crew();
+    const gate = { denied: true };
+    const first = await runGatekeeper(options({ gitRun: denyPushes(gate) }));
+    expect(first.campaign?.outcomes.map((o) => o.outcome)).toEqual(["failed"]);
+    const failed = summaryOf(first);
+    expect(failed.blocker).toContain("Publication attempt 1 of 3 failed");
+    expect(failed.blocker).toContain("403");
+    expect(failed.pr).toBeNull();
+    expect(remote.pushes).toHaveLength(0);
+    expect(github.prs).toHaveLength(0);
+
+    gate.denied = false;
+    const second = await runGatekeeper(options({ gitRun: denyPushes(gate) }));
+    expect(second.campaign?.outcomes.map((o) => o.outcome)).toEqual(["completed"]);
+    expect(summaryOf(second)).toMatchObject({ blocker: null, pr: { number: 1 }, sonar: { status: "OK" } });
+    expect(remote.pushes).toHaveLength(1);
+    expect(github.created).toBe(1);
+    expect(github.prs).toHaveLength(1);
+    // The recheck and the certificates were not repeated.
+    expect(h.calls.phases["pit"]).toBe(3);
+    expect(certificateDirs()).toHaveLength(3);
+
+    const third = await runGatekeeper(options({ gitRun: denyPushes(gate) }));
+    expect(third.campaign?.outcomes.map((o) => o.outcome)).toEqual(["skipped"]);
+    expect(github.created).toBe(1);
+    expect(remote.pushes).toHaveLength(1);
+  });
+
+  it("a network error and an HTTP 5xx from GitHub are retried too", async () => {
+    await crew();
+    const real = github.findPullRequest.bind(github);
+    let down = 2;
+    github.findPullRequest = (branch) => {
+      if (down > 0) {
+        down -= 1;
+        return Promise.reject(down === 1 ? new GithubError("GitHub GET /pulls answered 502: Bad Gateway", 502) : new TypeError("fetch failed"));
+      }
+      return real(branch);
+    };
+    expect((await runGatekeeper(options())).campaign?.outcomes.map((o) => o.outcome)).toEqual(["failed"]);
+    expect((await runGatekeeper(options())).campaign?.outcomes.map((o) => o.outcome)).toEqual(["failed"]);
+    const done = await runGatekeeper(options());
+    expect(done.campaign?.outcomes.map((o) => o.outcome)).toEqual(["completed"]);
+    expect(summaryOf(done).blocker).toBeNull();
+    expect(github.created).toBe(1);
+    expect(remote.pushes).toHaveLength(1);
+  });
+
+  it("stops after 3 failed attempts across runs with a blocker that says so; --retry-class then re-opens it once the cause is fixed", async () => {
+    await crew();
+    const gate = { denied: true };
+    for (const expected of ["failed", "failed"]) {
+      const run = await runGatekeeper(options({ gitRun: denyPushes(gate) }));
+      expect(run.campaign?.outcomes.map((o) => o.outcome)).toEqual([expected]);
+    }
+    const last = await runGatekeeper(options({ gitRun: denyPushes(gate) }));
+    expect(last.campaign?.outcomes.map((o) => o.outcome)).toEqual(["completed"]);
+    const blocked = summaryOf(last);
+    expect(blocked.blocker).toContain("failed 3 times");
+    expect(blocked.blocker).toContain("not retried automatically");
+    expect(blocked.blocker).toContain("403");
+
+    // A further run does not try again.
+    const idle = await runGatekeeper(options({ gitRun: denyPushes(gate) }));
+    expect(idle.campaign?.outcomes.map((o) => o.outcome)).toEqual(["skipped"]);
+    expect(github.prs).toHaveLength(0);
+    expect(remote.pushes).toHaveLength(0);
+
+    // The owner fixed the token: only the publication is repeated.
+    gate.denied = false;
+    const retry = await runGatekeeper(options({ gitRun: denyPushes(gate), retryClass: "ISBNValidator" }));
+    expect(retry.campaign?.outcomes.map((o) => o.outcome)).toEqual(["completed"]);
+    expect(summaryOf(retry)).toMatchObject({ blocker: null, pr: { number: 1 }, sonar: { status: "OK" } });
+    expect(remote.pushes).toHaveLength(1);
+    expect(github.created).toBe(1);
+    expect(h.calls.phases["pit"]).toBe(3);
+    expect(certificateDirs()).toHaveLength(3);
+    const logged = readRunLog(h.stateDir).records.filter((r) => r.event === "gatekeeper.retry_class");
+    expect(logged).toHaveLength(1);
+    expect(String(logged[0]?.["blocker"])).toContain("failed 3 times");
+
+    // Nothing left to retry now.
+    await expect(runGatekeeper(options({ retryClass: "ISBNValidator" }))).rejects.toThrow(/no recorded blocker/);
+  });
+
+  it("--retry-class refuses a class that already has a branch on the fork", async () => {
+    await crew();
+    const gate = { denied: true };
+    for (let i = 0; i < 3; i += 1) await runGatekeeper(options({ gitRun: denyPushes(gate) }));
+    const branch = branchName("camp1", h.baseCommit, CLASS_NAME);
+    git(remote.bare, ["update-ref", `refs/heads/${branch}`, acceptedCommits()[1] ?? ""]);
+    await expect(runGatekeeper(options({ retryClass: "ISBNValidator", leaseTtlMs: 500 }))).rejects.toThrow(/already exists on the fork/);
+    expect(github.created).toBe(0);
+  });
+
+  it("a policy refusal stays a blocker, is not retried, and --retry-class refuses it", async () => {
+    await crew();
+    const branch = branchName("camp1", h.baseCommit, CLASS_NAME);
+    git(h.repo, ["checkout", "--quiet", "--detach", h.baseCommit]);
+    git(h.repo, ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "foreign"]);
+    const foreign = git(h.repo, ["rev-parse", "HEAD"]);
+    git(remote.bare, ["update-ref", `refs/heads/${branch}`, foreign]);
+    const run = await runGatekeeper(options());
+    expect(run.campaign?.outcomes.map((o) => o.outcome)).toEqual(["completed"]);
+    expect(summaryOf(run).blocker).toContain("not an ancestor");
+    expect((await runGatekeeper(options())).campaign?.outcomes.map((o) => o.outcome)).toEqual(["skipped"]);
+
+    await expect(runGatekeeper(options({ retryClass: "ISBNValidator", leaseTtlMs: 500 }))).rejects.toThrow(/not a retryable publication failure/);
+    expect(remote.branchSha(branch)).toBe(foreign);
+    expect(remote.pushes).toHaveLength(0);
+    expect(github.created).toBe(0);
+  });
+
+  it("--retry-class refuses an unknown class and --dry-run", async () => {
+    await crew();
+    await expect(runGatekeeper(options({ retryClass: "Nope", leaseTtlMs: 500 }))).rejects.toThrow(/no recorded state/);
+    await expect(runGatekeeper(options({ retryClass: "ISBNValidator", dryRun: true }))).rejects.toThrow(/--dry-run/);
+  });
+});
+
+describe("classifying publication failures", () => {
+  it.each([
+    ["git push of b failed (exit 128): remote: Permission to x/y.git denied to bot. fatal: unable to access 'u': The requested URL returned error: 403", true],
+    ["git push of b failed (exit 128): fatal: Authentication failed for 'https://github.com/x/y.git/'", true],
+    ["GitHub POST /repos/x/y/pulls answered 401: Bad credentials", true],
+    ["GitHub POST /repos/x/y/pulls answered 503: unavailable", true],
+    ["git push of b failed (exit 128): fatal: unable to access 'u': Could not resolve host: github.com", true],
+    ["fetch failed", true],
+    ["The operation was aborted due to timeout", true],
+    ["git push of b failed (exit 1): ! [rejected] (non-fast-forward)", false],
+    ["b on the fork is at a, which is not an ancestor of the class head c; refusing to force-push.", false],
+    ["Refusing to publish to apache/validator: it is the upstream project or an apache repository.", false],
+    ["Refusing to push the unexpected branch name \"main\".", false],
+    ["Pull request #2 targets apache/validator:master, not example/validator:master.", false],
+    ["GitHub POST /repos/x/y/pulls answered 422: Validation Failed", false],
+    ["recheck at the class head: the verifier rejected the class test file at pit", false],
+  ])("%s -> retryable: %s", (text, expected) => {
+    expect(isRetryablePublicationText(text)).toBe(expected);
   });
 });
 

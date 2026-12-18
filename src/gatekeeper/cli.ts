@@ -18,6 +18,7 @@ export interface CliIo {
 const USAGE = `Usage:
   gatekeeper --state <name> --target <name> [--class <SimpleName>]... [--dry-run]
              [--baseline <name>] [--baseline-tests <n>] [--allow-missing-references] [--target-config <name>]
+             [--retry-class <SimpleName>]
   gatekeeper --check-access --target <name> [--target-config <name>]
 
 --state and --target are names inside the work root (GRAVEYARD_WORK_ROOT, or .work): the crew's state directory and
@@ -26,6 +27,9 @@ the local clone of the target. GITHUB_TOKEN (a fine-grained token limited to the
 --dry-run reads the fork and prints what would be published; it pushes and opens nothing.
 --check-access verifies the fork rules, then runs git push --dry-run of the base commit to refs/heads/graveyard/access-check
 with the token; it prints "push access: ok" (exit 0) or Git's redacted error (exit 1) and never writes a ref. It needs no --state.
+A publication that fails for a retryable reason (HTTP 401/403, a network error, a timeout, HTTP 5xx) is retried by the next run, up to 3 times.
+--retry-class re-opens one class that was concluded with such a retryable publication blocker, provided no branch or pull request
+exists for it on the fork; it refuses any other blocker. The recheck and the certificates are reused.
 --baseline names the crew's baseline mutations.xml when the state directory holds no fresh baseline of its own.
 GRAVEYARD_SONAR_TIMEOUT_S (default 1200) is how long to wait for SonarQube to analyse a head.`;
 
@@ -65,6 +69,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
         "target-config": { type: "string" },
         class: { type: "string", multiple: true },
         "dry-run": { type: "boolean" },
+        "retry-class": { type: "string" },
         "check-access": { type: "boolean" },
         baseline: { type: "string" },
         "baseline-tests": { type: "string" },
@@ -86,6 +91,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
       targetConfig: values["target-config"],
       classes: values.class ?? [],
       dryRun: values["dry-run"] === true,
+      retryClass: values["retry-class"],
       baseline: values.baseline,
       baselineTests: positiveInteger(values["baseline-tests"], "--baseline-tests"),
       allowMissingReferences: values["allow-missing-references"] === true,

@@ -13,7 +13,8 @@ import { assertSafeFork, type PullRequestInfo } from "./github.js";
 import { ensureLocalBranch } from "./local-branch.js";
 import { prBody, prTitle, verifiedKillKeys, type PrCertificate } from "./pr-body.js";
 import { readCertificateFile } from "./reissue.js";
-import { classStep, type GatekeeperDeps } from "./state.js";
+import { MAX_PUBLISH_ATTEMPTS, RetryablePublicationError, recordPublishFailure, resetPublishFailures, retryableReason } from "./retry.js";
+import { blocked, classStep, clip, persist, type Advance, type GatekeeperDeps } from "./state.js";
 import { GatekeeperError, type ClassState, type PullRequestRef } from "./types.js";
 
 /** The certificates at the head, read from disk. */
@@ -92,13 +93,37 @@ async function ensurePullRequest(ctx: ItemContext, deps: GatekeeperDeps, state: 
   return ref(updated);
 }
 
+/**
+ * A retryable failure (a token without write access, the network, a timeout, HTTP 5xx) fails the step and so the item:
+ * the reason is recorded in the class state and the next run repeats the publication after reconciling. After
+ * MAX_PUBLISH_ATTEMPTS such failures the class ends with a blocker that says so.
+ */
+function retryOrBlock(ctx: ItemContext, deps: GatekeeperDeps, prev: ClassState, step: string, reason: string): Advance {
+  const failures = recordPublishFailure(ctx.stateDir, prev.class, clip(reason), deps.now());
+  ctx.log.append("gatekeeper.publish_failed", { step, attempt: failures, max: MAX_PUBLISH_ATTEMPTS, reason: clip(reason) }, ctx.item.id);
+  if (failures >= MAX_PUBLISH_ATTEMPTS) {
+    return blocked(prev, `Publication failed ${failures} times and is not retried automatically (use --retry-class ${prev.class} once the cause is fixed). Last error: ${reason}`);
+  }
+  const state: ClassState = { ...prev, blocker: clip(`Publication attempt ${failures} of ${MAX_PUBLISH_ATTEMPTS} failed; the next run retries it. ${reason}`) };
+  persist(ctx, deps, state);
+  throw new RetryablePublicationError(state.blocker ?? reason);
+}
+
 export function publishNode(ctx: ItemContext, deps: GatekeeperDeps, stage: 1 | 2): Promise<JsonObject> {
-  return classStep(ctx, deps, stage === 1 ? "publish" : "publish_fix", async (prev) => {
-    assertSafeFork(await deps.github.getRepo(), deps.config);
-    // Stage 1 creates the local branch; after a correction the step that made the new head has already moved it.
-    await ensureLocalBranch(ctx, deps, prev, prev.head, null);
-    await ensureBranch(ctx, deps, prev);
-    const pr = await ensurePullRequest(ctx, deps, prev);
-    return { next: stage === 1 ? "sonar" : "sonar_fix", state: { ...prev, pr } };
+  const step = stage === 1 ? "publish" : "publish_fix";
+  return classStep(ctx, deps, step, async (prev) => {
+    try {
+      assertSafeFork(await deps.github.getRepo(), deps.config);
+      // Stage 1 creates the local branch; after a correction the step that made the new head has already moved it.
+      await ensureLocalBranch(ctx, deps, prev, prev.head, null);
+      await ensureBranch(ctx, deps, prev);
+      const pr = await ensurePullRequest(ctx, deps, prev);
+      resetPublishFailures(ctx.stateDir, prev.class);
+      return { next: stage === 1 ? "sonar" : "sonar_fix", state: { ...prev, pr } };
+    } catch (error) {
+      const reason = retryableReason(error);
+      if (reason === undefined) throw error;
+      return retryOrBlock(ctx, deps, prev, step, reason);
+    }
   });
 }
