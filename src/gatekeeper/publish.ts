@@ -99,10 +99,10 @@ async function ensurePullRequest(ctx: ItemContext, deps: GatekeeperDeps, state: 
  * MAX_PUBLISH_ATTEMPTS such failures the class ends with a blocker that says so.
  */
 function retryOrBlock(ctx: ItemContext, deps: GatekeeperDeps, prev: ClassState, step: string, reason: string): Advance {
-  const failures = recordPublishFailure(ctx.stateDir, prev.class, clip(reason), deps.now());
+  const failures = recordPublishFailure(ctx.stateDir, prev.className, clip(reason), deps.now());
   ctx.log.append("gatekeeper.publish_failed", { step, attempt: failures, max: MAX_PUBLISH_ATTEMPTS, reason: clip(reason) }, ctx.item.id);
   if (failures >= MAX_PUBLISH_ATTEMPTS) {
-    return blocked(prev, `Publication failed ${failures} times and is not retried automatically (use --retry-class ${prev.class} once the cause is fixed). Last error: ${reason}`);
+    return blocked(prev, `Publication failed ${failures} times and is not retried automatically (use --retry-class ${prev.className} once the cause is fixed). Last error: ${reason}`);
   }
   const state: ClassState = { ...prev, blocker: clip(`Publication attempt ${failures} of ${MAX_PUBLISH_ATTEMPTS} failed; the next run retries it. ${reason}`) };
   persist(ctx, deps, state);
@@ -118,7 +118,7 @@ export function publishNode(ctx: ItemContext, deps: GatekeeperDeps, stage: 1 | 2
       await ensureLocalBranch(ctx, deps, prev, prev.head, null);
       await ensureBranch(ctx, deps, prev);
       const pr = await ensurePullRequest(ctx, deps, prev);
-      resetPublishFailures(ctx.stateDir, prev.class);
+      resetPublishFailures(ctx.stateDir, prev.className);
       return { next: stage === 1 ? "sonar" : "sonar_fix", state: { ...prev, pr } };
     } catch (error) {
       const reason = retryableReason(error);

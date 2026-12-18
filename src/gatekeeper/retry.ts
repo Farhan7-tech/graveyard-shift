@@ -8,7 +8,7 @@
  * times. A policy refusal (upstream or non-fork repository, a branch outside graveyard/, a diverged or foreign remote
  * head, non-fast-forward) is never retryable.
  *
- * `gatekeeper --retry-class <Class>` re-opens a class that an earlier version (or the attempt cap) concluded with a
+ * `gatekeeper --retry-class <Class>` (a full class name, or a simple name when it is unambiguous) re-opens a class that an earlier version (or the attempt cap) concluded with a
  * retryable publication blocker, when nothing reached GitHub yet. It supersedes only the publication step and what
  * follows, so the recheck and the certificates are reused and no paid step repeats.
  */
@@ -24,7 +24,7 @@ import { SUPERSEDED_FILE } from "../pipeline/staleness.js";
 import type { Fence, Ledger } from "../store/ledger.js";
 import { GithubError, type GithubClient } from "./github.js";
 import { STEP_ORDER, type StepName } from "./state.js";
-import { gatekeeperDir, readClassStates } from "./summary.js";
+import { classFileStem, gatekeeperDir, readClassStates, simpleNameOf } from "./summary.js";
 import { GatekeeperError, type ClassState } from "./types.js";
 
 /** How many times a class's publication may fail for a retryable reason, across runs, before it becomes a blocker. */
@@ -73,13 +73,26 @@ export function retryableReason(error: unknown): string | undefined {
 
 // ---- attempts across runs ----
 
-function attemptsPath(stateDir: string, simpleName: string): string {
-  return join(gatekeeperDir(stateDir), "publish-attempts", `${simpleName}.json`);
+function attemptsPath(stateDir: string, className: string): string {
+  return join(gatekeeperDir(stateDir), "publish-attempts", `${classFileStem(className)}.json`);
 }
 
-export function publishFailures(stateDir: string, simpleName: string): number {
-  const path = attemptsPath(stateDir, simpleName);
-  if (!existsSync(path)) return 0;
+/**
+ * The attempts file an earlier version kept under the simple name. It does not say which class it belongs to, so it is
+ * used only when no other recorded class shares the simple name.
+ */
+function legacyAttemptsPath(stateDir: string, className: string): string | undefined {
+  const simple = simpleNameOf(className);
+  const sharing = readClassStates(stateDir).filter((s) => s.class === simple || simpleNameOf(s.className) === simple);
+  if (sharing.some((s) => s.className !== className)) return undefined;
+  const path = join(gatekeeperDir(stateDir), "publish-attempts", `${simple}.json`);
+  return existsSync(path) ? path : undefined;
+}
+
+export function publishFailures(stateDir: string, className: string): number {
+  const current = attemptsPath(stateDir, className);
+  const path = existsSync(current) ? current : legacyAttemptsPath(stateDir, className);
+  if (path === undefined) return 0;
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
     return isRecord(parsed) && typeof parsed["failures"] === "number" ? parsed["failures"] : 0;
@@ -89,14 +102,16 @@ export function publishFailures(stateDir: string, simpleName: string): number {
 }
 
 /** Counts one more retryable failure of the class and returns the new total. */
-export function recordPublishFailure(stateDir: string, simpleName: string, reason: string, at: Date): number {
-  const failures = publishFailures(stateDir, simpleName) + 1;
-  writeJsonAtomic(attemptsPath(stateDir, simpleName), { class: simpleName, failures, lastReason: reason, at: at.toISOString() });
+export function recordPublishFailure(stateDir: string, className: string, reason: string, at: Date): number {
+  const failures = publishFailures(stateDir, className) + 1;
+  writeJsonAtomic(attemptsPath(stateDir, className), { class: simpleNameOf(className), className, failures, lastReason: reason, at: at.toISOString() });
   return failures;
 }
 
-export function resetPublishFailures(stateDir: string, simpleName: string): void {
-  rmSync(attemptsPath(stateDir, simpleName), { force: true });
+export function resetPublishFailures(stateDir: string, className: string): void {
+  const legacy = legacyAttemptsPath(stateDir, className);
+  rmSync(attemptsPath(stateDir, className), { force: true });
+  if (legacy !== undefined) rmSync(legacy, { force: true });
 }
 
 // ---- --retry-class ----
@@ -138,10 +153,18 @@ function blockedPublication(ctx: ItemContext): StepName | undefined {
   });
 }
 
-function stateOf(stateDir: string, name: string, flag: string): ClassState {
-  const state = readClassStates(stateDir).find((s) => s.class === name || s.className === name);
-  if (state === undefined) throw new GatekeeperError(`${flag} ${name}: the Gatekeeper has no recorded state for that class.`);
-  return state;
+/** The state `name` designates: a full class name, or a simple name when exactly one recorded class has it. */
+export function resolveClassState(stateDir: string, name: string, flag: string): ClassState {
+  const states = readClassStates(stateDir);
+  const exact = states.find((s) => s.className === name);
+  if (exact !== undefined) return exact;
+  const matches = states.filter((s) => s.class === name);
+  if (matches.length > 1) {
+    throw new GatekeeperError(`${flag} ${name}: the simple name is ambiguous; use one of the full class names: ${matches.map((s) => s.className).join(", ")}.`);
+  }
+  const [only] = matches;
+  if (only === undefined) throw new GatekeeperError(`${flag} ${name}: the Gatekeeper has no recorded state for that class.`);
+  return only;
 }
 
 /**
@@ -151,7 +174,7 @@ function stateOf(stateDir: string, name: string, flag: string): ClassState {
  */
 export async function reopenClass(input: ReopenInput): Promise<string> {
   const flag = "--retry-class";
-  const state = stateOf(input.stateDir, input.name, flag);
+  const state = resolveClassState(input.stateDir, input.name, flag);
   if (state.blocker === null) throw new GatekeeperError(`${flag} ${input.name}: the class has no recorded blocker; there is nothing to retry.`);
   if (!isRetryablePublicationText(state.blocker)) {
     throw new GatekeeperError(`${flag} ${input.name}: its recorded blocker is not a retryable publication failure, so it is not retried: ${state.blocker}`);
@@ -175,6 +198,6 @@ export async function reopenClass(input: ReopenInput): Promise<string> {
     input.log.append("item.superseded", { reason: `${flag}: the retryable publication blocker is cleared`, attempts: touched }, item.id);
     input.ledger.setItemStatus(input.fence, item.id, "queued");
   }
-  resetPublishFailures(input.stateDir, state.class);
+  resetPublishFailures(input.stateDir, state.className);
   return item.id;
 }

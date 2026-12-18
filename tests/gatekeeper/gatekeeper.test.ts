@@ -7,6 +7,7 @@ import { branchName } from "../../src/gatekeeper/plan.js";
 import { GithubError } from "../../src/gatekeeper/github.js";
 import { ASKPASS_TOKEN_VARIABLE, type RunGitFn } from "../../src/gatekeeper/publisher.js";
 import { isRetryablePublicationText } from "../../src/gatekeeper/retry.js";
+import { classFileStem } from "../../src/gatekeeper/summary.js";
 import { readRunLog } from "../../src/workflow/coordinator.js";
 import { runGatekeeper, type GatekeeperOptions, type GatekeeperRun } from "../../src/gatekeeper/run.js";
 import type { SonarIssue } from "../../src/gatekeeper/sonar.js";
@@ -141,6 +142,8 @@ describe("the accept path", () => {
     expect(run.campaign?.outcomes.map((o) => o.outcome)).toEqual(["completed"]);
     const entry = summaryOf(run);
     expect(entry.class).toBe("ISBNValidator");
+    expect(entry.className).toBe(CLASS_NAME);
+    expect(readdirSync(join(h.stateDir, "gatekeeper", "classes"))).toEqual([`${classFileStem(CLASS_NAME)}.json`]);
     expect(entry.branch).toBe(branchName("camp1", h.baseCommit, CLASS_NAME));
     expect(entry.branch).toMatch(/^graveyard\/camp1\/ISBNValidator-[0-9a-f]{8}$/);
     expect(entry.head).toBe(head);
@@ -195,7 +198,7 @@ describe("the accept path", () => {
     expect(file.schema).toBe("gs.gatekeeper.v1");
     expect(file.campaign).toBe("camp1");
     expect(Object.keys(file).sort()).toEqual(["campaign", "classes", "generatedAt", "schema"]);
-    expect(Object.keys(need(file.classes[0], "entry")).sort()).toEqual(["blocker", "branch", "certificates", "class", "correctionRounds", "head", "pr", "sonar"]);
+    expect(Object.keys(need(file.classes[0], "entry")).sort()).toEqual(["blocker", "branch", "certificates", "class", "className", "correctionRounds", "head", "pr", "sonar"]);
     expect(Object.keys(need(need(file.classes[0], "entry").certificates[0], "certificate")).sort()).toEqual(["current", "id", "supersedes"]);
     expect(file.generatedAt).toBe(new Date(file.generatedAt).toISOString());
   });
@@ -431,7 +434,7 @@ describe("retryable publication failures", () => {
 
     // The owner fixed the token: only the publication is repeated.
     gate.denied = false;
-    const retry = await runGatekeeper(options({ gitRun: denyPushes(gate), retryClass: "ISBNValidator" }));
+    const retry = await runGatekeeper(options({ gitRun: denyPushes(gate), retryClass: CLASS_NAME }));
     expect(retry.campaign?.outcomes.map((o) => o.outcome)).toEqual(["completed"]);
     expect(summaryOf(retry)).toMatchObject({ blocker: null, pr: { number: 1 }, sonar: { status: "OK" } });
     expect(remote.pushes).toHaveLength(1);

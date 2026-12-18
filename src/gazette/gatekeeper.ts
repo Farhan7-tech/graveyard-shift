@@ -20,6 +20,8 @@ export interface GatekeeperCertificate {
 
 export interface GatekeeperClass {
   readonly className: string;
+  /** Fully qualified name, null for summaries written before the field existed. */
+  readonly qualifiedName: string | null;
   readonly branch: string | null;
   readonly head: string | null;
   readonly pr: { readonly number: number | null; readonly url: string | null } | null;
@@ -80,6 +82,7 @@ function classOf(value: unknown): GatekeeperClass | null {
   const certificates = Array.isArray(value["certificates"]) ? (value["certificates"] as unknown[]) : [];
   return {
     className,
+    qualifiedName: str(value["className"]),
     branch: str(value["branch"]),
     head: str(value["head"]),
     pr: prOf(value["pr"]),

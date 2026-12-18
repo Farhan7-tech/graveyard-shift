@@ -18,7 +18,7 @@ export interface CliIo {
 const USAGE = `Usage:
   gatekeeper --state <name> --target <name> [--class <SimpleName>]... [--dry-run]
              [--baseline <name>] [--baseline-tests <n>] [--allow-missing-references] [--target-config <name>]
-             [--retry-class <SimpleName>]
+             [--retry-class <ClassName>]
   gatekeeper --check-access --target <name> [--target-config <name>]
 
 --state and --target are names inside the work root (GRAVEYARD_WORK_ROOT, or .work): the crew's state directory and
@@ -28,7 +28,7 @@ the local clone of the target. GITHUB_TOKEN (a fine-grained token limited to the
 --check-access verifies the fork rules, then runs git push --dry-run of the base commit to refs/heads/graveyard/access-check
 with the token; it prints "push access: ok" (exit 0) or Git's redacted error (exit 1) and never writes a ref. It needs no --state.
 A publication that fails for a retryable reason (HTTP 401/403, a network error, a timeout, HTTP 5xx) is retried by the next run, up to 3 times.
---retry-class re-opens one class that was concluded with such a retryable publication blocker, provided no branch or pull request
+--retry-class <ClassName> takes a full class name (a simple name only when exactly one recorded class has it) and re-opens one class that was concluded with such a retryable publication blocker, provided no branch or pull request
 exists for it on the fork; it refuses any other blocker. The recheck and the certificates are reused.
 --baseline names the crew's baseline mutations.xml when the state directory holds no fresh baseline of its own.
 GRAVEYARD_SONAR_TIMEOUT_S (default 1200) is how long to wait for SonarQube to analyse a head.`;

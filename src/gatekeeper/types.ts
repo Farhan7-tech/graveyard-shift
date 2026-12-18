@@ -56,7 +56,7 @@ export interface PullRequestRef {
 /** Everything one class workflow knows, copied forward from step to step. */
 export interface ClassState {
   readonly className: string;
-  /** Simple name, the key of the summary. */
+  /** Simple name (display only; two classes in different packages can share it). */
   readonly class: string;
   readonly testPath: string;
   readonly branch: string;
@@ -73,6 +73,8 @@ export interface ClassState {
 
 export interface GatekeeperSummaryClass {
   readonly class: string;
+  /** Fully qualified name: the key of the entry. Summaries written before it was added lack it. */
+  readonly className: string;
   readonly branch: string;
   readonly head: string;
   readonly pr: PullRequestRef | null;
