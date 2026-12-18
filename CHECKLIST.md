@@ -3,7 +3,7 @@
 Only items that exist today are ticked.
 
 ## P0 milestones
-- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. All parts are evidenced (2026-12-17; the gate on main is OK at 0a7e78b) except the SonarQube analysis of the target fork, which waits for the owner's approval to create a second public SonarQube project (see BLOCKERS.md).
+- [x] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. All parts are evidenced (the gate on this repo's main is OK at 0a7e78b). The fork's first SonarQube analysis ran on 2026-12-18; the gate on the fork is NONE because there is no new code yet (see EXPERIMENTS.md, Day 2).
 - [x] G2 (18 Dec): at least one verified test replays successfully; ten groups measured (see EXPERIMENTS.md, Day 2)
 - [ ] G3 (19 Dec): one draft PR checked on its final commit; recovery from clean checkout; real log and report
 - [ ] G4 (20 Dec): six consecutive unattended hours with complete log and Gazette

@@ -117,6 +117,15 @@
 - **Result:** 6 accepted, 1 held (Auditor UNCERTAIN: '+' is not a permitted IBAN character), 1 rejected (the Writer feedback defect: item wi-b75068a693, IBANCheckDigit#calculate; round 1 failed policy on String.format without a Locale; round 2 fixed that but failed the suite on one Checkstyle line, MethodName 'IBAN_CHECK_DIGIT', while the feedback carried the first ~200 characters of the Maven output; round 3 reintroduced String.format without a Locale), 2 deferred with documented reasons (no source states the behavior), 0 agent failures. 14 distinct mutations killed; 7 suspected equivalent (Triager opinion). $2.86 ($0.60 Writer, local estimate by Tirion; $2.26 Triager and Auditor, provider-reported); $0.20 per verified mutation; mean 138.2 s and median 159.9 s per cluster; 11 Triager calls; 11 native-tool attempts were logged as warnings and no longer cause failures. The budget guard stopped the run before item 10 (remaining $3.23 below the worst case $3.50 of one item); a resume with a higher limit skipped the 9 finished items, repeated no paid call, and completed item 10.
 - **Conclusion:** The Triager fix works. The Writer feedback defect is fixed afterwards (the feedback now holds the Maven [ERROR] lines that name the candidate, and every round receives all earlier reasons); this is not yet re-measured.
 
+## Day 2: SonarQube on the target fork
+
+- **Question:** What does SonarQube Cloud report on the target fork?
+- **Method:** Project Farhan7-tech_commons-validator (organization farhan7-tech, Free plan, public, Automatic Analysis, new code "Previous version") on https://github.com/Farhan7-tech/commons-validator (parent apache/commons-validator). First analysis 2026-12-18T07:07:50Z of master at 75d197070fe8e640b02518065ca4d2ee997df575 (the crew's base commit).
+- **Result:** 8546 lines of code; 12 bugs (reliability C); 2 vulnerabilities (security E); 0 security hotspots; 335 code smells (maintainability A); 2.0 % duplication; no coverage (Automatic Analysis cannot import it). Quality gate: NONE, because with "Previous version" there is no new code yet; this is not a pass.
+  - Vulnerabilities: java:S6418 ("'AUTH' detected ... potentially hard-coded secret") in UrlValidator.java line 145 and routines/UrlValidator.java line 138. They point at a regex group named AUTH, not a secret: probable false positives, not marked in SonarQube (owner's decision).
+  - Bugs: 5 javabugs:S2259 possible NullPointerException (routines/DomainValidator.java 2336, 2366, 2378, 2390; routines/InetAddressValidator.java 137); 3 java:S5998 regex repetition that can overflow the stack (EmailValidator.java 50 and 211, routines/EmailValidator.java 42); 2 java:S5842 regex part matching the empty string (UrlValidator.java 146, routines/UrlValidator.java 139); 2 Web rules on src/main/javadoc/overview.html (no lang attribute, no title).
+- **Conclusion:** These are findings in upstream Apache code. We do not modify production code; the crew only adds tests. They are candidates for later investigation as suspected bugs, not work for now.
+
 ## Day 2: workload
 
 - **Question:** How big is the whole library as work?

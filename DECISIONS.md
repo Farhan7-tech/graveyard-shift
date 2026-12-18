@@ -28,4 +28,5 @@
 - **Tree ids from git (Day 2):** git computes tree ids; our code contains no SHA-1.
 - **Example certificate (Day 2):** one example certificate is committed under `certificates/` (see `certificates/README.md`).
 - **Writer feedback (Day 2):** when the suite or compile phase fails, the feedback holds the Maven [ERROR] lines that name the candidate test class (the tail of the log if none), at most 20 lines and 4000 characters; each round after the first receives all earlier rejection reasons, labelled with round and stage.
+- **Fork new code definition (2026-12-18):** the SonarQube project of the target fork uses "Previous version" as its new code definition, because the fork's master does not change and the crew's commits stay local. Consequence: there is no new code, so the fork's quality gate status is NONE (no gate is computed). This is not a pass.
 - **Coverage caveat:** Automatic Analysis cannot import coverage, so a green gate does not prove coverage. Migrate later to GitHub Actions with LCOV.
