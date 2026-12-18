@@ -68,9 +68,10 @@ export class CostRecorder implements DurableCostPort {
     if (reservation === undefined) {
       throw new CostLedgerError(`call ${record.callId} has no reservation of ours; reserve before spending`);
     }
+    let overshoot = 0;
     if (reservation.state === "open") {
       try {
-        this.#ledger.settle(record);
+        overshoot = this.#ledger.settle(record);
       } catch (error) {
         // The ledger already holds the entry when an earlier settle was cut short after its own commit.
         if (!(error instanceof CostLedgerError) || !error.message.includes("no open reservation")) throw error;
@@ -92,6 +93,29 @@ export class CostRecorder implements DurableCostPort {
       },
       record.item,
     );
+    if (overshoot > 0) {
+      this.#log(
+        "cost.overshoot",
+        {
+          level: "warning",
+          call_id: record.callId,
+          agent: record.agent,
+          reserved_usd: reservation.amountUsd,
+          charged_usd: charged,
+          overshoot_usd: overshoot,
+          note: "the call cost more than its reservation; the amount is spent and counts against the limit",
+        },
+        record.item,
+      );
+    }
+  }
+
+  /**
+   * Model-call reservations still open, for the start-up reconciliation. The Writer's are not listed: its step settles
+   * them itself, next to the attempt that holds the evidence.
+   */
+  openReservations(): { readonly callId: string; readonly agent: string; readonly item: string }[] {
+    return this.#store.openReservations().filter((r) => r.agent !== "writer").map((r) => ({ callId: r.callId, agent: r.agent, item: r.itemId }));
   }
 
   settleUnknown(callId: string, context: UnknownCallContext): void {

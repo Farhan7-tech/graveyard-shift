@@ -54,6 +54,8 @@ export interface DurableCostPort {
   isOpen(callId: string): boolean;
   /** Closes an open reservation as an unknown cost, charged in full. Does nothing when none is open. */
   settleUnknown(callId: string, context: UnknownCallContext): void;
+  /** Reservations that are still open, with the agent and item they were made for. */
+  openReservations?(): readonly { readonly callId: string; readonly agent: string; readonly item: string }[];
 }
 
 export interface UnknownCallContext {
@@ -137,6 +139,24 @@ export function reconcileModelCalls(
   for (const call of store.allStarted()) {
     markUnknownCall(store, costs, log, call, now());
   }
+  settleOrphanReservations(costs, log, now());
+}
+
+/**
+ * At a start nothing is in flight, so a reservation that is still open after the steps above belongs to no live call:
+ * a process died between writing the reservation and attaching its call id, or a call finished without a cost. Its
+ * cost is unknown, so the full reservation is charged and the reservation is closed.
+ */
+function settleOrphanReservations(costs: DurableCostPort, log: (event: string, fields: LogFields) => void, now: Date): void {
+  for (const open of costs.openReservations?.() ?? []) {
+    costs.settleUnknown(open.callId, { agent: open.agent, item: open.item, model: "unknown", startedAt: now.toISOString() });
+    log("model.reservation_reconciled", {
+      call_id: open.callId,
+      agent: open.agent,
+      reservation_kept_as_charged: true,
+      note: "a reservation without a finished call was left open by a dead process; its cost is unknown, the reservation counts as spent",
+    });
+  }
 }
 
 function markUnknownCall(
@@ -177,9 +197,10 @@ export function createDurableProvider(options: DurableProviderOptions): ModelPro
   };
   const hooks: ProviderHooks = {
     reserve: (callId, worstCaseUsd) => {
+      // The call id is stored first: a crash after the reservation then finds the call, and its reservation is charged.
+      if (state.rowId !== null) options.store.attachCall(state.rowId, callId);
       options.costs.reserve(callId, worstCaseUsd, state.agent, state.item);
       state.callId = callId;
-      if (state.rowId !== null) options.store.attachCall(state.rowId, callId);
     },
     onCost: (record) => {
       state.cost = record;

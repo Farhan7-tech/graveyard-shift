@@ -26,6 +26,7 @@ import type { CrewDeps } from "./context.js";
 import { acceptedRefName, changedPaths, createTestCommit, patchBetween } from "./git.js";
 import { toJson } from "./nodes.js";
 import { toRef } from "./plan.js";
+import { candidateStaleReason, classHead } from "./staleness.js";
 import { readPhaseFile } from "./verify-step.js";
 
 function baselineEntries(deps: CrewDeps, className: string): BaselineEntry[] {
@@ -94,7 +95,14 @@ export async function certifyNode(ctx: ItemContext, deps: CrewDeps): Promise<Jso
     const writerCosts = wv["writerCosts"] as unknown as CostRecord[];
     const round = Number(wv["rounds"]);
 
-    const parent = deps.store.lastAcceptedForClass(ctx.item.campaignId, cluster.className, ctx.item.id)?.commit ?? s.target.baseCommit;
+    const parent = classHead(deps, ctx.item.campaignId, cluster.className, ctx.item.id);
+    // The candidate must sit on the test file as it is at the class head now; otherwise the commit would drop methods
+    // that a newer accepted commit added. The item is not committed: it fails here and starts again from write_verify.
+    const stale = await candidateStaleReason(deps, { campaignId: ctx.item.campaignId, className: cluster.className, itemId: ctx.item.id }, candidate);
+    if (stale !== undefined) {
+      ctx.log.append("certify.stale_candidate", { reason: stale, head: parent }, ctx.item.id);
+      throw new Error(`The candidate is stale and is not committed: ${stale}.`);
+    }
     const made = await createTestCommit({
       repo: s.targetRepo,
       hooksDir: s.hooksDir,

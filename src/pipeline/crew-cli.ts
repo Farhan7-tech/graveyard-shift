@@ -2,19 +2,19 @@
  * Command line of the crew: run, status and report. Every name (state, target, baseline) is a name inside the work
  * root, resolved only through resolveInWorkspace.
  */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CostLedger } from "../cost/ledger.js";
 import { redactSecrets } from "../env.js";
 import { writeFileAtomic, writeJsonAtomic } from "../fs/atomic.js";
 import { resolveInWorkspace, workRoot } from "../fs/workspace.js";
-import { isRecord } from "../json.js";
-import { Ledger } from "../store/ledger.js";
 import { LEDGER_FILE, LeaseHeldError } from "../workflow/coordinator.js";
-import { COST_FILE, CREW_CONFIG_FILE, reportOf, runCrew } from "./crew.js";
+import { COST_FILE, reportOf, runCrew } from "./crew.js";
+import { readCrewConfig } from "./crew-config.js";
 import { OutcomesStore } from "./outcomes.js";
 import { renderMarkdown } from "./report.js";
+import { readCampaignStatus } from "./status.js";
 
 export interface CliIo {
   readonly out: (text: string) => void;
@@ -27,7 +27,7 @@ const USAGE = `Usage:
   crew run --campaign <id> --state <name> --target <name> --baseline <name|fresh> --limit-usd <n>
            [--opening-usd <n>] [--class <SimpleName>]... [--cluster <id>] [--limit <n>] [--max-rounds <1-3>]
            [--baseline-tests <n>] [--allow-missing-references] [--hold <step>:<point>[:<cluster id>]]
-           [--triage-call-usd <n>] [--audit-call-usd <n>] [--writer-round-usd <n>]
+           [--triage-call-usd <n>] [--audit-call-usd <n>] [--writer-round-usd <n>] [--raise-limit]
   crew status --state <name>
   crew report --state <name> [--format json|markdown|both]
 
@@ -36,6 +36,11 @@ PIT mutations.xml (or a directory holding mutations.xml or pit/mutations.xml), o
 --triage-call-usd (default 0.25) and --audit-call-usd (default 0.75) are the hard cap of one Triager call and of the Auditor's
 call; --writer-round-usd (default 0.75) is the cap of one Writer round. The worst case of one item is computed from them. A call
 that reaches its cap is an error, and its real cost is recorded.
+--limit-usd is pinned to the campaign on its first start; a later start with another limit is refused unless --raise-limit is given
+(only upwards; the change is logged). A new item is admitted only while the remaining budget covers the worst case of one item plus
+the finishing reserve (GRAVEYARD_FINISH_RESERVE_USD, default 1.00).
+"crew status" prints, without starting work: campaign, start, elapsed, items done/total by disposition, the current item and step,
+spent/limit/remaining/reserved and the time of the last log event.
 --hold exists only for recovery drills: the process stops at that point and waits to be killed. Steps: baseline,
 writer, verify, certify; points: before-effect, after-effect.`;
 
@@ -80,6 +85,7 @@ async function runCommand(values: Record<string, string | string[] | boolean | u
     cluster: text("cluster"),
     limit,
     limitUsd,
+    ...(values["raise-limit"] === true ? { raiseLimit: true } : {}),
     ...(openingUsd === undefined ? {} : { openingUsd }),
     ...(maxRounds === undefined ? {} : { maxRounds }),
     ...(triageCallUsd === undefined ? {} : { triageCallUsd }),
@@ -96,32 +102,19 @@ async function runCommand(values: Record<string, string | string[] | boolean | u
 }
 
 function readConfig(stateDir: string): { campaign: string; limitUsd: number } {
-  const path = join(stateDir, CREW_CONFIG_FILE);
-  if (!existsSync(path)) throw new Error("The state directory holds no crew-config.json; run the crew first.");
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isRecord(parsed) || typeof parsed["campaign"] !== "string" || typeof parsed["limitUsd"] !== "number") throw new Error("crew-config.json is malformed.");
-  return { campaign: parsed["campaign"], limitUsd: parsed["limitUsd"] };
+  const config = readCrewConfig(stateDir);
+  if (config === undefined) throw new Error("The state directory holds no crew-config.json; run the crew first.");
+  return config;
 }
 
+/** Prints where the campaign stands; starts nothing and changes no file. */
 function statusCommand(stateDir: string, io: CliIo): number {
   if (!existsSync(join(stateDir, LEDGER_FILE))) {
     io.err("No ledger found in the state directory.\n");
     return 2;
   }
-  const config = readConfig(stateDir);
-  const ledger = Ledger.open(join(stateDir, LEDGER_FILE), { readOnly: true });
-  const store = OutcomesStore.open(join(stateDir, LEDGER_FILE), { readOnly: true });
-  try {
-    const dispositions: Record<string, number> = {};
-    for (const item of store.items(config.campaign)) dispositions[item.disposition] = (dispositions[item.disposition] ?? 0) + 1;
-    io.out(
-      `${JSON.stringify({ campaign: config.campaign, items: ledger.itemStatusCounts(config.campaign), dispositions, lease: ledger.currentLease(config.campaign) ?? null, openClusters: store.openClusterCount(config.campaign) }, null, 2)}\n`,
-    );
-    return 0;
-  } finally {
-    store.close();
-    ledger.close();
-  }
+  io.out(`${JSON.stringify(readCampaignStatus(stateDir), null, 2)}\n`);
+  return 0;
 }
 
 function reportCommand(stateDir: string, format: string, io: CliIo): number {
@@ -172,6 +165,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
         "audit-call-usd": { type: "string" },
         "writer-round-usd": { type: "string" },
         "allow-missing-references": { type: "boolean" },
+        "raise-limit": { type: "boolean" },
         hold: { type: "string" },
         format: { type: "string" },
       },

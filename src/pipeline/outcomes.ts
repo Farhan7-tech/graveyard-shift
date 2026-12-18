@@ -273,6 +273,7 @@ export class OutcomesStore implements ModelCallStore {
   readonly #db: DatabaseSync;
   readonly #now: () => number;
   #fence: Fence | undefined;
+  #depth = 0;
 
   private constructor(db: DatabaseSync, now: () => number) {
     this.#db = db;
@@ -326,8 +327,18 @@ export class OutcomesStore implements ModelCallStore {
     return Number(this.#db.prepare(sql).run(...params).changes);
   }
 
+  /**
+   * Runs several writes as one transaction: all of them stand or none does, so a crash cannot leave a half-recorded
+   * item. The store's own write methods called inside it join the transaction.
+   */
+  transaction<T>(body: () => T): T {
+    return this.#write(body);
+  }
+
   #write<T>(body: () => T): T {
+    if (this.#depth > 0) return body();
     this.#db.exec("BEGIN IMMEDIATE");
+    this.#depth += 1;
     try {
       const fence = this.#fence;
       if (fence !== undefined) {
@@ -342,6 +353,8 @@ export class OutcomesStore implements ModelCallStore {
     } catch (error) {
       if (this.#db.isTransaction) this.#db.exec("ROLLBACK");
       throw error;
+    } finally {
+      this.#depth -= 1;
     }
   }
 

@@ -8,12 +8,13 @@ import { AUDITOR_AGENT_ID, AUDITOR_FINAL_SCHEMA, auditorModel as configuredAudit
 import { createDurableProvider, reconcileModelCalls } from "../agents/durable-provider.js";
 import { MAX_AGENT_MODEL_CALLS } from "../agents/run-agent.js";
 import { TRIAGER_AGENT_ID, TRIAGER_FINAL_SCHEMA, triagerModel as configuredTriagerModel } from "../agents/triager.js";
+import { admissionRefusal, admissionThresholdUsd, decideLimit, finishReserveFromEnv, overshootNote } from "../cost/budget.js";
 import { CostLedger } from "../cost/ledger.js";
 import { writeJsonAtomic } from "../fs/atomic.js";
 import type { LogFields } from "../log/jsonl.js";
 import type { PitMutation } from "../pit/parse.js";
 import { buildCorpus, createGitReader } from "../sources/corpus.js";
-import { runPhase as realRunPhase, type PhaseResult, type RunPhaseInput } from "../verify/docker.js";
+import { runDockerCommand, runPhase as realRunPhase, type PhaseResult, type RunPhaseInput } from "../verify/docker.js";
 import { createGitSource, type VerifierGit } from "../verify/verifier.js";
 import type { SourceDoc } from "../contracts.js";
 import { LEDGER_FILE, runCampaign, type CampaignItem, type CampaignSummary } from "../workflow/coordinator.js";
@@ -22,6 +23,8 @@ import type { TirionRunner } from "../writer/tirion-writer.js";
 import { FRESH_BASELINE, readBaselineFile, runFreshBaseline } from "./baseline-step.js";
 import { loadFixedInputs, resolveBaselineTestCount, type FixedInputs } from "./config.js";
 import type { ClusterPayload, CrewDeps, CrewSettings, ProviderPair } from "./context.js";
+import { removeCampaignContainers, type DockerCommand } from "./container-names.js";
+import { CREW_CONFIG_FILE, readCrewConfig } from "./crew-config.js";
 import { CostRecorder } from "./costs.js";
 import { CrewLog } from "./crew-log.js";
 import { OutcomesStore } from "./outcomes.js";
@@ -30,7 +33,7 @@ import { computeReport, type Report } from "./report.js";
 import { crewRuntime } from "./workflow.js";
 
 export const COST_FILE = "cost.sqlite";
-export const CREW_CONFIG_FILE = "crew-config.json";
+export { CREW_CONFIG_FILE };
 
 export interface CrewOptions {
   readonly campaign: string;
@@ -43,6 +46,12 @@ export interface CrewOptions {
   readonly cluster?: string | undefined;
   readonly limit?: number | undefined;
   readonly limitUsd: number;
+  /** Allows a start with a higher limit than the one pinned to the campaign; recorded in the log. */
+  readonly raiseLimit?: boolean;
+  /** Retry failed items once at the end of the pass, then park them (default true). */
+  readonly retryFailed?: boolean;
+  /** What must stay available beyond the worst case of one item to admit it (default GRAVEYARD_FINISH_RESERVE_USD, else 1.00). */
+  readonly finishReserveUsd?: number;
   readonly openingUsd?: number;
   readonly maxRounds?: number;
   readonly baselineTests?: number | undefined;
@@ -60,6 +69,8 @@ export interface CrewOptions {
   // ---- seams for tests and drills ----
   readonly fixed?: FixedInputs;
   readonly runPhase?: (input: RunPhaseInput) => Promise<PhaseResult>;
+  /** Test seam: the docker command used to remove this campaign's leftover containers. */
+  readonly docker?: DockerCommand;
   readonly tirionRunner?: TirionRunner;
   readonly git?: VerifierGit;
   readonly corpus?: (className: string) => Promise<readonly SourceDoc[]>;
@@ -163,12 +174,25 @@ function resolveSettings(options: CrewOptions, fixed: FixedInputs): CrewSettings
   };
 }
 
-function corpusFor(options: CrewOptions, fixed: FixedInputs, settings: CrewSettings) {
-  const cache = new Map<string, Promise<readonly SourceDoc[]>>();
-  return (className: string): Promise<readonly SourceDoc[]> => {
-    let docs = cache.get(className);
-    if (docs === undefined) {
-      docs = buildCorpus({
+/** Builds each key once and shares the promise; a build that fails is dropped, so the next call builds it again. */
+export function memoizeBuilds<T>(build: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  const cache = new Map<string, Promise<T>>();
+  return (key) => {
+    const known = cache.get(key);
+    if (known !== undefined) return known;
+    const built = build(key);
+    cache.set(key, built);
+    built.catch(() => {
+      if (cache.get(key) === built) cache.delete(key);
+    });
+    return built;
+  };
+}
+
+function corpusFor(options: CrewOptions, fixed: FixedInputs, settings: CrewSettings): (className: string) => Promise<readonly SourceDoc[]> {
+  return memoizeBuilds(
+    (className) =>
+      buildCorpus({
         className,
         baseCommit: settings.target.baseCommit,
         git: createGitReader(settings.targetRepo, settings.target.baseCommit),
@@ -176,11 +200,8 @@ function corpusFor(options: CrewOptions, fixed: FixedInputs, settings: CrewSetti
         config: fixed.sources,
         lock: fixed.lock,
         allowMissingReferences: options.allowMissingReferences === true,
-      }).then((c) => c.docs);
-      cache.set(className, docs);
-    }
-    return docs;
-  };
+      }).then((c) => c.docs),
+  );
 }
 
 export interface CrewRun {
@@ -194,10 +215,14 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
   const settings = resolveSettings(options, fixed);
   const print = options.out ?? ((line: string) => console.log(line));
   mkdirSync(options.stateDir, { recursive: true });
+  const processEnv = options.env ?? process.env;
+  const pinned = readCrewConfig(options.stateDir);
+  const limit = decideLimit(pinned?.limitUsd ?? null, options.limitUsd, options.raiseLimit === true);
+  const finishReserveUsd = options.finishReserveUsd ?? finishReserveFromEnv(processEnv);
   const holder: { log: CrewLog | undefined } = { log: undefined };
   const logFn = (event: string, fields: LogFields, item?: string): void => holder.log?.append(event, fields, item);
   const store = OutcomesStore.open(join(options.stateDir, LEDGER_FILE));
-  const costLedger = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: options.limitUsd });
+  const costLedger = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: limit.limitUsd });
   try {
     if ((options.openingUsd ?? 0) > 0 && costLedger.summary().openingUsd === 0) {
       costLedger.recordOpening(`campaign-${options.campaign}`, options.openingUsd ?? 0, "spend before this campaign");
@@ -214,7 +239,7 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
       },
       corpus: options.corpus ?? corpusFor(options, fixed, settings),
       git: options.git ?? createGitSource(settings.targetRepo),
-      runPhase: options.runPhase ?? ((input) => realRunPhase(input)),
+      runPhase: phaseRunner(options, logFn),
       tirionRunner: options.tirionRunner,
       tirionPath: options.tirionPath,
       userSettingsPath: options.userSettingsPath,
@@ -227,7 +252,9 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
     };
     writeJsonAtomic(join(options.stateDir, CREW_CONFIG_FILE), {
       campaign: options.campaign,
-      limitUsd: options.limitUsd,
+      limitUsd: limit.limitUsd,
+      startedAt: pinned?.startedAt ?? (options.now ?? (() => new Date()))().toISOString(),
+      finishReserveUsd,
       openingUsd: options.openingUsd ?? 0,
       maxRounds: settings.maxRounds,
       triageCallUsd: settings.triageCallUsd,
@@ -238,12 +265,14 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
     });
     const holdSpec: HoldSpec | undefined = options.hold === undefined ? undefined : parseHold(options.hold);
     const worstCase = worstCaseItemUsd(settings);
+    const cleanup = (): Promise<void> => cleanContainers(options, logFn);
     const summary = await runCampaign({
       campaignId: options.campaign,
       items: [],
       stateDir: options.stateDir,
       runtime: crewRuntime(deps),
       onlyListed: true,
+      ...(options.retryFailed === undefined ? {} : { retryFailed: options.retryFailed }),
       ...(holdSpec === undefined ? {} : { hold: holdSpec }),
       ...(options.holdAction === undefined ? {} : { holdAction: options.holdAction }),
       ...(options.leaseTtlMs === undefined ? {} : { leaseTtlMs: options.leaseTtlMs }),
@@ -253,20 +282,27 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
       },
       prepare: async (env) => {
         store.bindFence(env.fence);
+        if (limit.raisedFrom !== null) {
+          env.log.append("limit.raised", { from_usd: limit.raisedFrom, to_usd: limit.limitUsd, note: "the operator raised the campaign's pinned limit with --raise-limit" });
+        }
         reconcileModelCalls(store, costs, (e, f) => logFn(e, f));
+        await cleanup();
         const xml = options.baseline === FRESH_BASELINE ? await runFreshBaseline(env, deps) : readBaselineFile(options.workRoot, options.baseline);
         const plan = buildPlan(xml, options.campaign, { classes: options.classes ?? [], cluster: options.cluster, limit: options.limit });
         baselineMutations = plan.mutations;
         for (const p of plan.all) store.registerMutations(options.campaign, p.cluster.id, p.cluster.mutations);
-        env.log.append("plan.built", { clusters: plan.all.length, selected: plan.selected.length, worst_case_item_usd: worstCase });
+        env.log.append("plan.built", {
+          clusters: plan.all.length,
+          selected: plan.selected.length,
+          worst_case_item_usd: worstCase,
+          finish_reserve_usd: finishReserveUsd,
+          admission_needs_usd: admissionThresholdUsd({ worstCaseItemUsd: worstCase, finishReserveUsd }),
+          limit_usd: limit.limitUsd,
+          budget_note: overshootNote(costLedger.summary()),
+        });
         return plan.selected.map<CampaignItem>((p) => ({ key: p.itemKey, payload: { kind: "cluster", cluster: p.cluster } satisfies ClusterPayload as unknown as CampaignItem["payload"] }));
       },
-      admit: (item) => {
-        const remaining = costs.remainingUsd();
-        return remaining < worstCase
-          ? `the remaining budget ${remaining.toFixed(4)} USD is below the worst case of one item (${worstCase.toFixed(4)} USD)`
-          : undefined;
-      },
+      admit: () => admissionRefusal({ remainingUsd: costs.remainingUsd(), worstCaseItemUsd: worstCase, finishReserveUsd }),
     });
     return { summary, report: reportOf(store, options.campaign, costLedger) };
   } finally {
@@ -274,6 +310,29 @@ export async function runCrew(options: CrewOptions): Promise<CrewRun> {
     store.close();
     costLedger.close();
   }
+}
+
+/** The container clean-up of this campaign: real docker unless a test seam replaces it. */
+async function cleanContainers(options: CrewOptions, log: (event: string, fields: LogFields) => void, quiet = false): Promise<void> {
+  const docker = options.docker ?? (options.runPhase === undefined ? dockerCommand : undefined);
+  if (docker === undefined) return;
+  const result = await removeCampaignContainers(options.campaign, docker);
+  if (result.removed.length > 0) log("containers.removed", { count: result.removed.length, note: "containers of this campaign left by a dead run" });
+  if (result.skipped !== null && !quiet) log("containers.cleanup_skipped", { reason: result.skipped });
+}
+
+const dockerCommand: DockerCommand = async (argv, timeoutMs) => {
+  const run = await runDockerCommand(argv, timeoutMs);
+  return { exitCode: run.exitCode, stdout: run.stdout.toString("utf8"), spawnError: run.spawnError };
+};
+
+/** The phase runner of the crew: leftovers of this campaign are removed before every container phase. */
+function phaseRunner(options: CrewOptions, log: (event: string, fields: LogFields) => void): (input: RunPhaseInput) => Promise<PhaseResult> {
+  const run = options.runPhase ?? ((input: RunPhaseInput) => realRunPhase(input));
+  return async (input) => {
+    await cleanContainers(options, log, true);
+    return run(input);
+  };
 }
 
 export function reportOf(store: OutcomesStore, campaign: string, costLedger: CostLedger | null): Report {

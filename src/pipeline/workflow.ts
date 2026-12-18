@@ -31,7 +31,10 @@ import { redactSecrets } from "../env.js";
 import type { JsonObject } from "../json.js";
 import type { ItemRuntime } from "../workflow/coordinator.js";
 import { itemThreadId, type ItemContext } from "../workflow/step-runner.js";
+import type { LogFields } from "../log/jsonl.js";
 import { certifyNode } from "./certify-step.js";
+import { restartIfStale } from "./staleness.js";
+import { withTransientRetry, type RetryHooks } from "./transient.js";
 import type { CrewDeps } from "./context.js";
 import { acceptAuditNode, acceptBriefNode, payloadOf, recordDisposition, recordNode, scoutNode, writeVerifyNode } from "./nodes.js";
 
@@ -153,12 +156,23 @@ function recordStepFailure(ctx: ItemContext, deps: CrewDeps, event: AgentWorkflo
  * agent_failure and not as an infrastructure error. Every other error (a spent budget, a lost lease, a missing
  * executable) still propagates, and so does any failure of another agent served by the same provider.
  */
-function softFailing(provider: ModelProvider): ModelProvider {
+function softFailing(provider: ModelProvider, retry: Omit<RetryHooks, "onRetry">, log: (event: string, fields: LogFields) => void): ModelProvider {
   return Object.create(provider, {
     generate: {
       value: async (request: ModelRequest): Promise<ModelResponse> => {
         try {
-          return await provider.generate(request);
+          // A transient failure (timeout, network, 5xx, rate limit) is repeated after a pause before it counts as a failure.
+          return await withTransientRetry(() => provider.generate(request), {
+            ...retry,
+            onRetry: (attempt, delayMs, error) =>
+              log("model.retry", {
+                level: "warning",
+                agent: request.agent.id,
+                attempt,
+                delay_ms: delayMs,
+                error: redactSecrets(error instanceof Error ? error.message : String(error)).slice(0, 300),
+              }),
+          });
         } catch (error) {
           if (request.agent.id !== TRIAGER_AGENT_ID || !isAgentCallFailure(error)) throw error;
           const message = redactSecrets(error instanceof Error ? error.message : String(error)).slice(0, 400);
@@ -177,8 +191,8 @@ export async function createCrewRunner(ctx: ItemContext, deps: CrewDeps): Promis
   registerTools(ctx, deps, tools);
   if (deps.settings.triagerTools) for (const t of buildTriagerTools(docs)) tools.register(t);
   const pair = deps.providers(ctx.item.id);
-  const providers = new ProviderRegistry().register(softFailing(pair.triager));
-  if (pair.auditor.id !== pair.triager.id) providers.register(pair.auditor);
+  const providers = new ProviderRegistry().register(softFailing(pair.triager, { sleep: deps.sleep }, (e, f) => ctx.log.append(e, f, ctx.item.id)));
+  if (pair.auditor.id !== pair.triager.id) providers.register(softFailing(pair.auditor, { sleep: deps.sleep }, (e, f) => ctx.log.append(e, f, ctx.item.id)));
   const runtime = new OmegaRuntime({
     tools,
     providers,
@@ -200,5 +214,9 @@ export async function createCrewRunner(ctx: ItemContext, deps: CrewDeps): Promis
 }
 
 export function crewRuntime(deps: CrewDeps): ItemRuntime {
-  return { workflow: buildCrewWorkflow(), createRunner: (ctx) => createCrewRunner(ctx, deps) };
+  return {
+    workflow: buildCrewWorkflow(),
+    createRunner: (ctx) => createCrewRunner(ctx, deps),
+    restartIfStale: (ctx) => restartIfStale(ctx, deps),
+  };
 }
