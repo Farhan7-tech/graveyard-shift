@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { certificateIdOf, parseCertificate, type CertificateFile } from "../../src/certificate/certificate.js";
+import { certificateIdOf, parseCertificate, sha256Of, type CertificateFile } from "../../src/certificate/certificate.js";
 import { gatekeeperConfig, type GatekeeperConfig } from "../../src/gatekeeper/config.js";
 import { branchName } from "../../src/gatekeeper/plan.js";
+import { buildPlan } from "../../src/pipeline/plan.js";
 import { GithubError } from "../../src/gatekeeper/github.js";
 import { ASKPASS_TOKEN_VARIABLE, type RunGitFn } from "../../src/gatekeeper/publisher.js";
 import { isRetryablePublicationText } from "../../src/gatekeeper/retry.js";
@@ -15,7 +16,7 @@ import { GatekeeperError, type GatekeeperSummary, type GatekeeperSummaryClass } 
 import type { FixedInputs } from "../../src/pipeline/config.js";
 import { OutcomesStore } from "../../src/pipeline/outcomes.js";
 import { git, makeTempDir, removeDir } from "../helpers/fixture.js";
-import { BASELINE_TESTS, CLASS_NAME, CONTENT_A, CONTENT_B, keyOfIndex, makeHarness, type Harness, type HarnessConfig } from "../pipeline/harness.js";
+import { baselineXml, BASELINE_TESTS, CLASS_NAME, CONTENT_A, CONTENT_B, keyOfIndex, makeHarness, type Harness, type HarnessConfig } from "../pipeline/harness.js";
 import { FAILING, FakeGithub, FakeRemote, FakeSonar, PASSING, fakeClock, type SonarScript } from "./fakes.js";
 
 // Every run makes real git worktrees and plumbing commits.
@@ -550,6 +551,124 @@ describe("SonarQube on the exact head", () => {
     expect(entry.correctionRounds).toBe(0);
     expect(h.calls.writer).toBe(2);
     for (const dir of certificateDirs()) expect(certificate(`certificates/${dir}`).external.state).toBe("unavailable");
+  });
+});
+
+/** The class state file the Gatekeeper keeps for the harness's class. */
+function classBlocker(run: GatekeeperRun): string | null {
+  return summaryOf(run).blocker;
+}
+
+/** The head's PIT report without the entry of one mutation (by its index), as if PIT had not reported it. */
+function withoutMutation(runPhase: NonNullable<GatekeeperOptions["runPhase"]>, index: number, fromPitCall: number): NonNullable<GatekeeperOptions["runPhase"]> {
+  let pits = 0;
+  return async (input) => {
+    const result = await runPhase(input);
+    if (input.phase !== "pit") return result;
+    pits += 1;
+    if (result.kind !== "completed" || pits < fromPitCall) return result;
+    const files = result.files.map((f) => {
+      if (f.path !== "pit/mutations.xml") return f;
+      const text = f.data.toString("utf8").replace(new RegExp(`<mutation [^\\n]*<index>${index}</index>[^\\n]*</mutation>\\n?`), "");
+      expect(text).not.toBe(f.data.toString("utf8"));
+      return { ...f, data: Buffer.from(text, "utf8"), sha256: sha256Of(text) };
+    });
+    return { ...result, files };
+  };
+}
+
+const reissuedDirs = (): string[] => certificateDirs().filter((d) => /-[0-9a-f]{8}$/.test(d));
+
+/** The body of the certificate with this id. */
+function bodyOf(id: string): CertificateFile["body"] {
+  const dir = need(certificateDirs().find((d) => certificate(`certificates/${d}`).certificate_id === id), "certificate directory");
+  return certificate(`certificates/${dir}`).body;
+}
+
+/** The cluster whose mutations include the one at this index of the harness's baseline. */
+function clusterIdOf(index: number): string {
+  const plan = buildPlan(baselineXml(), "camp1", { classes: [] });
+  return need(plan.all.find((p) => p.cluster.mutations.some((m) => m.key === keyOfIndex(index)))?.cluster.id, "cluster");
+}
+
+/**
+ * Two accepted tests of one class, the first for the cluster {1, 3} and the second for {5}. `kills` lists what each PIT
+ * call reports: the first item's verification, the second item's, then the Gatekeeper's recheck.
+ */
+async function crewWithSurvivor(kills: number[][]): Promise<void> {
+  h = makeHarness(root, { kills, contents: [CONTENT_A, CONTENT_B, FIXED_CONTENT] });
+  await h.run({ cluster: clusterIdOf(1) });
+  await h.run({ cluster: clusterIdOf(5) });
+  config = gatekeeperConfig(fixedOf().target);
+  remote = new FakeRemote(root, h.repo);
+  github = new FakeGithub(remote, config);
+  sonar = new FakeSonar(github, { gate: () => PASSING, issues: () => [] });
+}
+
+describe("the class recheck keeps the head outcome of every original cluster member", () => {
+  // The first item kills mutation 1 only (mutation 3, its cluster's other member, stays SURVIVED); the second kills 5.
+  const KILLS = [[1], [1, 5], [1, 5]];
+
+  it("reissues the older certificate at the head and keeps the unchanged survivor in `remaining` with its real outcome", async () => {
+    await crewWithSurvivor(KILLS);
+    expect(acceptedCommits()).toHaveLength(2);
+    const run = await runGatekeeper(options());
+    const entry = summaryOf(run);
+    expect(entry.blocker).toBeNull();
+    expect(h.calls.phases["pit"]).toBe(3);
+    const finals = entry.certificates.filter((c) => c.current);
+    expect(finals).toHaveLength(2);
+    expect(reissuedDirs()).toHaveLength(1);
+    const bodies = finals.map((c) => bodyOf(c.id));
+    for (const body of bodies) expect(body.target.finalCandidateCommit).toBe(entry.head);
+    const first = need(bodies.find((b) => b.cluster.id === clusterIdOf(1)), "certificate of the first item");
+    expect(first.claimed.map((m) => m.key)).toEqual([keyOfIndex(1)]);
+    expect(first.remaining).toHaveLength(1);
+    expect(first.remaining[0]).toMatchObject({ key: keyOfIndex(3), before: "SURVIVED", after: "SURVIVED" });
+  });
+
+  it("keeps the old certificate, marked not current, and links the new one to it by full id", async () => {
+    await crewWithSurvivor(KILLS);
+    const entry = summaryOf(await runGatekeeper(options()));
+    expect(entry.blocker).toBeNull();
+    expect(entry.certificates).toHaveLength(3);
+    const reissued = need(entry.certificates.find((c) => c.supersedes !== null), "reissued certificate");
+    const old = need(entry.certificates.find((c) => c.id === reissued.supersedes), "superseded certificate");
+    expect(old.current).toBe(false);
+    expect(reissued.current).toBe(true);
+    expect(old.id).toMatch(/^[0-9a-f]{64}$/);
+    expect(certificateDirs()).toHaveLength(3);
+    expect(reissued.id).not.toBe(old.id);
+    expect(bodyOf(old.id).target.finalCandidateCommit).toBe(acceptedCommits()[0]);
+    expect(bodyOf(reissued.id).target.finalCandidateCommit).toBe(entry.head);
+  });
+
+  it("records an additional kill at the head as additional, never as claimed", async () => {
+    // Mutation 2 (outside both clusters) is killed by the first test already; it is killed at the head too.
+    await crewWithSurvivor([[1, 2], [1, 2, 5], [1, 2, 5]]);
+    const entry = summaryOf(await runGatekeeper(options()));
+    expect(entry.blocker).toBeNull();
+    const docs = entry.certificates.filter((c) => c.current).map((c) => bodyOf(c.id));
+    const outside = keyOfIndex(2);
+    expect(docs.some((b) => b.claimed.some((m) => m.key === outside))).toBe(false);
+    expect(docs.some((b) => (b.additionalKills ?? []).some((m) => m.key === outside && m.after === "KILLED"))).toBe(true);
+  });
+
+  it("fails closed when a previously credited kill is no longer killed at the head", async () => {
+    await crewWithSurvivor([[1], [1, 5], [5]]);
+    const run = await runGatekeeper(options());
+    expect(classBlocker(run)).toContain("accepted kill(s) are not attributed to the test class together");
+    expect(reissuedDirs()).toHaveLength(0);
+    expect(certificateDirs()).toHaveLength(2);
+  });
+
+  it("fails closed when the head's PIT report lacks an entry for an original cluster member", async () => {
+    await crewWithSurvivor(KILLS);
+    // Mutation 3 is the unchanged survivor of the first item's original cluster.
+    const run = await runGatekeeper(options({ runPhase: withoutMutation(need(h.options().runPhase, "runPhase"), 3, 1) }));
+    expect(classBlocker(run)).not.toBeNull();
+    expect(reissuedDirs()).toHaveLength(0);
+    expect(certificateDirs()).toHaveLength(2);
   });
 });
 
