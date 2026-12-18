@@ -19,6 +19,7 @@ import {
   type WriteTestInput,
   type WriterToolEvent,
 } from "../../src/writer/tirion-writer.js";
+import { roundFeedback } from "../../src/pipeline/nodes.js";
 import { CLUSTER, TEST_CLASS, TEST_PATH } from "../certificate/fixture.js";
 import { git, makeRepo, makeTempDir, removeDir } from "../helpers/fixture.js";
 
@@ -441,6 +442,15 @@ describe("pure helpers", () => {
     expect(prompt).not.toContain("reason 3 ");
     expect(prompt.length).toBeLessThan(20_000);
     expect(prompt).toContain("Keep every existing test exactly as it is");
+  });
+
+  it("keeps the reasons of every earlier round, labelled and in order", () => {
+    const feedback = [...roundFeedback(1, "policy", ["locale: String.format needs an explicit Locale (line 36)"]), ...roundFeedback(2, "suite", ["MethodName: IBAN_CHECK_DIGIT"])];
+    const prompt = buildPrompt({ cluster: CLUSTER, brief: BRIEF, testPath: TEST_PATH, testClassName: TEST_CLASS, previousContent: "x", feedback, round: 3 });
+    const one = prompt.indexOf("Round 1 (policy): locale: String.format needs an explicit Locale (line 36)");
+    expect(one).toBeGreaterThan(-1);
+    expect(prompt.indexOf("Round 2 (suite): MethodName: IBAN_CHECK_DIGIT")).toBeGreaterThan(one);
+    expect(roundFeedback(1, "suite", ["a", "b", "c", "d", "e", "f"])).toHaveLength(4);
   });
 
   it("finds Tirion and the settings file without PATH", () => {

@@ -131,7 +131,7 @@ const KILL_GRACE_MS = 60_000;
 const MAX_TEST_BYTES = 256 * 1024;
 const MAX_EVENT_CODE_CHARS = 8000;
 const MAX_FEEDBACK_ITEMS = 8;
-const MAX_FEEDBACK_CHARS = 1200;
+const MAX_FEEDBACK_CHARS = 2000;
 const GIT_TIMEOUT_MS = 120_000;
 const COMMIT = /^[0-9a-f]{40}$/;
 const CLASS_NAME = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\$[A-Za-z0-9_$]+)?$/;
@@ -248,8 +248,9 @@ export function tableHeaderName(line: string): string | null {
     return null;
   }
   // "[[]" reads as a single bracket around the name "[".
+  const nameStart = doubled ? 2 : 1;
   const emptyDouble = doubled && close === 2;
-  const name = emptyDouble ? "[" : body.slice(doubled ? 2 : 1, close);
+  const name = emptyDouble ? "[" : body.slice(nameStart, close);
   if (name === "") {
     return null;
   }
@@ -407,7 +408,15 @@ function feedbackSection(input: PromptInput): string[] {
     return [];
   }
   const items = input.feedback.slice(-MAX_FEEDBACK_ITEMS).map((f) => `- ${clip(f.trim(), MAX_FEEDBACK_CHARS)}`);
-  return ["## Why the previous attempt was rejected", "", ...items, "", "Fix exactly these problems."];
+  return [
+    "## Why the previous attempt was rejected",
+    "",
+    "Every earlier round is listed, oldest first. Do not reintroduce a problem that an earlier round already named.",
+    "",
+    ...items,
+    "",
+    "Fix exactly these problems.",
+  ];
 }
 
 /** The task prompt. Plain text; contains no secret and no instruction to run anything. */

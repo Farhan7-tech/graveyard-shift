@@ -317,16 +317,21 @@ function writerFailureReason(w: WriterRoundOutput): string {
 }
 
 /** Routes a verified candidate to the audit (or straight to record) and builds the step output. */
+interface VerifiedRound {
+  readonly verdict: VerifyVerdict;
+  readonly nonKilling: string[];
+  readonly docs: readonly SourceDoc[];
+  readonly writerCosts: CostRecord[];
+}
+
 function verifiedOutput(
   ctx: ItemContext,
   deps: CrewDeps,
   round: number,
   w: WriterRoundOutput & { readonly candidate: Candidate },
-  verdict: VerifyVerdict,
-  nonKilling: string[],
-  docs: readonly SourceDoc[],
-  writerCosts: CostRecord[],
+  verified: VerifiedRound,
 ): JsonObject {
+  const { verdict, nonKilling, docs, writerCosts } = verified;
   const audit = prepareAudit(deps, w.candidate, w.cost, docs);
   const next = audit.terminal === null ? "audit" : "record";
   const why = audit.terminal === null ? `round ${round} verified; the Auditor checks the assertions` : "the audit cannot run";
@@ -345,6 +350,17 @@ function verifiedOutput(
   });
 }
 
+/** Most reasons of one round that go back to the Writer; the first ones are the most telling. */
+const MAX_FEEDBACK_REASONS_PER_ROUND = 4;
+
+/**
+ * One round's rejection reasons, each labelled with the round and the stage that rejected it. Later rounds receive the
+ * labelled reasons of every earlier round in order, so a problem fixed in round 1 is not reintroduced in round 3.
+ */
+export function roundFeedback(round: number, stage: string, reasons: readonly string[]): string[] {
+  return reasons.slice(0, MAX_FEEDBACK_REASONS_PER_ROUND).map((reason) => `Round ${round} (${stage}): ${reason}`);
+}
+
 async function attemptRound(ctx: ItemContext, deps: CrewDeps, round: number, inputs: RoundInputs): Promise<RoundOutcome> {
   const { cluster, brief, docs, previousContent, feedback, writerCosts } = inputs;
   const written = await runWriterRound(ctx, deps, { round, cluster, brief, previousContent, feedback });
@@ -355,7 +371,7 @@ async function attemptRound(ctx: ItemContext, deps: CrewDeps, round: number, inp
     return {
       kind: "rejected",
       reasons: [`round ${round}: the Writer produced no usable test (${writerFailureKind(w)}): ${writerFailureReason(w)}`],
-      feedback: [w.reason ?? "the Writer produced no usable test"],
+      feedback: roundFeedback(round, "writer", [w.reason ?? "the Writer produced no usable test"]),
     };
   }
   const verified = await verifyRound(ctx, deps, { round, candidate: w.candidate, cluster });
@@ -365,9 +381,9 @@ async function attemptRound(ctx: ItemContext, deps: CrewDeps, round: number, inp
   const verdict = verified.verdict;
   const nonKilling = logVerdict(ctx, deps, round, verdict, w.candidate);
   if (!verdict.passed) {
-    return { kind: "rejected", reasons: verdict.reasons.map((r) => `round ${round} (${verdict.stage}): ${r}`), feedback: [...verdict.reasons] };
+    return { kind: "rejected", reasons: verdict.reasons.map((r) => `round ${round} (${verdict.stage}): ${r}`), feedback: roundFeedback(round, verdict.stage, verdict.reasons) };
   }
-  return { kind: "verified", output: verifiedOutput(ctx, deps, round, { ...w, candidate: w.candidate }, verdict, nonKilling, docs, writerCosts) };
+  return { kind: "verified", output: verifiedOutput(ctx, deps, round, { ...w, candidate: w.candidate }, { verdict, nonKilling, docs, writerCosts }) };
 }
 
 export async function writeVerifyNode(ctx: ItemContext, deps: CrewDeps): Promise<JsonObject> {
@@ -383,7 +399,7 @@ export async function writeVerifyNode(ctx: ItemContext, deps: CrewDeps): Promise
       const outcome = await attemptRound(ctx, deps, round, { cluster, brief, docs, previousContent, feedback, writerCosts });
       if (outcome.kind === "verified") return outcome.output;
       lastReasons = outcome.reasons;
-      feedback = outcome.feedback;
+      feedback = [...feedback, ...outcome.feedback];
     }
     route(ctx, "write_verify", "record", `${deps.settings.maxRounds} round(s) failed`);
     return toJson({

@@ -3,8 +3,8 @@
 Only items that exist today are ticked.
 
 ## P0 milestones
-- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. Pending: SonarQube gate on main. Other G1 parts are evidenced in the section below (2026-12-17).
-- [ ] G2 (18 Dec): at least one verified test replays successfully; ten groups measured
+- [ ] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. All parts are evidenced (2026-12-17; the gate on main is OK at 0a7e78b) except the SonarQube analysis of the target fork, which waits for the owner's approval to create a second public SonarQube project (see BLOCKERS.md).
+- [x] G2 (18 Dec): at least one verified test replays successfully; ten groups measured (see EXPERIMENTS.md, Day 2)
 - [ ] G3 (19 Dec): one draft PR checked on its final commit; recovery from clean checkout; real log and report
 - [ ] G4 (20 Dec): six consecutive unattended hours with complete log and Gazette
 
@@ -21,7 +21,7 @@ Only items that exist today are ticked.
 - [x] Coordinator and CLI (`run`, `status`) restartable with the same command
 - [x] Recovery drill `npm run drill`: three interruption points killed with SIGKILL, restarted; evidence in `evidence/recovery/` (one Windows run recorded; Linux run still open)
 - [ ] Recovery drill on Linux
-- [ ] Drill against the real crew (Triager, Writer, Verifier) instead of the local fixture workflow
+- [x] Drill against the real crew (Triager, Writer, Verifier) instead of the local fixture workflow: 20 of 20 checks, `evidence/recovery/2026-12-17T19-43-18-038Z-crew.json`
 
 ## G1 evidence (2026-12-17)
 - [x] Target builds and passes its tests (see EXPERIMENTS.md)

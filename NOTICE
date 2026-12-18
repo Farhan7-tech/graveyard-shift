@@ -7,3 +7,11 @@ It uses, but does not bundle, the following external tools and targets:
 - PIT (https://pitest.org/), a mutation testing system.
 - Apache Commons Validator (https://github.com/apache/commons-validator),
   the target library whose tests are improved. Its code lives in a separate fork.
+
+The example certificate under certificates/wi_fa0fea1429ca1d78/ contains excerpts of:
+- The English Wikipedia articles "International Securities Identification Number"
+  (revision 1361719201, https://en.wikipedia.org/wiki/International_Securities_Identification_Number) and
+  "ISO 3166-1 alpha-2" (revision 1389478937, https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2), licensed under
+  CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). The excerpts are unchanged.
+- Apache Commons Validator source and tests excerpts, licensed under Apache-2.0
+  (https://github.com/apache/commons-validator).

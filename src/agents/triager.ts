@@ -436,6 +436,11 @@ export function packetLiteralFacts(docs: readonly SourceDoc[]): string[] {
   return facts;
 }
 
+function renderClassSource(implementation: SourceDoc): string {
+  if (implementation.text.length <= MAX_CLASS_SOURCE_CHARS) return renderDoc(implementation);
+  return `[source id=${implementation.id} omitted: ${implementation.text.length} characters, over the limit of ${MAX_CLASS_SOURCE_CHARS}; the mutated method is shown above]`;
+}
+
 function packetSources(cluster: Cluster, methodSource: string, docs: readonly SourceDoc[]): string[] {
   const implementation = docs.find((d) => d.kind === "implementation");
   const tests = docs.filter((d) => d.kind === "established-test");
@@ -444,12 +449,7 @@ function packetSources(cluster: Cluster, methodSource: string, docs: readonly So
   const terms: Term[] = [...relevanceTerms(methodSource, name), { text: cluster.method, weight: 3 }];
   const testBudget = Math.min(MAX_TEST_CHARS_EACH, Math.floor(MAX_TEST_CHARS_TOTAL / Math.max(1, tests.length)));
   const referenceTerms = [...terms, ...relevanceTerms(tests.map((t) => t.text).join("\n"), name)];
-  const classPart =
-    implementation === undefined
-      ? []
-      : implementation.text.length <= MAX_CLASS_SOURCE_CHARS
-        ? [renderDoc(implementation)]
-        : [`[source id=${implementation.id} omitted: ${implementation.text.length} characters, over the limit of ${MAX_CLASS_SOURCE_CHARS}; the mutated method is shown above]`];
+  const classPart = implementation === undefined ? [] : [renderClassSource(implementation)];
   return [
     ...docs.filter((d) => d.kind === "javadoc" || d.kind === "source-comment").map((d) => renderDoc(d)),
     ...classPart,

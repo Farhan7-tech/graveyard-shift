@@ -40,7 +40,7 @@ export const EXPECTED_CLI_TURNS = 2;
 export type ClaudeCliErrorKind = "executable" | "spawn" | "exit" | "timeout" | "is_error" | "invalid_json" | "schema" | "input";
 
 /** Kinds of failure that belong to the agent's call itself, not to the machine or the configuration. */
-const AGENT_FAILURE_KINDS: readonly ClaudeCliErrorKind[] = ["exit", "timeout", "is_error", "invalid_json", "schema"];
+const AGENT_FAILURE_KINDS: ReadonlySet<ClaudeCliErrorKind> = new Set<ClaudeCliErrorKind>(["exit", "timeout", "is_error", "invalid_json", "schema"]);
 
 /** Any failure of a Claude CLI call. `outcome` is what the CostRecord of the call carries. */
 export class ClaudeCliError extends Error {
@@ -56,7 +56,7 @@ export class ClaudeCliError extends Error {
 
 /** True for a CLI failure that is the agent's own (a timeout, an error result, an unusable answer), not a setup problem. */
 export function isAgentCallFailure(error: unknown): boolean {
-  return error instanceof ClaudeCliError && AGENT_FAILURE_KINDS.includes(error.kind);
+  return error instanceof ClaudeCliError && AGENT_FAILURE_KINDS.has(error.kind);
 }
 
 /** The CLI did not finish within the timeout and was stopped. */

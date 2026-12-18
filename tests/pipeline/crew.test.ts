@@ -249,6 +249,19 @@ describe("decisions that end an item without a test", () => {
     expect(h.calls.prompts[1]).toContain("kills none of the cluster's mutations");
     expect(h.printed.some((l) => l.startsWith("[FAIL]"))).toBe(true);
   });
+
+  it("gives round 3 the labelled reasons of round 1 and round 2, in order", async () => {
+    setup({ kills: [[]] });
+    await h.run({ limit: 1 });
+    const third = h.calls.prompts[2] ?? "";
+    const first = third.indexOf("Round 1 (");
+    const second = third.indexOf("Round 2 (");
+    expect(first).toBeGreaterThan(-1);
+    expect(second).toBeGreaterThan(first);
+    expect(third).not.toContain("Round 3 (");
+    expect(h.calls.prompts[1]).toContain("Round 1 (");
+    expect(h.calls.prompts[1]).not.toContain("Round 2 (");
+  });
 });
 
 describe("infrastructure errors are not rejections", () => {

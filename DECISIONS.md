@@ -21,4 +21,11 @@
 - **Path and git safety (2026-12-17):** command-line arguments name entries inside one fixed work root (`GRAVEYARD_WORK_ROOT`); free paths are rejected. git runs from a fixed trusted location, not from PATH.
 - **Sort order (2026-12-17):** ids, hashes and evidence are sorted by code-unit order, never locale order.
 - **First real experiment candidate (2026-12-17):** ISINValidator. Survivors include BooleanTrueReturnValsMutator in checkCode (line 451): no existing test notices when the country-code check always passes. The Javadoc of getInstance(boolean checkCountryCode) states the contract.
+- **Triager without tools on the CLI route (Day 2):** the Triager gets no tools; it receives one evidence packet with the sources, mutations labelled M1..Mn and one correction turn. Reason: a native tool_use inside `claude -p --tools ""` was answered "No such tool available" and the model deferred (see EXPERIMENTS.md).
+- **Auditor model (Day 2):** claude-opus-5-5, different from the Triager (claude-sonnet-5-5) and from the Writer's models (sonnet, haiku).
+- **Unsourced facts downgrade to UNCERTAIN (Day 2):** an assertion whose expected value no source states is UNCERTAIN, not SUPPORTED.
+- **Provisional certificate (Day 2):** a certificate is provisional until SonarQube has analysed the commit.
+- **Tree ids from git (Day 2):** git computes tree ids; our code contains no SHA-1.
+- **Example certificate (Day 2):** one example certificate is committed under `certificates/` (see `certificates/README.md`).
+- **Writer feedback (Day 2):** when the suite or compile phase fails, the feedback holds the Maven [ERROR] lines that name the candidate test class (the tail of the log if none), at most 20 lines and 4000 characters; each round after the first receives all earlier rejection reasons, labelled with round and stage.
 - **Coverage caveat:** Automatic Analysis cannot import coverage, so a green gate does not prove coverage. Migrate later to GitHub Actions with LCOV.

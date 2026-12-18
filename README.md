@@ -69,6 +69,10 @@ npm run drill:crew -- --state <name> --target <name> --limit-usd <n> [--class <S
 
 `--state` and `--target` are names inside the work root (see above). The crew drill spends real money and needs Docker, the verifier image and Tirion.
 
+## Example certificate
+
+One Proof-of-Kill certificate is committed under `certificates/`. `certificates/README.md` explains what it is and how to verify it from a fresh clone.
+
 ## Security boundaries
 
 - Tirion child processes run without `ANTHROPIC_BASE_URL` (`tirionChildEnv`).

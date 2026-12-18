@@ -84,3 +84,41 @@
 - **Method:** `omega chat` with backend claude-code and model claude-opus-5-5.
 - **Result:** Answered correctly. The chat output reported no cost.
 - **Conclusion:** A live Omega model works; its cost source is still open (see BLOCKERS.md).
+
+## Day 2: first real kill, ISIN cluster
+
+- **Question:** Does the crew produce one verified test that kills real mutations?
+- **Method:** Campaign `day2-isin`, ISINValidator cluster.
+- **Result:** The existing test value AB0000000006 has a wrong check digit (correct: 5), so it never reached the country check. The generated ISINValidatorGraveyardTest killed 5 mutations (3 in the cluster, 2 in validate line 474); one stayed SURVIVED, likely equivalent. Auditor SUPPORTED. Cost about $0.42. Certificate 97b1fd9ffa329adf16af9b7f4a4fe7a741e2992273d3e9a43eaaee6e92024c4d: INTEGRITY PASS, REPRODUCED PASS from a fresh GitHub clone in about 106 s, and a tampered copy was detected.
+- **Conclusion:** One verified test replays from a fresh clone.
+
+## Day 2: real crew drill
+
+- **Question:** Does the real crew (Triager, Writer, Verifier, Auditor) recover from three kills?
+- **Result:** 20 of 20 checks passed; the baseline ran once; the Writer session was adopted after the kill; no paid call was repeated; one certificate; $0.38. Evidence: `evidence/recovery/2026-12-17T19-43-18-038Z-crew.json`.
+- **Conclusion:** Recovery holds for the real crew on this PC.
+
+## Day 2: benchmark 1
+
+- **Question:** What does the crew do with the first 10 clusters in plan order?
+- **Method:** Baseline `pit-work2/pit-run-1`.
+- **Result:** 3 accepted, 1 uncertain, 6 deferred (5 because the Triager said its tools were unavailable, 1 wrong mutation key). 8 distinct mutations killed; $1.91; $0.24 per verified mutation; mean 164.5 s and median 51.8 s per cluster; 39 Triager calls.
+- **Conclusion:** Most of the loss was one defect in the Triager (next entry).
+
+## Day 2: root cause of the deferrals
+
+- **Question:** Why did the Triager say its tools were unavailable?
+- **Result:** Inside one `claude -p --tools ""` call the model emits a native tool_use, the CLI answers "No such tool available", and the model defers.
+- **Conclusion:** Fixed in sess_cf280ad1713c1cc0: no tools on the CLI route, a full evidence packet, labels M1..Mn, one correction turn; agent_failure is kept apart from deferral.
+
+## Day 2: benchmark 2
+
+- **Question:** What changes after the fix, on the same 10 clusters and the same baseline?
+- **Result:** 6 accepted, 1 held (Auditor UNCERTAIN: '+' is not a permitted IBAN character), 1 rejected (the Writer feedback defect: item wi-b75068a693, IBANCheckDigit#calculate; round 1 failed policy on String.format without a Locale; round 2 fixed that but failed the suite on one Checkstyle line, MethodName 'IBAN_CHECK_DIGIT', while the feedback carried the first ~200 characters of the Maven output; round 3 reintroduced String.format without a Locale), 2 deferred with documented reasons (no source states the behavior), 0 agent failures. 14 distinct mutations killed; 7 suspected equivalent (Triager opinion). $2.86 ($0.60 Writer, local estimate by Tirion; $2.26 Triager and Auditor, provider-reported); $0.20 per verified mutation; mean 138.2 s and median 159.9 s per cluster; 11 Triager calls; 11 native-tool attempts were logged as warnings and no longer cause failures. The budget guard stopped the run before item 10 (remaining $3.23 below the worst case $3.50 of one item); a resume with a higher limit skipped the 9 finished items, repeated no paid call, and completed item 10.
+- **Conclusion:** The Triager fix works. The Writer feedback defect is fixed afterwards (the feedback now holds the Maven [ERROR] lines that name the candidate, and every round receives all earlier reasons); this is not yet re-measured.
+
+## Day 2: workload
+
+- **Question:** How big is the whole library as work?
+- **Result:** PIT on the whole library (DEFAULTS): 2204 mutations, 1592 KILLED, 305 SURVIVED, 299 NO_COVERAGE, 8 TIMED_OUT, 6 min 23 s; 231 open class#method groups (145 with a SURVIVED mutation).
+- **Conclusion:** At 138.2 s per cluster this is about 8.9 hours of work, more than the six-hour window; six hours at that rate is about 155 clusters and about $44 at $0.286 per cluster. These are projections from 10 clusters of one package, not measurements of a six-hour run.

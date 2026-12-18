@@ -22,9 +22,11 @@ export class ScriptedProvider implements ModelProvider {
   }
 
   generate(request: ModelRequest): Promise<ModelResponse> {
-    return new Promise((resolve) => {
-      resolve(this.#next(request));
-    });
+    try {
+      return Promise.resolve(this.#next(request));
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 
   #next(request: ModelRequest): ModelResponse {

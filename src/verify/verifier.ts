@@ -382,6 +382,34 @@ export function logExcerpt(result: PhaseCompleted, path: string): string {
   return redactSecrets(chosen.map((line) => line.slice(0, 300)).join("\n")).slice(0, 3000);
 }
 
+const MAX_DIAGNOSTIC_LINES = 20;
+const MAX_DIAGNOSTIC_LINE_CHARS = 300;
+const MAX_DIAGNOSTIC_CHARS = 4000;
+
+function boundedLog(lines: readonly string[]): string {
+  const text = lines.map((line) => line.slice(0, MAX_DIAGNOSTIC_LINE_CHARS)).join("\n");
+  return redactSecrets(text).slice(0, MAX_DIAGNOSTIC_CHARS);
+}
+
+/**
+ * The lines of a build log that matter for the candidate: the Maven [ERROR] lines that name its class (compiler,
+ * Checkstyle, PMD, SpotBugs, a failing surefire test). When none does, the tail of the log, never its head. At most
+ * 20 lines and 4000 characters, taken from the build output only.
+ */
+export function diagnosticExcerpt(result: PhaseCompleted, path: string, testClass: string): string {
+  const file = fileOf(result, path);
+  if (file === undefined) {
+    return "(no log)";
+  }
+  const simpleName = testClass.slice(testClass.lastIndexOf(".") + 1);
+  const lines = file.data
+    .toString("utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "");
+  const naming = simpleName === "" ? [] : lines.filter((line) => line.includes("[ERROR]") && line.includes(simpleName));
+  return boundedLog(naming.length > 0 ? naming.slice(0, MAX_DIAGNOSTIC_LINES) : lines.slice(-MAX_DIAGNOSTIC_LINES));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Original phase: three separate runs of the new test class
 // ---------------------------------------------------------------------------------------------
@@ -431,7 +459,7 @@ function readRun(result: PhaseCompleted, index: number, testClass: string): RunR
   const mine = reports.find((r) => r.path === expectedPath);
   const others = reports.filter((r) => r.path !== expectedPath);
   if (mine === undefined) {
-    const log = logExcerpt(result, `logs/surefire-${index}.log`);
+    const log = diagnosticExcerpt(result, `logs/surefire-${index}.log`, testClass);
     return { run: null, reasons: [`run ${index}: no surefire report for ${testClass} (maven exit ${step.exitCode}):\n${log}`] };
   }
   const reasons: string[] = [];
@@ -490,7 +518,7 @@ export function evaluateOriginal(result: PhaseCompleted, expectation: OriginalEx
   const compile = stepOf(result, "compile");
   if (compile?.exitCode !== 0) {
     const exit = compile === undefined ? "missing" : String(compile.exitCode);
-    return { runs: [], reasons: [`the test does not compile (exit ${exit}):\n${logExcerpt(result, "logs/compile.log")}`] };
+    return { runs: [], reasons: [`the test does not compile (exit ${exit}):\n${diagnosticExcerpt(result, "logs/compile.log", expectation.testClass)}`] };
   }
   const runs: TestRun[] = [];
   const reasons: string[] = [];
@@ -529,6 +557,8 @@ function suiteTotals(reports: ReadonlyArray<{ report: SurefireReport }>) {
   return { tests: sum((r) => r.tests), failures: sum((r) => r.failures), errors: sum((r) => r.errors), skipped: sum((r) => r.skipped) };
 }
 
+const MAX_FAILING_SUITES = 4;
+
 /** Judges the full build: its exit code, failures, and that the new tests were counted and not skipped. */
 export function evaluateSuite(result: PhaseCompleted, expectation: SuiteExpectation): SuiteEvaluation {
   const step = stepOf(result, "verify");
@@ -546,11 +576,14 @@ export function evaluateSuite(result: PhaseCompleted, expectation: SuiteExpectat
   };
   const reasons: string[] = [];
   if (exitCode !== 0) {
-    reasons.push(`the full build with its checks failed (exit ${step === undefined ? "missing" : exitCode}):\n${logExcerpt(result, "logs/verify.log")}`);
+    reasons.push(`the full build with its checks failed (exit ${step === undefined ? "missing" : exitCode}):\n${diagnosticExcerpt(result, "logs/verify.log", expectation.testClass)}`);
   }
   if (totals.failures + totals.errors > 0) {
-    const failing = reports.filter((r) => r.report.failures + r.report.errors > 0).map((r) => r.report.suite);
-    reasons.push(`${totals.failures} failure(s) and ${totals.errors} error(s) in the suite: ${failing.join(", ")}`);
+    const failing = reports
+      .filter((r) => r.report.failures + r.report.errors > 0)
+      .slice(0, MAX_FAILING_SUITES)
+      .map((r) => `${r.report.suite} (${describeProblems(r.report.cases)})`);
+    reasons.push(`${totals.failures} failure(s) and ${totals.errors} error(s) in the suite: ${failing.join(", ")}`.slice(0, MAX_DIAGNOSTIC_CHARS));
   }
   const needed = expectation.baselineTestCount + expectation.newTestCount;
   if (totals.tests < needed) {

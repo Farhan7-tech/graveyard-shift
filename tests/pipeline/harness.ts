@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@future-agi/omega-core";
-import { createDurableProvider } from "../../src/agents/durable-provider.js";
+import { createDurableProvider, type ProviderHooks } from "../../src/agents/durable-provider.js";
 import type { CostRecord } from "../../src/contracts.js";
 import { readJsonl, type LogRecord } from "../../src/log/jsonl.js";
 import { buildCorpus, createGitReader } from "../../src/sources/corpus.js";
@@ -338,10 +338,7 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
     const kills = cfg.kills[Math.min(n, cfg.kills.length - 1)] ?? [];
     return phaseOf("pit", [["compile", 0], ["pit", 0]], { "logs/pit.log": "ok\n", "pit/mutations.xml": xmlOf(kills) });
   };
-  const runPhase = (input: RunPhaseInput): Promise<PhaseResult> =>
-    new Promise((resolve) => {
-      resolve(phaseFor(input));
-    });
+  const runPhase = (input: RunPhaseInput): Promise<PhaseResult> => Promise.resolve(phaseFor(input));
 
   const tirionRunner: TirionRunner = async (spec: TirionRunSpec) => {
     calls.writer += 1;
@@ -363,51 +360,59 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
     return { exitCode: 0, timedOut: false, stderr: "", spawnError: null };
   };
 
+  const fakeAnswer = (agent: "triager" | "auditor", itemId: string, model: string, hooks: ProviderHooks, callNumber: number, request: ModelRequest): ModelResponse => {
+    const callId = `fake-${agent}-${itemId}-${calls[agent]}-${callNumber}`;
+    hooks.reserve(callId, 0.5);
+    const startedAt = new Date().toISOString();
+    const record: CostRecord = {
+      callId,
+      agent,
+      item: itemId,
+      provider: "claude-cli",
+      configuredModel: model,
+      servedModels: [model],
+      sessionId: null,
+      inputTokens: 10,
+      outputTokens: 10,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+      costUsd: 0.1,
+      costSource: "provider_reported",
+      startedAt,
+      finishedAt: startedAt,
+      outcome: "ok",
+    };
+    try {
+      const prompt = userText(request);
+      const content = agent === "triager" ? triageAnswer(prompt, cfg.triage) : auditAnswer(prompt, cfg.audit);
+      return { content, metadata: { servedModels: [model] } };
+    } finally {
+      hooks.onCost(record);
+    }
+  };
+
+  const fakeInner = (agent: "triager" | "auditor", itemId: string, model: string, hooks: ProviderHooks): ModelProvider => {
+    let n = 0;
+    return {
+      id: model,
+      supports: ["text"],
+      billing: "free",
+      generate: (request: ModelRequest): Promise<ModelResponse> => {
+        calls[agent] += 1;
+        n += 1;
+        try {
+          return Promise.resolve(fakeAnswer(agent, itemId, model, hooks, n, request));
+        } catch (error) {
+          return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      },
+    };
+  };
+
   const providers = (itemId: string, env: ProviderEnv): { triager: ModelProvider; auditor: ModelProvider } => {
     const make = (agent: "triager" | "auditor", model: string): ModelProvider =>
       createDurableProvider({
-        createInner: (hooks) => {
-          let n = 0;
-          const inner: ModelProvider = {
-            id: model,
-            supports: ["text"],
-            billing: "free",
-            generate: (request: ModelRequest): Promise<ModelResponse> =>
-              new Promise((resolve) => {
-                calls[agent] += 1;
-                n += 1;
-                const callId = `fake-${agent}-${itemId}-${calls[agent]}-${n}`;
-                hooks.reserve(callId, 0.5);
-                const startedAt = new Date().toISOString();
-                const record: CostRecord = {
-                  callId,
-                  agent,
-                  item: itemId,
-                  provider: "claude-cli",
-                  configuredModel: model,
-                  servedModels: [model],
-                  sessionId: null,
-                  inputTokens: 10,
-                  outputTokens: 10,
-                  cacheReadTokens: null,
-                  cacheWriteTokens: null,
-                  costUsd: 0.1,
-                  costSource: "provider_reported",
-                  startedAt,
-                  finishedAt: startedAt,
-                  outcome: "ok",
-                };
-                try {
-                  const prompt = userText(request);
-                  const content = agent === "triager" ? triageAnswer(prompt, cfg.triage) : auditAnswer(prompt, cfg.audit);
-                  resolve({ content, metadata: { servedModels: [model] } });
-                } finally {
-                  hooks.onCost(record);
-                }
-              }),
-          };
-          return inner;
-        },
+        createInner: (hooks) => fakeInner(agent, itemId, model, hooks),
         store: env.store,
         costs: env.costs,
         log: env.log,

@@ -479,6 +479,39 @@ describe("verifyCandidate", () => {
       expect(verdict.reasons.join("\n")).toMatch(/checkstyle violation/);
     });
 
+    function suiteWithLog(log: string): PhaseCompleted {
+      const base = suitePhase({ exit: 1 });
+      const files = Object.fromEntries(base.files.map((f) => [f.path, f.data.toString("utf8")]));
+      return phaseOf("suite", [["verify", 1]], { ...files, "logs/verify.log": log });
+    }
+
+    const RUNNING = Array.from({ length: 40 }, (_, i) => `[INFO] Running org.apache.commons.validator.Validator${i}ExceptionTest`);
+
+    it("gives the Checkstyle line that names the candidate, not the Maven chatter before it", async () => {
+      const line = `[ERROR] src/test/java/org/x/${TEST_CLASS_NAME}.java:[60,31] (naming) MethodName: Name 'IBAN_CHECK_DIGIT' must match pattern '^[a-z][a-zA-Z0-9]*$'.`;
+      const log = [...RUNNING, "[ERROR] Failed to execute goal maven-checkstyle-plugin", line, "[INFO] BUILD FAILURE"].join("\n");
+      const { verdict } = verdictOf((await run({ suite: suiteWithLog(log) })).result);
+      expect(verdict).toMatchObject({ passed: false, stage: "suite" });
+      expect(verdict.reasons[0]).toContain(line);
+      expect(verdict.reasons[0]).not.toContain("ExceptionTest");
+    });
+
+    it("falls back to the tail of the log and keeps the excerpt bounded", async () => {
+      const tail = suiteWithLog([...RUNNING, "[ERROR] the last line"].join("\n"));
+      const fallback = verdictOf((await run({ suite: tail })).result).verdict.reasons[0] ?? "";
+      expect(fallback).toContain("the last line");
+      expect(fallback).not.toContain("Validator0ExceptionTest");
+      const many = Array.from({ length: 100 }, (_, i) => `[ERROR] ${TEST_CLASS_NAME}.java:[${i},1] ${"m".repeat(500)}`).join("\n");
+      const bounded = verdictOf((await run({ suite: suiteWithLog(many) })).result).verdict.reasons[0] ?? "";
+      expect(bounded.split("\n").length).toBeLessThanOrEqual(21);
+      expect(bounded.length).toBeLessThanOrEqual(4100);
+    });
+
+    it("names the failing suite tests with their first assertion message", async () => {
+      const { verdict } = verdictOf((await run({ suite: suitePhase({ failures: 1, exit: 1 }) })).result);
+      expect(verdict.reasons.join("\n")).toMatch(/in the suite: a\.OtherTest \(f0\(\): expected: <1> but was: <2>\)/);
+    });
+
     it("rejects failures in other tests", async () => {
       const { verdict } = verdictOf((await run({ suite: suitePhase({ failures: 2, exit: 1 }) })).result);
       expect(verdict.reasons.join("\n")).toMatch(/2 failure\(s\) and 0 error\(s\) in the suite: a.OtherTest/);
