@@ -47,6 +47,11 @@ export interface RunLogFacts {
   readonly activeSeconds: number | null;
   readonly runs: number;
   readonly starts: number;
+  /** Planned phase transitions: a new coordinator run after one that finished, whose first item is a Gatekeeper item. */
+  readonly phaseTransitions: number;
+  /** Crash recoveries: a new coordinator run after one that never recorded campaign.finished. */
+  readonly crashRecoveries: number;
+  /** Manual restarts: every other later start of the coordinator. */
   readonly restarts: number;
   readonly counts: Readonly<Record<string, number>>;
   /** Failures, parks, stops and warnings, in log order. */
@@ -135,6 +140,51 @@ function activeSecondsOf(spans: ReadonlyMap<string, Span2>): number | null {
   return total;
 }
 
+/** The key prefix of the Gatekeeper's work items. */
+const GATEKEEPER_KEY_PREFIX = "gatekeeper:";
+
+export interface Lifecycle {
+  readonly phaseTransitions: number;
+  readonly crashRecoveries: number;
+  readonly restarts: number;
+}
+
+function firstItemKey(run: readonly LogRecord[]): string | null {
+  const started = run.find((r) => (r.event === "item.started" || r.event === "item.resumed") && typeof r["key"] === "string");
+  return started === undefined ? null : text(started["key"]);
+}
+
+/**
+ * Classifies every coordinator start after the first by what the previous run (in log order) did:
+ * a planned phase transition when it ended with campaign.finished and the new run's first item key starts with
+ * `gatekeeper:`; a crash recovery when it has no campaign.finished; a manual restart otherwise.
+ */
+export function classifyLifecycle(records: readonly LogRecord[]): Lifecycle {
+  const order: string[] = [];
+  const byRun = new Map<string, LogRecord[]>();
+  for (const r of records) {
+    const list = byRun.get(r.run_id);
+    if (list === undefined) {
+      order.push(r.run_id);
+      byRun.set(r.run_id, [r]);
+    } else list.push(r);
+  }
+  let phaseTransitions = 0;
+  let crashRecoveries = 0;
+  let restarts = 0;
+  let previous: readonly LogRecord[] | undefined;
+  for (const id of order) {
+    const run = byRun.get(id) ?? [];
+    if (previous !== undefined && run.some((r) => r.event === "campaign.started")) {
+      if (!previous.some((r) => r.event === "campaign.finished")) crashRecoveries += 1;
+      else if (firstItemKey(run)?.startsWith(GATEKEEPER_KEY_PREFIX) === true) phaseTransitions += 1;
+      else restarts += 1;
+    }
+    previous = run;
+  }
+  return { phaseTransitions, crashRecoveries, restarts };
+}
+
 function lastLifecycle(records: readonly LogRecord[]): string | undefined {
   return records.findLast((r) => r.event === "campaign.started" || r.event === "campaign.finished" || r.event === "campaign.stopped")?.event;
 }
@@ -187,6 +237,8 @@ export function emptyRunLog(): RunLogFacts {
     activeSeconds: null,
     runs: 0,
     starts: 0,
+    phaseTransitions: 0,
+    crashRecoveries: 0,
     restarts: 0,
     counts: {},
     notes: [],
@@ -213,7 +265,7 @@ export function analyzeRecords(records: readonly LogRecord[], damage: { readonly
     activeSeconds: activeSecondsOf(spans),
     runs: spans.size,
     starts,
-    restarts: Math.max(0, starts - 1),
+    ...classifyLifecycle(records),
     counts,
     notes: notesOf(records),
     timelines: timelinesOf(records),

@@ -5,7 +5,9 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveInWorkspace } from "../fs/workspace.js";
 import { isRecord } from "../json.js";
+import { GazetteError } from "./certificates.js";
 
 export const GATEKEEPER_SCHEMA = "gs.gatekeeper.v1";
 export const GATEKEEPER_DIR = "gatekeeper";
@@ -31,9 +33,22 @@ export interface GatekeeperClass {
   readonly certificates: readonly GatekeeperCertificate[];
 }
 
+/** What a derived (corrected) summary says about itself; null on the original edition. */
+export interface GatekeeperEdition {
+  /** The derived summary's own file, relative to the state directory. */
+  readonly file: string | null;
+  readonly derivedAt: string | null;
+  readonly note: string | null;
+  /** The preserved original summary, relative to the state directory. */
+  readonly originalFile: string | null;
+  readonly runLogFile: string | null;
+  readonly discrepancies: number;
+}
+
 export interface GatekeeperSummary {
   readonly campaign: string | null;
   readonly generatedAt: string | null;
+  readonly edition: GatekeeperEdition | null;
   readonly classes: readonly GatekeeperClass[];
 }
 
@@ -93,6 +108,23 @@ function classOf(value: unknown): GatekeeperClass | null {
   };
 }
 
+function pathOf(value: unknown): string | null {
+  return isRecord(value) ? str(value["path"]) : null;
+}
+
+function editionOf(value: Record<string, unknown>): GatekeeperEdition | null {
+  if (value["derived"] !== true) return null;
+  const from = isRecord(value["derivedFrom"]) ? value["derivedFrom"] : {};
+  return {
+    file: null,
+    derivedAt: str(value["derivedAt"]),
+    note: str(value["note"]),
+    originalFile: pathOf(from["summary"]),
+    runLogFile: pathOf(from["runLog"]),
+    discrepancies: Array.isArray(value["discrepancies"]) ? (value["discrepancies"] as unknown[]).length : 0,
+  };
+}
+
 /** Parses the summary's JSON value. */
 export function parseGatekeeperSummary(value: unknown): GatekeeperResult {
   if (!isRecord(value)) return { state: "invalid", error: "the summary is not a JSON object" };
@@ -105,12 +137,16 @@ export function parseGatekeeperSummary(value: unknown): GatekeeperResult {
   if (bad >= 0) return { state: "invalid", error: `classes[${bad}] has no class name` };
   return {
     state: "present",
-    summary: { campaign: str(value["campaign"]), generatedAt: str(value["generatedAt"]), classes: classes as GatekeeperClass[] },
+    summary: { campaign: str(value["campaign"]), generatedAt: str(value["generatedAt"]), edition: editionOf(value), classes: classes as GatekeeperClass[] },
   };
 }
 
-/** Reads `<stateDir>/gatekeeper/summary.json`. */
-export function readGatekeeper(stateDir: string): GatekeeperResult {
+/**
+ * Reads `<stateDir>/gatekeeper/summary.json`, or, when `file` names a file inside the state directory, that derived
+ * (corrected) summary instead. A named file that is absent or does not say `derived: true` is refused.
+ */
+export function readGatekeeper(stateDir: string, file?: string): GatekeeperResult {
+  if (file !== undefined) return readDerived(stateDir, file);
   const path = join(stateDir, GATEKEEPER_DIR, GATEKEEPER_FILE);
   if (!existsSync(path)) return { state: "absent" };
   try {
@@ -118,6 +154,25 @@ export function readGatekeeper(stateDir: string): GatekeeperResult {
   } catch (error) {
     return { state: "invalid", error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+function readDerived(stateDir: string, file: string): GatekeeperResult {
+  const path = resolveInWorkspace(stateDir, file);
+  if (!existsSync(path)) throw new GazetteError(`The Gatekeeper summary ${file} does not exist in the state directory.`);
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    return { state: "invalid", error: error instanceof Error ? error.message : String(error) };
+  }
+  if (!isRecord(value) || value["derived"] !== true) {
+    throw new GazetteError(`${file} is not a derived Gatekeeper summary (it does not say "derived": true); --gatekeeper-summary only accepts a corrected edition.`);
+  }
+  const parsed = parseGatekeeperSummary(value);
+  if (parsed.state !== "present" || parsed.summary.edition === null) return parsed;
+  // A corrected edition is keyed by the full class name; show it, so two classes with one simple name stay apart.
+  const classes = parsed.summary.classes.map((c) => ({ ...c, className: c.qualifiedName ?? c.className }));
+  return { state: "present", summary: { ...parsed.summary, classes, edition: { ...parsed.summary.edition, file } } };
 }
 
 /** Sonar status "OK" with no blocker is a passing class. */

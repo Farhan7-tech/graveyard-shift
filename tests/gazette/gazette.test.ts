@@ -47,7 +47,10 @@ describe("the Gazette from a populated state", () => {
     expect(markdown).toContain("**Elapsed time:** 2 h 00 min 00 s (2026-05-01T10:00:00Z to 2026-05-01T12:00:00Z; campaign finished)");
     expect(markdown).toContain("**Spend:** $1.00 spent of a $10.00 limit; $9.00 remaining");
     expect(markdown).toContain("**Gate:** 1 of 1 class pass the SonarQube gate; 0 blockers");
-    expect(markdown).toContain("**Restarts:** 1 (the coordinator started 2 times)");
+    // The first run never finished, so the second start is a crash recovery, not a restart or a phase transition.
+    expect(markdown).toContain("**Phase transitions:** 0");
+    expect(markdown).toContain("**Crash recoveries:** 1");
+    expect(markdown).toContain("**Restarts:** 0 (the coordinator started 2 times)");
     expect(markdown).toContain("[PR #7](https://github.com/example/calc/pull/7)");
   });
 
@@ -92,7 +95,9 @@ describe("the Gazette from a populated state", () => {
   it("reports restarts, recoveries, warnings and the timeline from run.jsonl", () => {
     fullState();
     const { markdown } = render();
-    expect(markdown).toContain("| coordinator restarts | 1 |");
+    expect(markdown).toContain("| phase transitions (planned) | 0 |");
+    expect(markdown).toContain("| crash recoveries | 1 |");
+    expect(markdown).toContain("| coordinator restarts | 0 |");
     expect(markdown).toContain("| items resumed from a saved checkpoint | 1 |");
     expect(markdown).toContain("| step attempts a dead run left open (outcome marked unknown) | 1 |");
     expect(markdown).toContain("| warnings: a native tool was probably attempted | 1 |");
@@ -205,7 +210,7 @@ describe("escaping", () => {
     expect(html).not.toMatch(/<link\b/i);
     expect(html).not.toMatch(/\bsrc=/i);
     expect(html).not.toMatch(/@import|url\(/i);
-    expect(html).not.toMatch(/animation|transition|@keyframes/i);
+    expect(html).not.toMatch(/animation|\btransition\s*[:-]|@keyframes/i);
     expect(html).toContain("prefers-color-scheme:dark");
     expect(html).toContain("@media print");
     expect(html).toContain('name="viewport"');
@@ -241,6 +246,7 @@ describe("an empty state", () => {
     const { markdown } = render();
     expect(markdown).toContain("## Incident report");
     expect(markdown).toContain("| coordinator restarts | unknown (no run log) |");
+    expect(markdown).toContain("| crash recoveries | unknown (no run log) |");
     expect(markdown).toContain("## The ledger");
     expect(markdown).toContain("run.jsonl (no run log");
     expect(markdown).toContain("**Per verified mutation:** undefined");

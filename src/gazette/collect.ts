@@ -29,6 +29,8 @@ export interface GazetteOptions {
   readonly baselineXml?: string;
   /** Certificate id, id prefix or item id of the featured case. */
   readonly feature?: string;
+  /** A derived (corrected) Gatekeeper summary, by name inside the state directory, used instead of gatekeeper/summary.json. */
+  readonly gatekeeperSummary?: string;
   readonly now?: () => Date;
 }
 
@@ -203,7 +205,7 @@ export function collectGazetteData(options: GazetteOptions): GazetteData {
   const config = readConfigFacts(options.stateDir);
   const stores = readStores(options.stateDir, config);
   const runLog = readRunLogFacts(join(options.stateDir, LOG_FILE));
-  const gatekeeper = readGatekeeper(options.stateDir);
+  const gatekeeper = readGatekeeper(options.stateDir, options.gatekeeperSummary);
   const certificates = readStateCertificates(options.stateDir);
   const chosen = chooseFeatured(certificates.certificates, stores.acceptedItemIds, options.feature);
   return {

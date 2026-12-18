@@ -13,6 +13,8 @@ function countRows(ctx: BuildContext): Cell[][] {
   const counts = log.counts;
   const infra = ctx.data.items.filter((i) => i.disposition === "infrastructure_error").length;
   const rows: Cell[][] = [
+    ["phase transitions (planned)", unknown ?? String(log.phaseTransitions)],
+    ["crash recoveries", unknown ?? String(log.crashRecoveries)],
     ["coordinator restarts", unknown ?? String(log.restarts)],
     ["distinct coordinator runs in the log", unknown ?? String(log.runs)],
     ["items that ended in an infrastructure error", String(infra)],
@@ -35,7 +37,7 @@ function damageText(ctx: BuildContext): string {
 
 export function incidentSection(ctx: BuildContext): Section {
   const blocks: Block[] = [
-    paragraph(`${damageText(ctx)} An automatic restart by the service manager is a recovery and appears here as a restart.`),
+    paragraph(`${damageText(ctx)} A planned phase transition (a new coordinator run after a finished one that starts Gatekeeper items), a crash recovery (a new run after one that never finished, including an automatic restart by the service manager) and a manual restart are counted separately.`),
     table("Incident counts (zeros are kept)", ["Event", "Count"], countRows(ctx)),
   ];
   const notes = noteRows(ctx);

@@ -21,10 +21,13 @@ describe("run log analysis", () => {
     rec("2026-05-01T10:30:00.000Z", "campaign.stopped", { reason: "budget" }, "run_b"),
   ];
 
-  it("counts restarts and measures elapsed and running time", () => {
+  it("counts starts and measures elapsed and running time", () => {
     const facts = analyzeRecords(records, { tornLastLine: false, corruptLines: 0 });
     expect(facts.starts).toBe(2);
-    expect(facts.restarts).toBe(1);
+    // run_a never finished: the second start is a crash recovery.
+    expect(facts.crashRecoveries).toBe(1);
+    expect(facts.restarts).toBe(0);
+    expect(facts.phaseTransitions).toBe(0);
     expect(facts.runs).toBe(2);
     expect(facts.wallSeconds).toBe(1800);
     expect(facts.activeSeconds).toBe(15 + 600);

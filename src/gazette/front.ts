@@ -2,7 +2,7 @@
 import type { GazetteData } from "./collect.js";
 import { code, joinCells, link, maybeLink, paragraph, strong, table, type Block, type Cell, type Section, type Span } from "./doc.js";
 import { duration, plural, stamp, usd } from "./format.js";
-import { classPasses, type GatekeeperClass } from "./gatekeeper.js";
+import { classPasses, type GatekeeperClass, type GatekeeperEdition } from "./gatekeeper.js";
 import type { Lookup } from "./lookup.js";
 
 export interface BuildContext {
@@ -114,11 +114,34 @@ export function reviewActions(data: GazetteData): Cell[] {
   return [...gateActions(classes), ...itemActions(data), ...prActions(classes), ...unpublishedAction(data), ...loseEndActions(data)];
 }
 
+/** The edition of the Gatekeeper summary in use, when it is a corrected derivative. */
+function editionOf(data: GazetteData): GatekeeperEdition | null {
+  return data.gatekeeper.state === "present" ? data.gatekeeper.summary.edition : null;
+}
+
+function editionText(edition: GatekeeperEdition): string {
+  const original = edition.originalFile ?? "the original summary";
+  const from = edition.runLogFile ?? "run.jsonl";
+  return `The Gatekeeper result in this Gazette comes from a corrected summary (${edition.file ?? "a derived file"}) derived on ${stamp(edition.derivedAt)} from the preserved original records (${from}, ${original}). The original edition's file, ${original}, is unchanged.`;
+}
+
+/** The corrected-edition notice at the top of the front page; null for the original edition. */
+export function editionBanner(data: GazetteData): Block | null {
+  const edition = editionOf(data);
+  if (edition === null) return null;
+  const blocks: Block[] = [paragraph(editionText(edition))];
+  if (edition.note !== null) blocks.push(paragraph(edition.note));
+  if (edition.discrepancies > 0) blocks.push(paragraph(`${plural(edition.discrepancies, "discrepancy", "discrepancies")} between the class files and the run log are listed in the corrected summary; the log's latest decision was used.`));
+  return { kind: "box", title: "CORRECTED EDITION", blocks };
+}
+
 export function reviewDecisionSection(ctx: BuildContext): Section {
   const { data } = ctx;
   const actions = reviewActions(data);
   const headline = actions.length === 0 ? "No human review action is recorded." : `Human review needed: ${plural(actions.length, "action")}.`;
+  const banner = editionBanner(data);
   const blocks: Block[] = [
+    ...(banner === null ? [] : [banner]),
     paragraph(strong(headline)),
     ...(actions.length === 0 ? [] : [{ kind: "list", items: actions } as const]),
     {
@@ -126,6 +149,8 @@ export function reviewDecisionSection(ctx: BuildContext): Section {
       items: [
         { label: "Elapsed time", value: elapsedText(data) },
         { label: "Coordinator running", value: runningText(data) },
+        { label: "Phase transitions", value: data.runLog.present ? `${data.runLog.phaseTransitions} (planned: a new coordinator run after a finished one, for the Gatekeeper)` : "unknown" },
+        { label: "Crash recoveries", value: data.runLog.present ? `${data.runLog.crashRecoveries} (a new coordinator run after one that never finished)` : "unknown" },
         { label: "Restarts", value: data.runLog.present ? `${data.runLog.restarts} (the coordinator started ${plural(data.runLog.starts, "time")})` : "unknown" },
         { label: "Spend", value: spendText(data) },
         { label: "Gate", value: gateText(data) },
@@ -234,11 +259,13 @@ export function gateSection(ctx: BuildContext): Section {
   if (gk.state === "invalid") {
     return { id: "gate", title: "Gate and pull requests", blocks: [paragraph(`Gatekeeper: the summary exists but cannot be read (${gk.error}). Nothing from it is shown.`)] };
   }
+  const edition = gk.summary.edition;
   const head = ["Class", "Branch", "Head", "Pull request", "SonarQube", "Correction rounds", "Blocker", "Certificates"];
   return {
     id: "gate",
     title: "Gate and pull requests",
     blocks: [
+      ...(edition === null ? [] : [paragraph([strong("CORRECTED EDITION. "), editionText(edition)])]),
       paragraph(`${gateText(ctx.data)}. Summary generated ${stamp(gk.summary.generatedAt)}.`),
       table("Gatekeeper result per class", head, gk.summary.classes.map((c) => gateRow(ctx, c))),
     ],
