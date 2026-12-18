@@ -33,7 +33,10 @@ export interface Report {
     readonly accepted: number;
     readonly held: number;
     readonly rejected: number;
+    /** The Triager read the evidence and found no documented contract or no distinguishable mutation. */
     readonly deferred: number;
+    /** An agent itself failed (invalid output twice, provider error); reported apart from deferred. */
+    readonly agentFailures: number;
     readonly suspectedBugs: number;
     readonly alreadyKilled: number;
     readonly infrastructureErrors: number;
@@ -57,6 +60,10 @@ export interface Report {
     readonly perAcceptedCluster: Quotient;
     readonly perVerifiedMutation: Quotient;
     readonly perAgent: Readonly<Record<string, AgentCosts>>;
+    /** The Writer's known cost: a local estimate made by Tirion, not a provider's bill. */
+    readonly writerLocalEstimateUsd: number;
+    /** The Triager's and the Auditor's known cost, as the provider reported it. */
+    readonly agentsProviderReportedUsd: number;
   };
   readonly stageTimeShares: Readonly<Record<string, Quotient>>;
   readonly budget: ReportInput["budget"];
@@ -95,6 +102,13 @@ function sumAgents(costs: ReportInput["costsByAgent"]): { charged: number; known
   return { charged, known, unknown };
 }
 
+/** The known cost of every agent but the Writer. */
+function agentsKnownUsd(costs: ReportInput["costsByAgent"]): number {
+  return Object.entries(costs)
+    .filter(([agent]) => agent !== "writer")
+    .reduce((total, [, bucket]) => total + bucket.knownUsd, 0);
+}
+
 export function computeReport(input: ReportInput): Report {
   const attemptedItems = input.items.filter((i) => i.disposition !== "already_killed");
   const totals = sumAgents(input.costsByAgent);
@@ -108,6 +122,8 @@ export function computeReport(input: ReportInput): Report {
     definitions: [
       "attempted: items with a recorded disposition other than already_killed",
       "held: held_unsupported plus uncertain",
+      "deferred: the Triager read the evidence and found no documented contract or no distinguishable mutation; agent_failure: an agent itself failed (invalid output twice, provider error) and is counted apart",
+      "Writer cost is a local estimate made by Tirion; Triager and Auditor cost is reported by the provider; the two amounts are shown separately and are not a common measure",
       "cost per attempted cluster, per accepted cluster and per verified mutation: total charged cost of the campaign (known costs plus the full reservation of each unknown call) divided by the count",
       "undefined: the divisor is zero",
     ],
@@ -117,6 +133,7 @@ export function computeReport(input: ReportInput): Report {
       held: count(input.items, "held_unsupported", "uncertain"),
       rejected: count(input.items, "rejected"),
       deferred: count(input.items, "deferred"),
+      agentFailures: count(input.items, "agent_failure"),
       suspectedBugs: count(input.items, "suspected_bug"),
       alreadyKilled: count(input.items, "already_killed"),
       infrastructureErrors: count(input.items, "infrastructure_error"),
@@ -139,6 +156,8 @@ export function computeReport(input: ReportInput): Report {
       perAcceptedCluster: divide(totals.charged, count(input.items, "accepted")),
       perVerifiedMutation: divide(totals.charged, killed),
       perAgent: input.costsByAgent,
+      writerLocalEstimateUsd: input.costsByAgent["writer"]?.knownUsd ?? 0,
+      agentsProviderReportedUsd: agentsKnownUsd(input.costsByAgent),
     },
     stageTimeShares: shares,
     budget: input.budget,
@@ -164,7 +183,8 @@ export function renderMarkdown(report: Report): string {
     `- accepted: ${c.accepted}`,
     `- held (unsupported or uncertain): ${c.held}`,
     `- rejected: ${c.rejected}`,
-    `- deferred: ${c.deferred}`,
+    `- deferred (no documented contract or no distinguishable mutation): ${c.deferred}`,
+    `- agent failures (an agent failed; not a finding about the cluster): ${c.agentFailures}`,
     `- suspected bugs: ${c.suspectedBugs}`,
     `- already killed (skipped): ${c.alreadyKilled}`,
     `- infrastructure errors (not rejections): ${c.infrastructureErrors}`,
@@ -190,6 +210,8 @@ export function renderMarkdown(report: Report): string {
     "",
     `- total charged: ${fmt(report.cost.totalChargedUsd, 4, "$")}`,
     `- total known: ${fmt(report.cost.totalKnownUsd, 4, "$")}`,
+    `- Writer, local estimate by Tirion: ${fmt(report.cost.writerLocalEstimateUsd, 4, "$")}`,
+    `- Triager and Auditor, provider-reported: ${fmt(report.cost.agentsProviderReportedUsd, 4, "$")}`,
     `- calls with unknown cost: ${report.cost.unknownCostCalls}`,
     `- per attempted cluster: ${fmt(report.cost.perAttemptedCluster, 4, "$")}`,
     `- per accepted cluster: ${fmt(report.cost.perAcceptedCluster, 4, "$")}`,

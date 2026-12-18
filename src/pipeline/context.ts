@@ -41,6 +41,11 @@ export interface CrewSettings {
   readonly maxRounds: number;
   readonly triagerModel: string;
   readonly auditorModel: string;
+  /**
+   * The provider's capability flag: true when the Triager's route carries real tool calls (the API route). False
+   * (the Claude CLI route) gives the Triager a complete evidence packet and no tool.
+   */
+  readonly triagerTools: boolean;
   /** Hard cap and reservation of one Triager call. */
   readonly triageCallUsd: number;
   /** Hard cap and reservation of the Auditor's call. */

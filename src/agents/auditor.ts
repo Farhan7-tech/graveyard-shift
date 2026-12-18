@@ -264,16 +264,16 @@ export function checkDigitFacts(candidate: string): string[] {
 export const MAX_REFERENCE_CHARS = 16_000;
 export const MAX_REFERENCES_CHARS = 48_000;
 
-function referenceBudget(count: number): number {
+export function referenceBudget(count: number): number {
   return count === 0 ? MAX_REFERENCE_CHARS : Math.min(MAX_REFERENCE_CHARS, Math.floor(MAX_REFERENCES_CHARS / count));
 }
 
-function simpleClassName(classSource: SourceDoc): string {
+export function simpleClassName(classSource: SourceDoc): string {
   const base = classSource.location.slice(classSource.location.lastIndexOf("/") + 1);
   return base.endsWith(".java") ? base.slice(0, -".java".length) : base;
 }
 
-function renderDoc(doc: SourceDoc, excerpt: Excerpt | null = null): string {
+export function renderDoc(doc: SourceDoc, excerpt: Excerpt | null = null): string {
   const note = excerpt?.partial === true ? ` excerpt="${excerpt.shownLines} of ${excerpt.totalLines} lines shown"` : "";
   const header = `[source id=${doc.id} kind=${doc.kind} title=${JSON.stringify(doc.title)} location=${doc.location} revision=${doc.revision}${note}]`;
   return `${header}\n${excerpt?.text ?? doc.text}\n[end source ${doc.id}]`;

@@ -18,9 +18,9 @@ import {
   validateAuditorInput,
   type AuditorInput,
 } from "../agents/auditor.js";
-import { parseJsonAnswer } from "../agents/run-agent.js";
-import { checkBrief, renderTriagerInput } from "../agents/triager.js";
-import { parseTestBrief } from "../contracts.js";
+import { isAgentCallFailure } from "../agents/claude-cli-provider.js";
+import { AgentRunError, runAgentOnce } from "../agents/run-agent.js";
+import { correctionSpec, renderTriagerInput, renderTriagerPacket, settleTriage, TriagerCallError } from "../agents/triager.js";
 import { extractAssertions, testClassFqn } from "../verify/candidate-policy.js";
 import { isNewTestName } from "../verify/verifier.js";
 import { loadStepOutput, runStep, type ItemContext } from "../workflow/step-runner.js";
@@ -131,7 +131,8 @@ export async function scoutNode(ctx: ItemContext, deps: CrewDeps): Promise<JsonO
     if (impl === undefined) throw new Error(`The corpus of ${cluster.className} has no implementation source.`);
     const methodSource = extractMethodSource(impl.text, cluster.method, cluster.className, remaining.map((m) => m.line));
     route(ctx, "scout", "triage", `${remaining.length} mutation(s) left to triage`);
-    return toJson({ next: "triage", cluster: pruned, removed, prompt: renderTriagerInput(pruned, methodSource), terminal: null });
+    const prompt = deps.settings.triagerTools ? renderTriagerInput(pruned, methodSource) : renderTriagerPacket({ cluster: pruned, methodSource, docs });
+    return toJson({ next: "triage", cluster: pruned, removed, prompt, terminal: null });
   });
   return result.output;
 }
@@ -140,18 +141,29 @@ export async function scoutNode(ctx: ItemContext, deps: CrewDeps): Promise<JsonO
 // accept_brief
 // ---------------------------------------------------------------------------------------------
 
-function readBrief(content: unknown, cluster: Cluster, docs: readonly SourceDoc[]): { brief: TestBrief; warnings: string[] } | string {
-  if (typeof content !== "string") return "The Triager returned no answer text.";
-  let raw: unknown;
+/**
+ * The one correction call of the Triager: the same provider and cost caps, no tool. A failure that belongs to the
+ * agent's call is reported as a TriagerCallError; any other error (a spent budget, a lost lease) propagates.
+ */
+async function correctionCall(ctx: ItemContext, deps: CrewDeps, input: string): Promise<string> {
+  const model = deps.settings.triagerModel;
   try {
-    raw = parseJsonAnswer(content);
-  } catch {
-    return "The Triager's answer is not valid JSON.";
+    const answer = await runAgentOnce({
+      provider: deps.providers(ctx.item.id).triager,
+      spec: correctionSpec(model, deps.settings.triagerTools),
+      tools: [],
+      input,
+      item: ctx.item.id,
+      maxModelCalls: 1,
+    });
+    return answer.content;
+  } catch (error) {
+    const cause = error instanceof AgentRunError ? error.cause : error;
+    if (error instanceof AgentRunError && (error.reason === "output" || isAgentCallFailure(cause))) {
+      throw new TriagerCallError(error.message, { cause: error });
+    }
+    throw error;
   }
-  const parsed = parseTestBrief(raw, cluster);
-  if (!parsed.ok) return `The Triager's brief is invalid: ${parsed.error}`;
-  const checked = checkBrief(parsed.value, docs);
-  return { brief: checked.brief, warnings: checked.warnings };
 }
 
 export async function acceptBriefNode(ctx: ItemContext, deps: CrewDeps, input: JsonObject): Promise<JsonObject> {
@@ -159,13 +171,21 @@ export async function acceptBriefNode(ctx: ItemContext, deps: CrewDeps, input: J
     const scout = loadStepOutput(ctx, "scout");
     const cluster = scout["cluster"] as unknown as Cluster;
     const docs = await deps.corpus(cluster.className);
-    const read = readBrief(input["content"], cluster, docs);
-    if (typeof read === "string") {
-      ctx.log.append("triage.completed", { decision: "defer", defer_reason: read, assessments: [], warnings: [] }, ctx.item.id);
-      route(ctx, "accept_brief", "record", "no usable brief; the item is deferred and no Writer is started");
-      return toJson({ next: "record", brief: null, warnings: [], terminal: { disposition: "deferred", reasons: [read] } });
+    const settled = await settleTriage({
+      content: input["content"],
+      prompt: typeof scout["prompt"] === "string" ? scout["prompt"] : "",
+      cluster,
+      docs,
+      labelled: !deps.settings.triagerTools,
+      correct: (text) => correctionCall(ctx, deps, text),
+      onCorrection: (problems) => ctx.log.append("triage.correction", { problems: [...problems] }, ctx.item.id),
+    });
+    if (settled.kind === "failed") {
+      ctx.log.append("triage.failed", { reasons: settled.reasons }, ctx.item.id);
+      route(ctx, "accept_brief", "record", "the Triager failed (an agent failure, not a deferral); no Writer is started");
+      return toJson({ next: "record", brief: null, warnings: [], terminal: { disposition: "agent_failure", reasons: settled.reasons } });
     }
-    const { brief, warnings } = read;
+    const { brief, warnings } = settled.answer;
     for (const a of brief.mutationAssessments) {
       if (a.assessment === "likely_equivalent") deps.store.markSuspectedEquivalent(ctx.item.campaignId, a.key, a.reason);
     }
@@ -470,7 +490,7 @@ export async function recordNode(ctx: ItemContext, deps: CrewDeps): Promise<Json
 }
 
 function settleMutations(ctx: ItemContext, deps: CrewDeps, cluster: Cluster, disposition: ItemDisposition): void {
-  if (disposition === "infrastructure_error" || disposition === "already_killed") return;
+  if (disposition === "infrastructure_error" || disposition === "already_killed" || disposition === "agent_failure") return;
   const killed = deps.store.killedKeys(ctx.item.campaignId);
   for (const m of cluster.mutations) {
     if (!killed.has(m.key)) deps.store.markUnresolved(ctx.item.campaignId, m.key);

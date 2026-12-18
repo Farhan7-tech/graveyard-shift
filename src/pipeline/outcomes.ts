@@ -28,6 +28,8 @@ export const ITEM_DISPOSITIONS = [
   "rejected",
   "already_killed",
   "infrastructure_error",
+  /** An agent itself failed (invalid output twice, provider error); not a finding about the cluster. */
+  "agent_failure",
 ] as const;
 export type ItemDisposition = (typeof ITEM_DISPOSITIONS)[number];
 
@@ -99,6 +101,22 @@ export interface CostRow {
 
 type Row = Record<string, unknown>;
 
+const ITEMS_TABLE = `CREATE TABLE IF NOT EXISTS gs_items (
+  item_id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL,
+  cluster_id TEXT NOT NULL,
+  class_name TEXT NOT NULL,
+  disposition TEXT NOT NULL CHECK (disposition IN
+    ('accepted','held_unsupported','suspected_bug','uncertain','deferred','rejected','already_killed','infrastructure_error','agent_failure')),
+  reasons TEXT NOT NULL,
+  rounds INTEGER NOT NULL,
+  commit_id TEXT,
+  started_at TEXT,
+  finished_at TEXT NOT NULL,
+  seconds REAL NOT NULL,
+  costs TEXT NOT NULL
+)`;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS gs_mutations (
   campaign_id TEXT NOT NULL,
@@ -116,21 +134,7 @@ CREATE TABLE IF NOT EXISTS gs_mutations (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (campaign_id, key)
 );
-CREATE TABLE IF NOT EXISTS gs_items (
-  item_id TEXT PRIMARY KEY,
-  campaign_id TEXT NOT NULL,
-  cluster_id TEXT NOT NULL,
-  class_name TEXT NOT NULL,
-  disposition TEXT NOT NULL CHECK (disposition IN
-    ('accepted','held_unsupported','suspected_bug','uncertain','deferred','rejected','already_killed','infrastructure_error')),
-  reasons TEXT NOT NULL,
-  rounds INTEGER NOT NULL,
-  commit_id TEXT,
-  started_at TEXT,
-  finished_at TEXT NOT NULL,
-  seconds REAL NOT NULL,
-  costs TEXT NOT NULL
-);
+${ITEMS_TABLE};
 CREATE TABLE IF NOT EXISTS gs_stage_seconds (
   item_id TEXT NOT NULL,
   stage TEXT NOT NULL,
@@ -182,6 +186,27 @@ CREATE TABLE IF NOT EXISTS gs_costs (
   charged_usd REAL NOT NULL
 );
 `;
+
+/**
+ * A state directory written before `agent_failure` existed has a CHECK constraint that refuses it. The table is
+ * rebuilt once with the wider constraint; every row is kept as it is.
+ */
+function migrateItemDispositions(db: DatabaseSync): void {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'gs_items'").get() as Row | undefined;
+  const definition = row?.["sql"];
+  if (typeof definition !== "string" || definition.includes("'agent_failure'")) return;
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec("ALTER TABLE gs_items RENAME TO gs_items_before_agent_failure");
+    db.exec(ITEMS_TABLE);
+    db.exec("INSERT INTO gs_items SELECT * FROM gs_items_before_agent_failure");
+    db.exec("DROP TABLE gs_items_before_agent_failure");
+    db.exec("COMMIT");
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
 
 function text(row: Row, column: string): string {
   const value = row[column];
@@ -265,6 +290,7 @@ export class OutcomesStore implements ModelCallStore {
         db.exec("PRAGMA journal_mode = WAL");
         db.exec("PRAGMA synchronous = FULL");
         db.exec(SCHEMA);
+        migrateItemDispositions(db);
       }
     } catch (error) {
       db.close();

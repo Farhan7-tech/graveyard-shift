@@ -126,6 +126,12 @@ export function describeEvent(event: string, f: Record<string, unknown>): string
     case "model.failed":
     case "model.outcome_unknown":
       return [`${event.padEnd(10)} ${str(f["agent"])} key ${str(f["key"])}`];
+    case "model.native_tool_attempt":
+      return [`warning    ${str(f["agent"])} made ${str(f["num_turns"])} CLI turns (${str(f["expected_turns"])} expected): a native tool was probably attempted`];
+    case "triage.failed":
+      return [`triage     the Triager failed (agent failure): ${list(f["reasons"]).map(str).join("; ")}`];
+    case "triage.correction":
+      return [`triage     one correction turn: ${list(f["problems"]).map(str).join("; ")}`];
     case "route.chosen":
       return [`route      ${str(f["from"])} -> ${str(f["to"])}: ${str(f["reason"])}`];
     case "campaign.started":

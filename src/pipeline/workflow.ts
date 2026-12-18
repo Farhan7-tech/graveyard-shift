@@ -19,10 +19,14 @@ import {
   workflowEdge,
   type AgentWorkflow,
   type AgentWorkflowStreamEvent,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
 } from "@future-agi/omega-core";
 import { auditorSpec } from "../agents/auditor.js";
 import { MAX_AGENT_MODEL_CALLS } from "../agents/run-agent.js";
-import { buildTriagerTools, triagerSpec } from "../agents/triager.js";
+import { isAgentCallFailure } from "../agents/claude-cli-provider.js";
+import { agentFailureAnswer, buildTriagerTools, TRIAGER_AGENT_ID, triagerSpec } from "../agents/triager.js";
 import { redactSecrets } from "../env.js";
 import type { JsonObject } from "../json.js";
 import type { ItemRuntime } from "../workflow/coordinator.js";
@@ -143,15 +147,37 @@ function recordStepFailure(ctx: ItemContext, deps: CrewDeps, event: AgentWorkflo
   recordDisposition(ctx, deps, payloadOf(ctx).cluster, "infrastructure_error", [`${event.nodeId ?? "step"}: ${message}`], 0, null);
 }
 
-/** The runtime and runner of one item: its own durable providers and the Triager's read-only tools. */
+/**
+ * A view of `provider` in which a failed call of the Triager (a timeout, an error result, an unusable answer of the
+ * CLI) comes back as a recorded agent failure instead of an exception, so the item ends with the disposition
+ * agent_failure and not as an infrastructure error. Every other error (a spent budget, a lost lease, a missing
+ * executable) still propagates, and so does any failure of another agent served by the same provider.
+ */
+function softFailing(provider: ModelProvider): ModelProvider {
+  return Object.create(provider, {
+    generate: {
+      value: async (request: ModelRequest): Promise<ModelResponse> => {
+        try {
+          return await provider.generate(request);
+        } catch (error) {
+          if (request.agent.id !== TRIAGER_AGENT_ID || !isAgentCallFailure(error)) throw error;
+          const message = redactSecrets(error instanceof Error ? error.message : String(error)).slice(0, 400);
+          return { content: agentFailureAnswer(message), metadata: { servedModels: [] } };
+        }
+      },
+    },
+  }) as ModelProvider;
+}
+
+/** The runtime and runner of one item: its own durable providers and, for a provider with tool calls, the Triager's read-only tools. */
 export async function createCrewRunner(ctx: ItemContext, deps: CrewDeps): Promise<AgentWorkflowRunner> {
   const { cluster } = payloadOf(ctx);
   const docs = await deps.corpus(cluster.className);
   const tools = new ToolRegistry({ validateInput: true });
   registerTools(ctx, deps, tools);
-  for (const t of buildTriagerTools(docs)) tools.register(t);
+  if (deps.settings.triagerTools) for (const t of buildTriagerTools(docs)) tools.register(t);
   const pair = deps.providers(ctx.item.id);
-  const providers = new ProviderRegistry().register(pair.triager);
+  const providers = new ProviderRegistry().register(softFailing(pair.triager));
   if (pair.auditor.id !== pair.triager.id) providers.register(pair.auditor);
   const runtime = new OmegaRuntime({
     tools,
@@ -168,7 +194,7 @@ export async function createCrewRunner(ctx: ItemContext, deps: CrewDeps): Promis
   return new AgentWorkflowRunner({
     runtime,
     journal: false,
-    agents: [triagerSpec(deps.settings.triagerModel), auditorSpec(deps.settings.auditorModel)],
+    agents: [triagerSpec(deps.settings.triagerModel, deps.settings.triagerTools), auditorSpec(deps.settings.auditorModel)],
     onEvent: onWorkflowEvent(ctx, deps),
   });
 }

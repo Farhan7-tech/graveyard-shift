@@ -22,6 +22,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "../src/compare.js";
 import { writeJsonAtomic } from "../src/fs/atomic.js";
 import { resolveInWorkspace, workRoot } from "../src/fs/workspace.js";
 import { isRecord } from "../src/json.js";
@@ -261,7 +262,7 @@ function writerModels(records: readonly LogRecord[]): string[] {
   for (const r of records) {
     if (r.event === "writer.completed" && Array.isArray(r["served_models"])) for (const m of r["served_models"] as unknown[]) if (typeof m === "string") models.add(m);
   }
-  return [...models].sort((a, b) => a.localeCompare(b));
+  return [...models].sort(compareCodeUnits);
 }
 
 function costSummary(entries: readonly CostEntry[]): Record<string, unknown> {

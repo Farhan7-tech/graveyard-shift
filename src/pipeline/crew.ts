@@ -3,7 +3,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { createAgentProvider } from "../agents/provider-factory.js";
+import { createAgentProvider, providerSupportsTools, selectProviderKind } from "../agents/provider-factory.js";
 import { AUDITOR_AGENT_ID, AUDITOR_FINAL_SCHEMA, auditorModel as configuredAuditorModel } from "../agents/auditor.js";
 import { createDurableProvider, reconcileModelCalls } from "../agents/durable-provider.js";
 import { MAX_AGENT_MODEL_CALLS } from "../agents/run-agent.js";
@@ -97,8 +97,15 @@ export const DEFAULT_WRITER_ROUND_USD = 0.75;
  * Worst case of one item: every Triager call up to the call ceiling at its own cap, the Auditor's one call at its cap,
  * and every Writer round at its cap.
  */
-export function worstCaseItemUsd(s: Pick<CrewSettings, "triageCallUsd" | "auditCallUsd" | "writerRoundUsd" | "maxRounds">): number {
-  return MAX_AGENT_MODEL_CALLS * s.triageCallUsd + s.auditCallUsd + s.maxRounds * s.writerRoundUsd;
+export function worstCaseItemUsd(
+  s: Pick<CrewSettings, "triageCallUsd" | "auditCallUsd" | "writerRoundUsd" | "maxRounds"> & { readonly triagerTools?: boolean },
+): number {
+  return triagerCalls(s.triagerTools === true) * s.triageCallUsd + s.auditCallUsd + s.maxRounds * s.writerRoundUsd;
+}
+
+/** Most Triager calls of one item: with tools every turn up to the ceiling, without one answer; plus one correction turn. */
+export function triagerCalls(withTools: boolean): number {
+  return (withTools ? MAX_AGENT_MODEL_CALLS : 1) + 1;
 }
 
 function defaultProviders(itemId: string, env: ProviderEnv, extraEnv: NodeJS.ProcessEnv | undefined): ProviderPair {
@@ -148,6 +155,7 @@ function resolveSettings(options: CrewOptions, fixed: FixedInputs): CrewSettings
     maxRounds,
     triagerModel: configuredTriagerModel(options.env ?? process.env),
     auditorModel: configuredAuditorModel(options.env ?? process.env),
+    triagerTools: providerSupportsTools(selectProviderKind(options.env ?? process.env)),
     triageCallUsd: positiveUsd(options.triageCallUsd ?? DEFAULT_TRIAGE_CALL_USD, "--triage-call-usd"),
     auditCallUsd: positiveUsd(options.auditCallUsd ?? DEFAULT_AUDIT_CALL_USD, "--audit-call-usd"),
     writerRoundUsd: positiveUsd(options.writerRoundUsd ?? DEFAULT_WRITER_ROUND_USD, "--writer-round-usd"),

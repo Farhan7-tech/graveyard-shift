@@ -166,12 +166,12 @@ describe("decisions that end an item without a test", () => {
     expect(h.calls).toMatchObject({ triager: 1, auditor: 0, writer: 0 });
   });
 
-  it("defers an unreadable brief instead of guessing", async () => {
+  it("records an agent failure, not a deferral, for an answer that stays unreadable", async () => {
     setup({ triage: "garbage" });
     await h.run({ limit: 1 });
     const s = store();
     try {
-      expect(s.items("camp1")[0]?.disposition).toBe("deferred");
+      expect(s.items("camp1")[0]?.disposition).toBe("agent_failure");
     } finally {
       s.close();
     }
@@ -287,9 +287,9 @@ describe("infrastructure errors are not rejections", () => {
 describe("the budget", () => {
   it("takes no new item when the remaining budget is below the worst case of one item", async () => {
     setup();
-    // Worst case of one item with the default caps: 8 * 0.25 + 0.75 + 3 * 0.75 = 5 USD.
-    expect(worstCaseItemUsd({ triageCallUsd: 0.25, auditCallUsd: 0.75, writerRoundUsd: 0.75, maxRounds: 3 })).toBe(5);
-    const run = await h.run({ limitUsd: 4.9 });
+    // Worst case of one item with the default caps and no Triager tools: (1 + 1 correction) * 0.25 + 0.75 + 3 * 0.75 = 3.5 USD.
+    expect(worstCaseItemUsd({ triageCallUsd: 0.25, auditCallUsd: 0.75, writerRoundUsd: 0.75, maxRounds: 3 })).toBe(3.5);
+    const run = await h.run({ limitUsd: 3.4 });
     expect(run.summary.outcomes).toHaveLength(0);
     expect(eventNames()).toContain("campaign.stopped");
     expect(h.calls).toMatchObject({ triager: 0, writer: 0, auditor: 0 });
@@ -299,22 +299,23 @@ describe("the budget", () => {
   it("stops after the item that used the budget down", async () => {
     // Worst case of one item is 5 USD; the item costs 0.32 USD, which leaves less than that.
     setup();
-    const run = await h.run({ limitUsd: 5.2 });
+    const run = await h.run({ limitUsd: 3.7 });
     expect(run.summary.outcomes).toHaveLength(1);
     expect(h.events().filter((e) => e.event === "campaign.stopped")).toHaveLength(1);
     expect(run.report.cost.totalChargedUsd).toBeGreaterThan(0);
   });
 
   it("computes the worst case from the separate caps and rejects a cap that is not positive", async () => {
-    expect(worstCaseItemUsd({ triageCallUsd: 0.5, auditCallUsd: 1, writerRoundUsd: 2, maxRounds: 2 })).toBe(8 * 0.5 + 1 + 2 * 2);
+    expect(worstCaseItemUsd({ triageCallUsd: 0.5, auditCallUsd: 1, writerRoundUsd: 2, maxRounds: 2 })).toBe(2 * 0.5 + 1 + 2 * 2);
+    expect(worstCaseItemUsd({ triageCallUsd: 0.5, auditCallUsd: 1, writerRoundUsd: 2, maxRounds: 2, triagerTools: true })).toBe(9 * 0.5 + 1 + 2 * 2);
     setup();
     await expect(h.run({ triageCallUsd: 0 })).rejects.toThrow(/--triage-call-usd must be a positive number/);
     await expect(h.run({ auditCallUsd: -1 })).rejects.toThrow(/--audit-call-usd/);
     await expect(h.run({ writerRoundUsd: Number.NaN })).rejects.toThrow(/--writer-round-usd/);
-    // Larger caps raise the worst case: 8 * 1 + 1 + 3 * 1 = 12 USD does not fit in 11.
-    const run = await h.run({ limitUsd: 11, triageCallUsd: 1, auditCallUsd: 1, writerRoundUsd: 1 });
+    // Larger caps raise the worst case: 2 * 1 + 1 + 3 * 1 = 6 USD does not fit in 5.
+    const run = await h.run({ limitUsd: 5, triageCallUsd: 1, auditCallUsd: 1, writerRoundUsd: 1 });
     expect(run.summary.outcomes).toHaveLength(0);
     const planned = h.events().find((e) => e.event === "plan.built");
-    expect(planned?.worst_case_item_usd).toBe(12);
+    expect(planned?.worst_case_item_usd).toBe(6);
   });
 });

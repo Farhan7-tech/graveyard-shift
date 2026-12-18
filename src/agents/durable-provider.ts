@@ -16,6 +16,7 @@
 import type { JsonObject, Message, ModelProvider, ModelRequest, ModelResponse } from "@future-agi/omega-core";
 import type { CostRecord } from "../contracts.js";
 import type { LogFields } from "../log/jsonl.js";
+import { EXPECTED_CLI_TURNS } from "./claude-cli-provider.js";
 import { canonicalJson, sha256Hex } from "../store/ids.js";
 
 export interface StoredModelCall {
@@ -236,6 +237,7 @@ export function createDurableProvider(options: DurableProviderOptions): ModelPro
     const cost = currentCost(state);
     options.store.complete(rowId, response, cost);
     if (cost !== null) options.costs.settle(cost);
+    const turns = response.metadata?.["numTurns"];
     options.log("model.completed", {
       agent,
       model,
@@ -243,7 +245,19 @@ export function createDurableProvider(options: DurableProviderOptions): ModelPro
       call_id: state.callId,
       cost_usd: cost?.costUsd ?? null,
       cost_source: cost?.costSource ?? null,
+      ...(typeof turns === "number" ? { num_turns: turns } : {}),
     });
+    if (typeof turns === "number" && response.metadata?.["nativeToolAttempt"] === true) {
+      options.log("model.native_tool_attempt", {
+        level: "warning",
+        agent,
+        key: key.slice(0, 12),
+        call_id: state.callId,
+        num_turns: turns,
+        expected_turns: EXPECTED_CLI_TURNS,
+        note: "the CLI made more turns than the answer schema needs: the model most likely tried a native tool that does not exist here",
+      });
+    }
     return response;
   }
 

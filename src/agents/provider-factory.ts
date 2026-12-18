@@ -42,6 +42,14 @@ export function selectProviderKind(env: NodeJS.ProcessEnv = process.env): Provid
   throw new Error(`${PROVIDER_VARIABLE} must be "claude-cli" or "anthropic-api", not ${JSON.stringify(setting)}.`);
 }
 
+/**
+ * Whether the route carries real tool calls. The CLI route runs with `--tools ""`: the model can only answer, and a
+ * tool protocol written into the prompt makes it try its native tools first. Only the API route supports tools.
+ */
+export function providerSupportsTools(kind: ProviderKind): boolean {
+  return kind === "anthropic-api";
+}
+
 function asAgent(id: string): Agent {
   if (!(AGENTS as readonly string[]).includes(id)) throw new Error(`Agent id ${JSON.stringify(id)} is not one of ${AGENTS.join(", ")}.`);
   return id as Agent;

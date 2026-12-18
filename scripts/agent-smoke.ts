@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { AUDITOR_FINAL_SCHEMA, auditorModel, runAuditor, type AuditorInput, type ExtractedAssertion } from "../src/agents/auditor.js";
-import { createAgentProvider } from "../src/agents/provider-factory.js";
+import { createAgentProvider, providerSupportsTools, selectProviderKind } from "../src/agents/provider-factory.js";
 import { TRIAGER_FINAL_SCHEMA, runTriager, triagerModel } from "../src/agents/triager.js";
 import { parseCluster, type CostRecord, type SourceDoc } from "../src/contracts.js";
 import { CostLedger } from "../src/cost/ledger.js";
@@ -100,7 +100,8 @@ async function smokeTriager(smoke: Smoke, file: Record<string, unknown>): Promis
   const { docs, missing } = await corpusFor(smoke, cluster.className);
   const implementation = ofKind(docs, "implementation")[0];
   const methodSource = typeof file["methodSource"] === "string" ? file["methodSource"] : (implementation?.text ?? "");
-  const result = await runTriager({ cluster, methodSource, docs, item: smoke.item, provider: smoke.provider, model: smoke.model });
+  const withTools = providerSupportsTools(selectProviderKind());
+  const result = await runTriager({ cluster, methodSource, docs, item: smoke.item, provider: smoke.provider, model: smoke.model, withTools });
   return { missingReferences: missing, ...result };
 }
 

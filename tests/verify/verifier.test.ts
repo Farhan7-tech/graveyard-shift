@@ -68,7 +68,7 @@ function baseEntries(): TarInputEntry[] {
 }
 
 const BASE_TAR = writeTar(baseEntries());
-const BASE_TREE = directoryTreeHash(readTar(BASE_TAR, SOURCE_TAR_LIMITS));
+const BASE_TREE = await directoryTreeHash(readTar(BASE_TAR, SOURCE_TAR_LIMITS));
 
 function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -362,7 +362,7 @@ describe("verifyCandidate", () => {
     const sent = readTar(recorded.calls[0]?.sourceTar ?? new Uint8Array(), SOURCE_TAR_LIMITS);
     const base = readTar(BASE_TAR, SOURCE_TAR_LIMITS);
     expect(changedFiles(base, sent)).toEqual([TEST_PATH]);
-    expect(directoryTreeHash(sent)).toBe(directoryTreeHash(base));
+    expect(await directoryTreeHash(sent)).toBe(await directoryTreeHash(base));
     expect(sent.find((e) => e.path === TEST_PATH)?.data.toString("utf8")).toBe(recorded.input.candidate.content);
     expect(recorded.calls[0]?.sourceTar).toBe(recorded.calls[2]?.sourceTar);
     const names = verdict.artifacts.map((a) => a.path);
@@ -767,9 +767,9 @@ describe("directoryTreeHash agrees with git", () => {
     const source = createGitSource(repo);
     const archive = await source.archive(commit);
     const entries = readTar(archive, SOURCE_TAR_LIMITS);
-    expect(directoryTreeHash(entries)).toBe(await source.tree(commit, "src/main"));
-    expect(directoryTreeHash(entries, "src/test")).toBe(git(repo, ["rev-parse", `${commit}:src/test`]));
-    const changed = directoryTreeHash(entries.map((e) => (e.path === "src/main/java/a/B.java" ? { ...e, data: Buffer.from("class B { }\n") } : e)));
+    expect(await directoryTreeHash(entries)).toBe(await source.tree(commit, "src/main"));
+    expect(await directoryTreeHash(entries, "src/test")).toBe(git(repo, ["rev-parse", `${commit}:src/test`]));
+    const changed = await directoryTreeHash(entries.map((e) => (e.path === "src/main/java/a/B.java" ? { ...e, data: Buffer.from("class B { }\n") } : e)));
     expect(changed).not.toBe(await source.tree(commit, "src/main"));
     await expect(source.archive("main")).rejects.toThrow(/full lowercase SHA/);
     expect(addCommit(repo, "later.txt")).not.toBe(commit);

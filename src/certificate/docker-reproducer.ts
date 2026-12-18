@@ -173,7 +173,7 @@ async function sourceTar(git: GitRunner, dir: string, treeish: string, expectedH
     }
     throw error;
   }
-  const archiveHash = directoryTreeHash(entries);
+  const archiveHash = await directoryTreeHash(entries);
   if (archiveHash !== expectedHash) {
     throw new Error(`src/main from git archive hashes to ${archiveHash}, but git says ${expectedHash}`);
   }

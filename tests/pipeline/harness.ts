@@ -220,7 +220,7 @@ function userText(request: ModelRequest): string {
 function triageAnswer(prompt: string, mode: HarnessConfig["triage"]): string {
   if (mode === "garbage") return "not json at all";
   const cluster = /Cluster (\S+):/.exec(prompt)?.[1] ?? "?";
-  const keys = [...prompt.matchAll(/- key ([0-9a-f]{64}) \(/g)].map((m) => m[1] ?? "");
+  const keys = [...prompt.matchAll(/^- (M\d+): /gm)].map((m) => m[1] ?? "");
   const write = mode === "write";
   return JSON.stringify({
     clusterId: cluster,

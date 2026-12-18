@@ -26,11 +26,21 @@ const MAX_ARGV_CHARS = 28_000;
 const DEFAULT_TIMEOUT_MS = 600_000;
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]*$/;
 
+/**
+ * Turns the CLI needs to deliver an answer through `--json-schema` with no tools: the model's one structured-output
+ * call, and the CLI's closing turn. A call with more turns means the model first tried a native tool the CLI does not
+ * have ("No such tool available"), which is logged as a warning.
+ */
+export const EXPECTED_CLI_TURNS = 2;
+
 // ---------------------------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------------------------
 
 export type ClaudeCliErrorKind = "executable" | "spawn" | "exit" | "timeout" | "is_error" | "invalid_json" | "schema" | "input";
+
+/** Kinds of failure that belong to the agent's call itself, not to the machine or the configuration. */
+const AGENT_FAILURE_KINDS: readonly ClaudeCliErrorKind[] = ["exit", "timeout", "is_error", "invalid_json", "schema"];
 
 /** Any failure of a Claude CLI call. `outcome` is what the CostRecord of the call carries. */
 export class ClaudeCliError extends Error {
@@ -42,6 +52,11 @@ export class ClaudeCliError extends Error {
   ) {
     super(message);
   }
+}
+
+/** True for a CLI failure that is the agent's own (a timeout, an error result, an unusable answer), not a setup problem. */
+export function isAgentCallFailure(error: unknown): boolean {
+  return error instanceof ClaudeCliError && AGENT_FAILURE_KINDS.includes(error.kind);
 }
 
 /** The CLI did not finish within the timeout and was stopped. */
@@ -227,6 +242,8 @@ export interface CliResult {
   readonly isError: boolean;
   readonly subtype: string;
   readonly costUsd: number | null;
+  /** The CLI's own count of turns (`num_turns`) in this call. */
+  readonly numTurns: number | null;
   readonly structured: unknown;
   readonly resultText: string | null;
   readonly sessionId: string | null;
@@ -302,6 +319,9 @@ function protocolText(tools: readonly { name: string; description: string; input
   ].join("\n");
 }
 
+const NO_TOOLS_TEXT =
+  'You have no tools of any kind: no file access, no search, no shell. Do not try to call one; everything you need is in the message. Reply with the one JSON object of the required schema, {"final": <your answer>}, in a single turn.';
+
 function protocolSchema(toolNames: readonly string[], finalSchema: JsonObject): JsonObject {
   if (toolNames.length === 0) {
     return { type: "object", properties: { final: finalSchema }, required: ["final"], additionalProperties: false };
@@ -347,7 +367,7 @@ function prepare(request: ModelRequest, options: ClaudeCliProviderOptions): Prep
   const offered = request.toolChoice === "none" ? [] : request.tools;
   const toolNames = offered.map((t) => t.name);
   const system = request.messages.filter((m) => m.role === "system" || m.role === "developer").map(textOf);
-  if (offered.length > 0) system.push(protocolText(offered));
+  system.push(offered.length > 0 ? protocolText(offered) : NO_TOOLS_TEXT);
   const conversation = request.messages.filter((m) => m.role !== "system" && m.role !== "developer").map(renderMessage);
   conversation.push("Reply now with the JSON object required by the protocol.");
   const args = [
@@ -428,6 +448,7 @@ export function parseCliOutput(stdout: string): CliResult {
     isError: o["is_error"],
     subtype: typeof o["subtype"] === "string" ? o["subtype"] : "",
     costUsd: costFrom(o["total_cost_usd"], modelUsage),
+    numTurns: numberOr(o["num_turns"]),
     structured: o["structured_output"],
     resultText: typeof o["result"] === "string" ? o["result"] : null,
     sessionId: typeof o["session_id"] === "string" ? o["session_id"] : null,
@@ -512,7 +533,11 @@ function sumUsage(usage: CliResult["modelUsage"]): Counts {
 
 function responseOf(decision: Decision, cli: CliResult, callId: string): ModelResponse {
   const usage = usageOf(cli);
-  const metadata: JsonObject = { servedModels: Object.keys(cli.modelUsage).sort(compareCodeUnits), callId };
+  const metadata: JsonObject = {
+    servedModels: Object.keys(cli.modelUsage).sort(compareCodeUnits),
+    callId,
+    ...(cli.numTurns === null ? {} : { numTurns: cli.numTurns, nativeToolAttempt: cli.numTurns > EXPECTED_CLI_TURNS }),
+  };
   if (decision.kind === "tool") {
     return {
       content: "",

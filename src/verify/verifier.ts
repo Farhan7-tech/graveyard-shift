@@ -4,8 +4,10 @@
  * `VerifyVerdict`. Everything fails closed: a missing, malformed or ambiguous result is a rejection, and an
  * infrastructure problem (Docker, timeout, broken output) is a separate result type, never a test failure.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
@@ -138,67 +140,76 @@ class InfrastructureError extends Error {
 // Git tree hash of a directory held in a tar
 // ---------------------------------------------------------------------------------------------
 
-interface TreeNode {
-  readonly files: Map<string, { readonly executable: boolean; readonly data: Buffer }>;
-  readonly dirs: Map<string, TreeNode>;
+interface TreeFile {
+  readonly path: string;
+  readonly executable: boolean;
+  readonly data: Buffer;
 }
 
-function emptyNode(): TreeNode {
-  return { files: new Map(), dirs: new Map() };
-}
-
-/** Git object ids are SHA-1 by definition; this is not used for security. */
-function gitObjectId(header: string, ...body: Buffer[]): Buffer {
-  const hash = createHash("sha1"); // NOSONAR: the object format of git
-  hash.update(header);
-  for (const part of body) {
-    hash.update(part);
-  }
-  return hash.digest();
-}
-
-function insertFile(root: TreeNode, segments: readonly string[], entry: TarEntry): void {
-  let node = root;
-  for (const segment of segments.slice(0, -1)) {
-    let child = node.dirs.get(segment);
-    if (child === undefined) {
-      child = emptyNode();
-      node.dirs.set(segment, child);
-    }
-    node = child;
-  }
-  const name = segments.at(-1) ?? "";
-  node.files.set(name, { executable: (entry.mode & 0o111) !== 0, data: entry.data });
-}
-
-function treeObjectId(node: TreeNode): Buffer {
-  const items: Array<{ key: Buffer; mode: string; name: string; id: Buffer }> = [];
-  for (const [name, file] of node.files) {
-    items.push({
-      key: Buffer.from(name),
-      mode: file.executable ? "100755" : "100644",
-      name,
-      id: gitObjectId(`blob ${file.data.length}\0`, file.data),
+/** Runs git with `input` on its standard input and returns its standard output. Rejects on a non-zero exit. */
+function gitWithInput(args: readonly string[], input: Buffer | string, options: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv }): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(gitExecutable(), [...args], {
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0" },
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
     });
-  }
-  for (const [name, child] of node.dirs) {
-    items.push({ key: Buffer.from(`${name}/`), mode: "40000", name, id: treeObjectId(child) });
-  }
-  items.sort((a, b) => Buffer.compare(a.key, b.key));
-  const body = Buffer.concat(items.flatMap((i) => [Buffer.from(`${i.mode} ${i.name}\0`), i.id]));
-  return gitObjectId(`tree ${body.length}\0`, body);
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+    child.stdin.on("error", () => undefined);
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve(Buffer.concat(out).toString("utf8"));
+      } else {
+        reject(new Error(`git ${args.join(" ")} exited with ${String(code)}: ${Buffer.concat(err).toString("utf8").trim().slice(0, 300)}`));
+      }
+    });
+    child.stdin.end(input);
+  });
 }
 
-/** The git tree id of `prefix` (default src/main) as git would compute it from the same files. */
-export function directoryTreeHash(entries: readonly TarEntry[], prefix = "src/main"): string {
-  const root = emptyNode();
-  const lead = `${prefix}/`;
-  for (const entry of entries) {
-    if (entry.type === "file" && entry.path.startsWith(lead)) {
-      insertFile(root, entry.path.slice(lead.length).split("/"), entry);
-    }
+/**
+ * Lets git itself compute the tree id: the files go into a scratch bare repository (hooks off, no line-ending or
+ * other content filters), into a temporary index, and `write-tree` names the tree.
+ */
+async function gitTreeId(scratch: string, files: readonly TreeFile[]): Promise<string> {
+  const gitDir = join(scratch, "repo.git");
+  const hooks = join(scratch, "hooks");
+  const blobs = join(scratch, "blobs");
+  mkdirSync(hooks);
+  mkdirSync(blobs);
+  const settings = ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", `core.hooksPath=${hooks}`];
+  await gitWithInput([...settings, "init", "--bare", "--quiet", gitDir], "", {});
+  const inRepo = [...settings, `--git-dir=${gitDir}`];
+  files.forEach((file, index) => writeFileSync(join(blobs, String(index)), file.data));
+  const names = files.map((_file, index) => String(index));
+  const listed = files.length === 0 ? "" : await gitWithInput([...inRepo, "hash-object", "-w", "--no-filters", "--stdin-paths"], `${names.join("\n")}\n`, { cwd: blobs });
+  const ids = listed.split("\n").filter((line) => line !== "");
+  if (ids.length !== files.length) {
+    throw new Error(`git hashed ${ids.length} blobs for ${files.length} files`);
   }
-  return treeObjectId(root).toString("hex");
+  const env = { GIT_INDEX_FILE: join(scratch, "index") };
+  const records = files.map((file, index) => `${file.executable ? "100755" : "100644"} ${ids[index] ?? ""}\t${file.path}\0`);
+  await gitWithInput([...inRepo, "update-index", "--add", "-z", "--index-info"], records.join(""), { env });
+  return (await gitWithInput([...inRepo, "write-tree"], "", { env })).trim();
+}
+
+/** The git tree id of `prefix` (default src/main), computed by git from the same files. */
+export async function directoryTreeHash(entries: readonly TarEntry[], prefix = "src/main"): Promise<string> {
+  const lead = `${prefix}/`;
+  const files: TreeFile[] = entries
+    .filter((entry) => entry.type === "file" && entry.path.startsWith(lead))
+    .map((entry) => ({ path: entry.path.slice(lead.length), executable: (entry.mode & 0o111) !== 0, data: entry.data }));
+  const scratch = mkdtempSync(join(tmpdir(), "gs-tree-"));
+  try {
+    return await gitTreeId(scratch, files);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 function fileDigests(entries: readonly TarEntry[]): Map<string, string> {
@@ -795,7 +806,7 @@ async function loadBase(ctx: Context): Promise<BaseState> {
     throw new InfrastructureError("policy", "git-error", `git failed: ${error instanceof Error ? error.message : String(error)}`);
   }
   const entries = readBaseEntries(archive);
-  const archiveHash = directoryTreeHash(entries);
+  const archiveHash = await treeHashOrInfrastructure(entries);
   if (archiveHash !== gitHash) {
     throw new InfrastructureError(
       "policy",
@@ -806,6 +817,14 @@ async function loadBase(ctx: Context): Promise<BaseState> {
   const files = new Map(entries.filter((e) => e.type === "file").map((e) => [e.path, e.data] as const));
   const view: BaseTreeView = { read: (path) => files.get(path)?.toString("utf8") ?? null };
   return { entries, view, archiveHash, gitHash };
+}
+
+async function treeHashOrInfrastructure(entries: readonly TarEntry[]): Promise<string> {
+  try {
+    return await directoryTreeHash(entries);
+  } catch (error) {
+    throw new InfrastructureError("policy", "git-error", `git could not hash the tree: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 function readBaseEntries(archive: Uint8Array): TarEntry[] {
@@ -874,7 +893,7 @@ function missingParents(entries: readonly TarEntry[], path: string): TarInputEnt
 }
 
 /** Base tree plus the one candidate file, checked back against the base and against its production tree hash. */
-function assemble(ctx: Context, base: BaseState): Buffer {
+async function assemble(ctx: Context, base: BaseState): Promise<Buffer> {
   const { candidate } = ctx.input;
   const kept: TarInputEntry[] = base.entries.filter((e) => e.path !== candidate.testPath);
   const tar = writeTar([...kept, ...missingParents(base.entries, candidate.testPath), candidateEntry(candidate)]);
@@ -891,7 +910,7 @@ function assemble(ctx: Context, base: BaseState): Buffer {
   if (changed.some((path) => path !== candidate.testPath)) {
     throw new InfrastructureError("policy", "assembly-mismatch", `the tar differs from the base tree in: ${changed.join(", ")}`);
   }
-  const after = directoryTreeHash(assembled);
+  const after = await treeHashOrInfrastructure(assembled);
   if (after !== base.archiveHash) {
     throw new InfrastructureError("policy", "assembly-mismatch", "the production tree changed while the tar was assembled");
   }
@@ -1014,7 +1033,7 @@ async function runStages(ctx: Context): Promise<VerdictResult> {
   if ("rejection" in policy) {
     return policy.rejection;
   }
-  const tar = await timed(ctx, "assembleMs", () => Promise.resolve(assemble(ctx, base)));
+  const tar = await timed(ctx, "assembleMs", () => assemble(ctx, base));
   recordInputs(ctx, tar);
   const stopped =
     (await originalStage(ctx, tar, policy.report)) ?? (await suiteStage(ctx, tar, policy.report));

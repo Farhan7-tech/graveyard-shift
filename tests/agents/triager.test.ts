@@ -11,7 +11,15 @@ import {
   checkBrief,
   codeLikeLiterals,
   literalFactsOf,
+  agentFailureAnswer,
+  correctionSpec,
+  markMutatedLines,
+  readAgentFailure,
   renderTriagerInput,
+  renderTriagerPacket,
+  settleTriage,
+  TriagerCallError,
+  TRIAGER_PACKET_INSTRUCTIONS,
   wrongChecksumWarnings,
   runTriager,
   triagerModel,
@@ -23,8 +31,8 @@ import { ScriptedProvider, finalTurn, makeBrief, makeCluster, makeDocs, toolTurn
 const MODEL = "claude-sonnet-5-5";
 const METHOD = "public boolean isValid(final String code) { return code != null; }";
 
-function run(provider: ScriptedProvider) {
-  return runTriager({ cluster: makeCluster(), methodSource: METHOD, docs: makeDocs(), item: "item-1", provider, model: MODEL });
+function run(provider: ScriptedProvider, withTools = true) {
+  return runTriager({ cluster: makeCluster(), methodSource: METHOD, docs: makeDocs(), item: "item-1", provider, model: MODEL, withTools });
 }
 
 const toolNames = (): string[] => buildTriagerTools(makeDocs()).map((t) => t.name);
@@ -412,12 +420,231 @@ describe("triager over the Claude CLI provider", () => {
       runner,
       executable: "/fixed/claude",
     });
-    const result = await runTriager({ cluster: makeCluster(), methodSource: METHOD, docs: makeDocs(), item: "item-9", provider, model: MODEL });
+    const result = await runTriager({ cluster: makeCluster(), methodSource: METHOD, docs: makeDocs(), item: "item-9", provider, model: MODEL, withTools: true });
     expect(result.brief.decision).toBe("write");
     expect(result.modelCalls).toBe(2);
     expect(costs.map((c) => [c.agent, c.item, c.outcome, c.costUsd])).toEqual([
       ["triager", "item-9", "ok", 0.01],
       ["triager", "item-9", "ok", 0.01],
     ]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Without tools: the evidence packet, labels and the correction turn
+// ---------------------------------------------------------------------------------------------
+
+const NUMBERED_METHOD = [
+  "40: public boolean isValid(final String code) {",
+  "41:     if (code == null) {",
+  "42:         return false;",
+  "43:     }",
+  "44: }",
+].join("\n");
+const WRONG_CODE = "0306406153";
+const RIGHT_CODE = "0306406152";
+
+const assessments = (first: string, second: string): unknown[] => [
+  { key: first, assessment: "distinguishable", reason: "a wrong check digit flips the result" },
+  { key: second, assessment: "distinguishable", reason: "a valid code must give true" },
+];
+
+const labelled = (over: Partial<Record<keyof TestBrief, unknown>> = {}): Record<string, unknown> =>
+  makeBrief({ mutationAssessments: assessments("M1", "M2"), ...over });
+
+function runPacket(provider: ScriptedProvider) {
+  return runTriager({ cluster: makeCluster(), methodSource: NUMBERED_METHOD, docs: makeDocs(), item: "item-1", provider, model: MODEL, withTools: false });
+}
+
+function textOf(request: { messages: readonly { content: unknown }[] } | undefined): string {
+  return JSON.stringify(request?.messages ?? []);
+}
+
+describe("the Triager without tools", () => {
+  it("has a spec with no tool and instructions that say so", () => {
+    const spec = triagerSpec(MODEL, false);
+    expect(spec.tools).toEqual([]);
+    expect(spec.instructions).toBe(TRIAGER_PACKET_INSTRUCTIONS);
+    expect(spec.instructions).toMatch(/You have no tools/);
+    expect(correctionSpec(MODEL, true).tools).toEqual([]);
+    expect(correctionSpec(MODEL, true).instructions).toBe(triagerSpec(MODEL, true).instructions);
+  });
+
+  it("marks the mutated lines of the method", () => {
+    const marked = markMutatedLines(NUMBERED_METHOD, [40, 42]).split("\n");
+    expect(marked).toEqual([
+      ">> 40: public boolean isValid(final String code) {",
+      "   41:     if (code == null) {",
+      ">> 42:         return false;",
+      "   43:     }",
+      "   44: }",
+    ]);
+  });
+
+  it("renders a complete packet: labels, marked method, sources, tests, references and check-digit facts", () => {
+    const text = renderTriagerPacket({ cluster: makeCluster(), methodSource: NUMBERED_METHOD, docs: makeDocs() });
+    expect(text).toContain("Cluster cluster-1");
+    expect(text).toContain("- M1: NEGATE_CONDITIONALS at line 40: negated conditional [SURVIVED]");
+    expect(text).toContain("- M2: RETURN_VALS at line 41");
+    expect(text).not.toContain("key m1");
+    expect(text).not.toContain("ISBNValidator:isValid:L40");
+    expect(text).toContain(">> 40: public boolean isValid");
+    expect(text).toContain(">> 41:     if (code == null)");
+    expect(text).toContain("   42:         return false;");
+    for (const id of ["javadoc-ISBNValidator", "comments-ISBNValidator", "implementation-ISBNValidator", "test-ISBNValidatorTest", "reference-wiki-isbn"]) {
+      expect(text).toContain(`[source id=${id} `);
+    }
+    expect(text).toContain("weighted sum of the ten digits is divisible by eleven");
+    expect(text).toContain(`"${RIGHT_CODE}" (test-ISBNValidatorTest line 1): satisfies isbn10`);
+    expect(text).toMatch(new RegExp(`"${WRONG_CODE}" \\(test-ISBNValidatorTest line 2\\): fails isbn10`));
+    expect(text).toContain("in one turn, with no tool");
+  });
+
+  it("leaves out a class source that is over the size bound and keeps the rest", () => {
+    const docs = makeDocs().map((d) => (d.kind === "implementation" ? { ...d, text: `// ${"x".repeat(50_000)}\n${d.text}` } : d));
+    const text = renderTriagerPacket({ cluster: makeCluster(), methodSource: NUMBERED_METHOD, docs });
+    expect(text).toContain("[source id=implementation-ISBNValidator omitted:");
+    expect(text).not.toContain("xxxxxxxxxx");
+    expect(text).toContain("[source id=javadoc-ISBNValidator ");
+  });
+
+  it("cuts a long reference to its relevant lines", () => {
+    const filler = Array.from({ length: 4000 }, (_v, i) => `unrelated line ${i}`);
+    const docs = makeDocs().map((d) => (d.kind === "specification" ? { ...d, text: [...filler, "An ISBN-10 check digit uses modulus eleven.", ...filler].join("\n") } : d));
+    const text = renderTriagerPacket({ cluster: makeCluster(), methodSource: NUMBERED_METHOD, docs });
+    expect(text).toContain('excerpt="');
+    expect(text).toContain("An ISBN-10 check digit uses modulus eleven.");
+    expect(text.length).toBeLessThan(120_000);
+  });
+
+  it("runs in one turn without tools and maps the labels back to the mutation keys", async () => {
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, labelled())]);
+    const result = await runPacket(provider);
+    expect(result.brief.decision).toBe("write");
+    expect(result.brief.mutationAssessments.map((a) => a.key)).toEqual(["m1", "m2"]);
+    expect(result.corrected).toBe(false);
+    expect(result.modelCalls).toBe(1);
+    expect(provider.requests).toHaveLength(1);
+    expect(provider.requests[0]?.tools).toEqual([]);
+    expect(textOf(provider.requests[0])).toContain("- M1: NEGATE_CONDITIONALS");
+    expect(textOf(provider.requests[0])).toContain("You have no tools");
+  });
+
+  it("also reads a lower-case label or the display id as the mutation", async () => {
+    const answer = makeBrief({ mutationAssessments: assessments("m1", "ISBNValidator:isValid:L41") });
+    const result = await runPacket(new ScriptedProvider(MODEL, [finalTurn(MODEL, answer)]));
+    expect(result.brief.mutationAssessments.map((a) => a.key)).toEqual(["m1", "m2"]);
+  });
+
+  it("makes one correction turn for an answer that is not JSON, and uses the corrected brief", async () => {
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, "Here is my brief."), finalTurn(MODEL, labelled())]);
+    const result = await runPacket(provider);
+    expect(result.corrected).toBe(true);
+    expect(result.modelCalls).toBe(2);
+    expect(result.brief.decision).toBe("write");
+    const second = textOf(provider.requests[1]);
+    expect(second).toContain("YOUR PREVIOUS ANSWER");
+    expect(second).toContain("Here is my brief.");
+    expect(second).toContain("The answer is not valid JSON");
+    expect(second).toContain("- M1: NEGATE_CONDITIONALS");
+    expect(provider.requests[1]?.tools).toEqual([]);
+  });
+
+  it("names the labels when the assessments are wrong, in the correction turn", async () => {
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, makeBrief({ mutationAssessments: assessments("line 40", "M2") })), finalTurn(MODEL, labelled())]);
+    await runPacket(provider);
+    expect(textOf(provider.requests[1])).toContain("using only the labels M1, M2 as key");
+  });
+
+  it("sends a quote that was not found back, with the source it cited", async () => {
+    const bad = labelled({ contract: [{ sourceId: "javadoc-ISBNValidator", quote: "rejects every code containing the letter Q", location: "x" }] });
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, bad), finalTurn(MODEL, labelled())]);
+    const result = await runPacket(provider);
+    const second = textOf(provider.requests[1]);
+    expect(second).toContain("rejects every code containing the letter Q");
+    expect(second).toContain("was not found in source javadoc-ISBNValidator");
+    expect(result.corrected).toBe(true);
+    expect(result.brief.contract).toHaveLength(1);
+    expect(result.brief.decision).toBe("write");
+  });
+
+  it("does not correct a quote that was not found in a brief that defers", async () => {
+    const answer = labelled({ decision: "defer", deferReason: "no contract", contract: [{ sourceId: "ghost", quote: "some invented quotation", location: "x" }] });
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, answer)]);
+    const result = await runPacket(provider);
+    expect(result.corrected).toBe(false);
+    expect(provider.requests).toHaveLength(1);
+    expect(result.brief.contract).toEqual([]);
+  });
+
+  it("sends a wrong check digit back with the correct form from the oracle", async () => {
+    const wrong = labelled({ suggestedCases: [{ input: WRONG_CODE, expected: "true", rationale: "A code with a valid check digit is accepted." }] });
+    const right = labelled({ suggestedCases: [{ input: RIGHT_CODE, expected: "true", rationale: "A code with a valid check digit is accepted." }] });
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, wrong), finalTurn(MODEL, right)]);
+    const result = await runPacket(provider);
+    expect(textOf(provider.requests[1])).toContain(`the correct form is \\"${RIGHT_CODE}\\"`);
+    expect(result.corrected).toBe(true);
+    expect(result.writerWarnings).toEqual([]);
+    expect(result.brief.suggestedCases[0]?.input).toBe(RIGHT_CODE);
+  });
+
+  it("keeps a valid first brief when its one correction does not help", async () => {
+    const wrong = labelled({ suggestedCases: [{ input: WRONG_CODE, expected: "true", rationale: "A code with a valid check digit is accepted." }] });
+    for (const second of [new Error("network down"), finalTurn(MODEL, "still not JSON")]) {
+      const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, wrong), second]);
+      const result = await runPacket(provider);
+      expect(result.corrected).toBe(false);
+      expect(result.writerWarnings).toHaveLength(1);
+      expect(provider.requests).toHaveLength(2);
+    }
+  });
+
+  it("fails when the answer is invalid twice, and makes no third call", async () => {
+    const provider = new ScriptedProvider(MODEL, [finalTurn(MODEL, "nope"), finalTurn(MODEL, labelled({ clusterId: "other" }))], true);
+    await expect(runPacket(provider)).rejects.toMatchObject({ name: "TriagerError", message: expect.stringMatching(/invalid/) });
+    expect(provider.requests).toHaveLength(2);
+  });
+});
+
+describe("agent failures", () => {
+  const settle = (content: unknown, correct: (input: string) => Promise<string>) =>
+    settleTriage({ content, prompt: "the message", cluster: makeCluster(), docs: makeDocs(), labelled: true, correct });
+
+  it("recognises the answer a failed call leaves and makes no correction call for it", async () => {
+    expect(readAgentFailure(agentFailureAnswer("timed out"))).toBe("timed out");
+    expect(readAgentFailure(JSON.stringify(labelled()))).toBeNull();
+    expect(readAgentFailure(undefined)).toBeNull();
+    expect(readAgentFailure("not json agent_failure")).toBeNull();
+    let calls = 0;
+    const settled = await settle(agentFailureAnswer("timed out"), async () => {
+      calls += 1;
+      return "";
+    });
+    expect(calls).toBe(0);
+    expect(settled).toMatchObject({ kind: "failed", reasons: [expect.stringContaining("timed out")] });
+  });
+
+  it("fails an invalid answer when the correction call fails, and keeps the reasons", async () => {
+    const settled = await settle("garbage", async () => {
+      throw new TriagerCallError("HTTP 503");
+    });
+    expect(settled.kind).toBe("failed");
+    if (settled.kind === "failed") {
+      expect(settled.reasons.join(" ")).toMatch(/correction call failed \(HTTP 503\)/);
+      expect(settled.reasons.join(" ")).toMatch(/not valid JSON/);
+    }
+  });
+
+  it("does not swallow an error that is not a failure of the agent", async () => {
+    await expect(
+      settle("garbage", async () => {
+        throw new Error("the budget is spent");
+      }),
+    ).rejects.toThrow(/budget is spent/);
+  });
+
+  it("treats an answer without text as invalid", async () => {
+    const settled = await settle(undefined, async () => JSON.stringify(labelled()));
+    expect(settled).toMatchObject({ kind: "accepted", corrected: true });
   });
 });
