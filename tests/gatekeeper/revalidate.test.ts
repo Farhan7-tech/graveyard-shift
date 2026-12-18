@@ -145,22 +145,27 @@ function noWrites(): void {
 }
 
 describe("postrun-copy", () => {
-  it("copies a finished state, skips verify-* directories, marks the copy, and leaves the source byte-identical", async () => {
+  it("copies a finished state, skips only top-level verify-* directories, marks the copy, and leaves the source byte-identical", async () => {
     await crew();
     await runGatekeeper(options());
-    const skipped = join(h.stateDir, "artifacts", "x", "verify-r1");
-    mkdirSync(skipped, { recursive: true });
-    writeFileSync(join(skipped, "big.bin"), "x");
+    const nested = join(h.stateDir, "items", "wi_x", "artifacts", "verify-r1-pit");
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(join(nested, "mutations.xml"), "<mutations/>");
+    const skipped = join(h.stateDir, "verify-abc");
+    mkdirSync(join(skipped, "inner"), { recursive: true });
+    writeFileSync(join(skipped, "inner", "big.bin"), "x");
 
     const before = treeHash(h.stateDir);
     const { marker } = copyFinishedState({ workRoot: root, from: "state", to: COPY, now: clock.now });
     expect(treeHash(h.stateDir)).toBe(before);
 
-    expect(existsSync(join(copyDir(), "artifacts", "x", "verify-r1"))).toBe(false);
-    expect(readdirSync(join(copyDir(), "artifacts")).some((n) => n.startsWith("verify-"))).toBe(false);
+    expect(existsSync(join(copyDir(), "verify-abc"))).toBe(false);
+    expect(readdirSync(copyDir()).some((n) => n.startsWith("verify-"))).toBe(false);
+    expect(readFileSync(join(copyDir(), "items", "wi_x", "artifacts", "verify-r1-pit", "mutations.xml"), "utf8")).toBe("<mutations/>");
+    expect(marker.skippedTopLevelDirectories).toEqual(["verify-abc"]);
     const written = JSON.parse(readFileSync(join(copyDir(), POST_RUN_COPY_FILE), "utf8")) as Record<string, unknown>;
     expect(written).toEqual({ ...marker });
-    expect(Object.keys(written).sort()).toEqual(["copiedAt", "files", "sourceRunLogSha256", "sourceState", "sourceSummarySha256"]);
+    expect(Object.keys(written).sort()).toEqual(["copiedAt", "files", "skippedTopLevelDirectories", "sourceRunLogSha256", "sourceState", "sourceSummarySha256"]);
     expect(written["sourceState"]).toBe("state");
     expect(written["copiedAt"]).toBe(clock.now().toISOString());
     expect(written["sourceRunLogSha256"]).toBe(createHash("sha256").update(readFileSync(join(h.stateDir, "run.jsonl"))).digest("hex"));
@@ -258,10 +263,11 @@ describe("--revalidate-class", () => {
     }
     expect(run.summary?.classes[0]?.blocker).toBeNull();
 
-    // Nothing was published and no model was called; the verification itself ran again (verify-* is not copied).
+    // Nothing was published and no model was called. The item's own verify-r* phase directories are copied (only top-level
+    // verify-* directories are not), so intact phase results are reused instead of the verification running again.
     noWrites();
     expect({ writer: h.calls.writer, auditor: h.calls.auditor }).toEqual(modelCalls);
-    expect(h.calls.phases["pit"]).toBe(pitBefore + 1);
+    expect(h.calls.phases["pit"]).toBe(pitBefore);
     expect(remote.branchSha(state.branch)).toBeUndefined();
 
     // The log says what happened, reuse included.
@@ -271,7 +277,7 @@ describe("--revalidate-class", () => {
     expect(String(revalidate[0]?.["previousBlocker"])).toBe(blocker);
     const phases = events(copyDir(), "gatekeeper.revalidate_phases");
     expect(phases).toHaveLength(1);
-    expect(phases[0]).toMatchObject({ reused: 0, rerun: 3 });
+    expect(phases[0]).toMatchObject({ reused: 3, rerun: 0 });
     expect(events(copyDir(), "gatekeeper.revalidate_phases_on_record")).toHaveLength(1);
     expect(events(copyDir(), "gatekeeper.revalidated")).toHaveLength(1);
     expect(events(copyDir(), "gatekeeper.step").map((r) => r["step"])).not.toContain("publish");

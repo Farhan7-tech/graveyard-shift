@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -521,6 +521,44 @@ describe("forged and re-hashed certificates", () => {
   it("refuses a markdown rule this verifier does not know", () => {
     forgeBody((body) => ({ ...body, markdownRule: "gs.markdown.v99" }));
     expect(integrity().lines.join("\n")).toContain("does not know");
+  });
+});
+
+describe("a disposable copy of a certificate that was changed", () => {
+  function disposableCopy(): string {
+    const copy = join(root, "disposable");
+    cpSync(certDir, copy, { recursive: true });
+    return copy;
+  }
+
+  it("fails INTEGRITY (exit 1) when one byte of one artifact was changed, and the original still passes", async () => {
+    const copy = disposableCopy();
+    const file = join(copy, "artifacts", "candidate-test.java");
+    const bytes = readFileSync(file);
+    bytes[0] = (bytes[0] ?? 0) ^ 0x01;
+    writeFileSync(file, bytes);
+
+    const report = await verifyCertificate(copy, { integrityOnly: true, port: null, workDir: null, existingClone: null, expectId: readDoc().certificate_id });
+    expect(report.integrity.status).toBe("FAIL");
+    expect(report.integrity.lines.join("\n")).toContain("artifacts/candidate-test.java: sha256 is");
+    expect(report.exitCode).toBe(1);
+    expect(formatReport(report)).toContain("INTEGRITY   FAIL");
+
+    expect((await run(null, true, readDoc().certificate_id)).exitCode).toBe(0);
+  });
+
+  it("fails INTEGRITY (exit 1) when the body of certificate.json was changed, even with --expect-id of the original", async () => {
+    const issued = readDoc().certificate_id;
+    const copy = disposableCopy();
+    const file = join(copy, "certificate.json");
+    const doc = JSON.parse(readFileSync(file, "utf8")) as CertificateFile;
+    writeFileSync(file, JSON.stringify({ ...doc, body: { ...doc.body, campaign: "tampered" } }, null, 2));
+
+    const report = await verifyCertificate(copy, { integrityOnly: true, port: null, workDir: null, existingClone: null, expectId: issued });
+    expect(report.integrity.status).toBe("FAIL");
+    expect(report.integrity.lines.join("\n")).toContain("a body field was changed");
+    expect(report.exitCode).toBe(1);
+    expect(readDoc().certificate_id).toBe(issued);
   });
 });
 

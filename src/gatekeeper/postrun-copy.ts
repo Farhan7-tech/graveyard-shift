@@ -3,9 +3,11 @@
  *
  * The campaign's own state directory is evidence and never changes. A guarded revalidation (`gatekeeper
  * --revalidate-class`) runs in a copy of it: this module makes that copy and marks it with POST-RUN-COPY.json, the only
- * state directory a revalidation accepts. The source is only read. Directories named `verify-*` are not copied (the
- * attempt directories of the Docker verification phases and the round outputs), so the verification phases of a
- * revalidated class run again in the copy instead of being reused from stored files.
+ * state directory a revalidation accepts. The source is only read. Directories named `verify-*` that are DIRECT children
+ * of the source state directory are not copied (the replay working folders), so the verification phases of a revalidated
+ * class run again in the copy instead of being reused from stored files. A `verify-*` directory deeper in the tree
+ * (a work item's own `verify-r1-*` phase directory) is evidence of that item and is copied. The marker lists the
+ * top-level directories that were skipped.
  */
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, lstatSync } from "node:fs";
@@ -19,7 +21,7 @@ import { GatekeeperError } from "./types.js";
 
 export const POST_RUN_COPY_FILE = "POST-RUN-COPY.json";
 
-/** Directories with this name prefix are not copied. */
+/** Directories with this name prefix that are direct children of the source state directory are not copied. */
 export const SKIPPED_DIRECTORY_PREFIX = "verify-";
 
 export interface PostRunCopyMarker {
@@ -29,6 +31,8 @@ export interface PostRunCopyMarker {
   readonly sourceSummarySha256: string | null;
   /** Number of files copied (the marker itself excluded). */
   readonly files: number;
+  /** Names of the top-level `verify-*` directories of the source that were not copied, sorted. */
+  readonly skippedTopLevelDirectories: readonly string[];
 }
 
 export interface PostRunCopyInput {
@@ -67,8 +71,11 @@ function isInside(parent: string, child: string): boolean {
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
-/** Copies `source` into `target` (which does not exist yet) and returns how many files it copied. */
-function copyTree(source: string, target: string): number {
+/**
+ * Copies `source` into `target` (which does not exist yet) and returns how many files it copied. At the top level
+ * (`skipped` given) directories with the skipped prefix are left out and their names are added to `skipped`.
+ */
+function copyTree(source: string, target: string, skipped?: string[]): number {
   mkdirSync(target, { recursive: true });
   let files = 0;
   for (const entry of readdirSync(source, { withFileTypes: true })) {
@@ -77,7 +84,10 @@ function copyTree(source: string, target: string): number {
     const info = lstatSync(from);
     if (info.isSymbolicLink()) throw new GatekeeperError(`The state holds a link, which is not copied: ${from}`);
     if (info.isDirectory()) {
-      if (entry.name.startsWith(SKIPPED_DIRECTORY_PREFIX)) continue;
+      if (skipped !== undefined && entry.name.startsWith(SKIPPED_DIRECTORY_PREFIX)) {
+        skipped.push(entry.name);
+        continue;
+      }
       files += copyTree(from, to);
     } else if (info.isFile()) {
       copyFileSync(from, to);
@@ -104,8 +114,9 @@ export function copyFinishedState(input: PostRunCopyInput): PostRunCopyResult {
   const runLogSha256 = sha256OfFile(join(sourceDir, LOG_FILE));
   const summarySha256 = sha256OfFile(join(sourceDir, GATEKEEPER_DIR, SUMMARY_FILE));
   let files: number;
+  const skippedTopLevelDirectories: string[] = [];
   try {
-    files = copyTree(sourceDir, targetDir);
+    files = copyTree(sourceDir, targetDir, skippedTopLevelDirectories);
   } catch (error) {
     // The target did not exist before this call, so removing the partial copy touches nothing else.
     rmSync(targetDir, { recursive: true, force: true });
@@ -117,6 +128,7 @@ export function copyFinishedState(input: PostRunCopyInput): PostRunCopyResult {
     sourceRunLogSha256: runLogSha256,
     sourceSummarySha256: summarySha256,
     files,
+    skippedTopLevelDirectories: skippedTopLevelDirectories.sort(),
   };
   writeJsonAtomic(join(targetDir, POST_RUN_COPY_FILE), marker);
   return { sourceDir, targetDir, marker };

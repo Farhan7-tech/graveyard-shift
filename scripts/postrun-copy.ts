@@ -4,7 +4,7 @@
  *   npx tsx scripts/postrun-copy.ts --from <state name> --to <new name>
  *
  * Both are names inside the work root (GRAVEYARD_WORK_ROOT, default .work). The source is only read; the target must not
- * exist. Directories named verify-* are not copied. POST-RUN-COPY.json is written into the copy: it is what
+ * exist. Top-level directories named verify-* are not copied (nested ones are); the marker lists them. POST-RUN-COPY.json is written into the copy: it is what
  * `gatekeeper --revalidate-class` requires of a state directory.
  *
  * Exit codes: 0 copied, 2 usage or refusal.
