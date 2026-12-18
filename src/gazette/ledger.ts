@@ -1,6 +1,6 @@
 /** The ledger (cost), the agent timeline, the certificate list and the notes. */
 import type { AgentCosts, ItemRecord } from "../pipeline/outcomes.js";
-import type { StateCertificate } from "./certificates.js";
+import type { CertificateStatus, StateCertificate } from "./certificates.js";
 import { BASELINE_ITEM_KEY } from "../pipeline/baseline-step.js";
 import { workItemId } from "../store/ids.js";
 import { code, link, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
@@ -137,23 +137,42 @@ function externalText(cert: StateCertificate): string {
   return `SonarQube ${e.status}, ${matches}`;
 }
 
-/** Certificate links with the replay command. */
-export function certificatesSection(ctx: BuildContext): Section | null {
-  const { certificates, problems } = ctx.data.certificates;
-  if (certificates.length === 0 && problems.length === 0) return null;
-  const rows = certificates.map((c): Cell[] => [
-    ctx.lookup.clusterLabel(c.file.body.cluster.id),
+function statusLabel(s: CertificateStatus): string {
+  if (s.state !== "superseded") return s.state;
+  return s.supersededBy === null ? "superseded" : `superseded by ${s.supersededBy.slice(0, 12)}`;
+}
+
+function certificateRow(ctx: BuildContext, s: CertificateStatus): Cell[] {
+  const c = s.cert;
+  const body = c.file.body;
+  return [
+    ctx.lookup.clusterLabel(body.cluster.id),
     link(c.file.certificate_id.slice(0, 16), certificateHref(ctx, c)),
-    c.file.provisional ? "provisional" : "final",
+    statusLabel(s),
+    String(body.claimed.length),
+    String(body.additionalKills?.length ?? 0),
     externalText(c),
     code(verifyCommand(ctx.data.stateName, c)),
-  ]);
+  ];
+}
+
+const CERTIFICATE_HEAD = ["Cluster", "Certificate", "Status", "Claimed kills", "Additional kills", "External", "Replay command"];
+
+/** Current certificates (final or provisional) first, superseded ones listed apart, each found by its full id; with the replay command. */
+export function certificatesSection(ctx: BuildContext): Section | null {
+  const { problems } = ctx.data.certificates;
+  const entries = ctx.data.certificateIndex.entries;
+  if (entries.length === 0 && problems.length === 0) return null;
+  const current = entries.filter((e) => e.state !== "superseded");
+  const superseded = entries.filter((e) => e.state === "superseded");
   const blocks: Block[] = [];
-  if (rows.length > 0) {
+  if (entries.length > 0) {
     blocks.push(
+      paragraph(`${plural(current.length, "current certificate")} (${current.filter((e) => e.state === "final").length} final, ${current.filter((e) => e.state === "provisional").length} provisional) and ${plural(superseded.length, "superseded certificate")}. Certificates are told apart by their full id: a reissued certificate sits in its own directory next to the one it supersedes.`),
       paragraph("Replay prints three separate results: INTEGRITY (hashes and archived evidence), REPRODUCED (rebuild and rerun in the verifier; needs Docker and the verifier image) and EXTERNAL (the recorded SonarQube result). Add --integrity-only for the first alone."),
-      table("Certificates and how to replay them", ["Cluster", "Certificate", "Status", "External", "Replay command"], rows),
+      table("Current certificates and how to replay them", CERTIFICATE_HEAD, current.map((e) => certificateRow(ctx, e))),
     );
+    if (superseded.length > 0) blocks.push(table("Superseded certificates (kept, no longer current)", CERTIFICATE_HEAD, superseded.map((e) => certificateRow(ctx, e))));
   }
   if (problems.length > 0) blocks.push({ kind: "list", items: problems.map((p) => clip(p, 300)) });
   return { id: "certificates", title: "Certificates", blocks };

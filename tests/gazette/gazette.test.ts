@@ -67,7 +67,8 @@ describe("the Gazette from a populated state", () => {
       "| Agent failures | 0 |",
       "| Parked items | 1 |",
       "| Distinct verified mutations | 1 |",
-      "| Accepted tests | 1 |",
+      "| Accepted changes | 1 |",
+      "| Distinct test files | 1 |",
       "| Suspected bugs | 1 |",
       "| Unresolved mutations | 1 |",
     ]) {

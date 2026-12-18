@@ -2,20 +2,21 @@
 import type { GazetteData } from "./collect.js";
 import type { GazetteDocument, Section } from "./doc.js";
 import { featuredSection } from "./featured.js";
-import { gateSection, reviewDecisionSection, summarySection, type BuildContext } from "./front.js";
+import { actionListSection, atAGlanceSection, gateSection, reviewDecisionSection, summarySection, type BuildContext } from "./front.js";
 import { incidentSection } from "./incident.js";
 import { certificatesSection, ledgerSection, notesSection, timelineSection } from "./ledger.js";
 import { makeLookup } from "./lookup.js";
 import { coronerSection, heldSection, mostWantedSection, obituariesSection } from "./themed.js";
 
 /**
- * The sections in reading order. The review decision, summary, gate, incident report and ledger are always there;
+ * The sections in reading order. The at-a-glance box, review decision, summary, gate, incident report and ledger are always there;
  * the others are hidden when empty.
  */
 export function buildSections(ctx: BuildContext): Section[] {
   const optional = [featuredSection, obituariesSection, coronerSection, heldSection, mostWantedSection];
   const [featured, obituaries, coroner, held, wanted] = optional.map((make) => make(ctx));
   const sections: (Section | null)[] = [
+    atAGlanceSection(ctx),
     reviewDecisionSection(ctx),
     summarySection(ctx),
     gateSection(ctx),
@@ -24,6 +25,7 @@ export function buildSections(ctx: BuildContext): Section[] {
     coroner ?? null,
     held ?? null,
     wanted ?? null,
+    actionListSection(ctx),
     incidentSection(ctx),
     ledgerSection(ctx),
     timelineSection(ctx),

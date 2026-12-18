@@ -16,7 +16,8 @@ import type { Report } from "../pipeline/report.js";
 import { Ledger, type ItemStatus } from "../store/ledger.js";
 import { workItemId } from "../store/ids.js";
 import { LEDGER_FILE, LOG_FILE } from "../workflow/coordinator.js";
-import { chooseFeatured, featuredCase, GazetteError, readStateCertificates, type FeaturedCase, type StateCertificates } from "./certificates.js";
+import { chooseFeatured, featuredCase, GazetteError, readStateCertificates, type CertificateIndex, type FeaturedCase, type StateCertificates } from "./certificates.js";
+import { buildCertificateIndex } from "./current.js";
 import { readGatekeeper, type GatekeeperResult } from "./gatekeeper.js";
 import { readRunLogFacts, type RunLogFacts } from "./run-log.js";
 
@@ -67,10 +68,16 @@ export interface GazetteData {
   /** The campaign's queued work items (the baseline step excluded) as the ledger holds them. */
   readonly ledgerItems: readonly LedgerItem[];
   readonly acceptedItemIds: readonly string[];
+  /** Accepted changes: one per accepted item. Several can extend the same test file. */
+  readonly acceptedChanges: number;
+  /** Distinct test file paths the accepted changes went into. */
+  readonly acceptedTestFiles: number;
   readonly baseline: BaselineFacts;
   readonly runLog: RunLogFacts;
   readonly audits: ReadonlyMap<string, AuditVerdict>;
   readonly certificates: StateCertificates;
+  /** Each certificate resolved by full id through the supersession chain. */
+  readonly certificateIndex: CertificateIndex;
   readonly featured: FeaturedCase | null;
   readonly gatekeeper: GatekeeperResult;
   /** Sources that were not there, in words, for the notes. */
@@ -160,6 +167,7 @@ interface Stores {
   readonly mutations: MutationRecord[];
   readonly ledgerItems: LedgerItem[];
   readonly acceptedItemIds: string[];
+  readonly acceptedTestPaths: string[];
   readonly costLedgerPresent: boolean;
 }
 
@@ -173,6 +181,7 @@ function readStores(stateDir: string, config: CrewConfigFacts): Stores {
   const costs = costLedgerPresent ? CostLedger.open(costPath, { limitUsd: config.limitUsd }) : null;
   try {
     const campaign = config.campaign;
+    const accepted = store.acceptedTests(campaign);
     return {
       report: reportOf(store, campaign, costs),
       items: store.items(campaign),
@@ -181,7 +190,8 @@ function readStores(stateDir: string, config: CrewConfigFacts): Stores {
         .listItems(campaign)
         .filter((i) => i.key !== BASELINE_ITEM_KEY)
         .map((i) => ({ id: i.id, key: i.key, status: i.status })),
-      acceptedItemIds: store.acceptedTests(campaign).map((t) => t.itemId),
+      acceptedItemIds: accepted.map((t) => t.itemId),
+      acceptedTestPaths: accepted.map((t) => t.testPath),
       costLedgerPresent,
     };
   } finally {
@@ -207,7 +217,8 @@ export function collectGazetteData(options: GazetteOptions): GazetteData {
   const runLog = readRunLogFacts(join(options.stateDir, LOG_FILE));
   const gatekeeper = readGatekeeper(options.stateDir, options.gatekeeperSummary);
   const certificates = readStateCertificates(options.stateDir);
-  const chosen = chooseFeatured(certificates.certificates, stores.acceptedItemIds, options.feature);
+  const certificateIndex = buildCertificateIndex(certificates.certificates, gatekeeper);
+  const chosen = chooseFeatured(certificates.certificates, certificateIndex, stores.acceptedItemIds, options.feature);
   return {
     stateName: options.stateName,
     generatedAt: (options.now?.() ?? new Date()).toISOString(),
@@ -217,10 +228,13 @@ export function collectGazetteData(options: GazetteOptions): GazetteData {
     mutations: stores.mutations,
     ledgerItems: stores.ledgerItems,
     acceptedItemIds: stores.acceptedItemIds,
+    acceptedChanges: stores.acceptedItemIds.length,
+    acceptedTestFiles: new Set(stores.acceptedTestPaths).size,
     baseline: readBaselineFacts(options.stateDir, config.campaign, options.baselineXml),
     runLog,
     audits: readAudits(options.stateDir, stores.items),
     certificates,
+    certificateIndex,
     featured: chosen === null ? null : featuredCase(chosen, options.stateDir),
     gatekeeper,
     missing: missingSources(options.stateDir, stores, runLog, gatekeeper),

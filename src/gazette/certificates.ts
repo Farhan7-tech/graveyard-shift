@@ -16,10 +16,32 @@ export class GazetteError extends Error {
 }
 
 export interface StateCertificate {
+  /** The work item the certificate is for (certificate.json's body.item), never the directory name: a reissued certificate has its own directory. */
   readonly itemId: string;
+  /** Name of the certificate's directory under certificates/. */
+  readonly dirName: string;
   /** Path relative to the state directory, with "/" separators. */
   readonly relPath: string;
   readonly file: CertificateFile;
+}
+
+/** A certificate with its place in the supersession chain. */
+export interface CertificateStatus {
+  readonly cert: StateCertificate;
+  /** final / provisional come from certificate.json; superseded from the chain. */
+  readonly state: "final" | "provisional" | "superseded";
+  /** certificate.json's own flag, kept for a superseded certificate too. */
+  readonly provisional: boolean;
+  /** Full id of the certificate that replaced this one; null when this one is current or the summary does not name the successor. */
+  readonly supersededBy: string | null;
+}
+
+/** Every certificate of the state resolved by full certificate id. */
+export interface CertificateIndex {
+  readonly entries: readonly CertificateStatus[];
+  readonly byId: ReadonlyMap<string, CertificateStatus>;
+  /** The current (not superseded) certificate of each item. */
+  readonly currentByItem: ReadonlyMap<string, CertificateStatus>;
 }
 
 export interface StateCertificates {
@@ -33,7 +55,7 @@ function readOne(stateDir: string, name: string): StateCertificate | string {
   if (!existsSync(path)) return `${name}: no ${CERTIFICATE_FILE} (unfinished certificate)`;
   try {
     const parsed = parseCertificate(JSON.parse(readFileSync(path, "utf8")));
-    return parsed.ok ? { itemId: name, relPath: `${CERTIFICATES_DIR}/${name}`, file: parsed.value } : `${name}: ${parsed.error}`;
+    return parsed.ok ? { itemId: parsed.value.body.item, dirName: name, relPath: `${CERTIFICATES_DIR}/${name}`, file: parsed.value } : `${name}: ${parsed.error}`;
   } catch (error) {
     return `${name}: ${error instanceof Error ? error.message : String(error)}`;
   }
@@ -57,21 +79,26 @@ export function readStateCertificates(stateDir: string): StateCertificates {
   return { certificates, problems };
 }
 
-/** Finds the certificate named by `--feature`: a full certificate id, an id prefix (6 or more characters) or an item id. */
-export function findCertificate(certificates: readonly StateCertificate[], wanted: string): StateCertificate {
-  const exact = certificates.filter((c) => c.file.certificate_id === wanted || c.itemId === wanted);
-  const matches = exact.length > 0 ? exact : certificates.filter((c) => wanted.length >= 6 && c.file.certificate_id.startsWith(wanted));
+/**
+ * Finds the certificate named by `--feature`: a full certificate id, a certificate directory name, an item id (its
+ * current certificate) or an id prefix (6 or more characters).
+ */
+export function findCertificate(certificates: readonly StateCertificate[], index: CertificateIndex, wanted: string): StateCertificate {
+  const exact = certificates.filter((c) => c.file.certificate_id === wanted || c.dirName === wanted);
+  const current = index.currentByItem.get(wanted)?.cert;
+  const byPrefix = (): StateCertificate[] => certificates.filter((c) => wanted.length >= 6 && c.file.certificate_id.startsWith(wanted));
+  const matches = exact.length > 0 ? exact : current !== undefined ? [current] : byPrefix();
   const [only, ...more] = matches;
   if (only === undefined) throw new GazetteError(`No certificate in this state matches --feature ${JSON.stringify(wanted)}.`);
   if (more.length > 0) throw new GazetteError(`--feature ${JSON.stringify(wanted)} matches ${matches.length} certificates; give more characters.`);
   return only;
 }
 
-/** The featured certificate: the named one, else the first accepted test's (campaign order), else none. */
-export function chooseFeatured(certificates: readonly StateCertificate[], acceptedItemIds: readonly string[], wanted: string | undefined): StateCertificate | null {
-  if (wanted !== undefined) return findCertificate(certificates, wanted);
+/** The featured certificate: the named one, else the current certificate of the first accepted test (campaign order), else none. */
+export function chooseFeatured(certificates: readonly StateCertificate[], index: CertificateIndex, acceptedItemIds: readonly string[], wanted: string | undefined): StateCertificate | null {
+  if (wanted !== undefined) return findCertificate(certificates, index, wanted);
   for (const itemId of acceptedItemIds) {
-    const found = certificates.find((c) => c.itemId === itemId);
+    const found = index.currentByItem.get(itemId)?.cert;
     if (found !== undefined) return found;
   }
   return null;
@@ -90,9 +117,15 @@ export interface FeaturedCase {
   readonly certificate: StateCertificate;
   readonly className: string;
   readonly method: string;
+  /** The claimed mutations (the cluster's, newly killed by the test). */
   readonly mutations: readonly CertificateMutation[];
+  /** Other survivors of the class the same test also kills; kept apart from the claimed ones. */
+  readonly additional: readonly CertificateMutation[];
   readonly statuses: ClassStatuses;
+  /** The new test's methods that kill the claimed mutations. */
   readonly killingTests: readonly string[];
+  /** The new test's methods that kill the additional mutations. */
+  readonly additionalKillingTests: readonly string[];
   readonly assertions: readonly CertificateAssertion[];
 }
 
@@ -149,19 +182,26 @@ export function classStatuses(cert: StateCertificate, stateDir: string): ClassSt
   }
 }
 
+/** The tests that kill `mutations`; only the new test's own methods count when it has any, older tests that also kill are not "the killing test". */
+function killersOf(mutations: readonly CertificateMutation[], testClassName: string): string[] {
+  const killing = new Set<string>();
+  for (const m of mutations) for (const t of m.killingTests) killing.add(t);
+  const own = [...killing].filter((t) => t.includes(testClassName));
+  return (own.length > 0 ? own : [...killing]).sort(compareCodeUnits);
+}
+
 export function featuredCase(cert: StateCertificate, stateDir: string): FeaturedCase {
   const { body } = cert.file;
-  const killing = new Set<string>();
-  for (const m of [...body.claimed, ...(body.additionalKills ?? [])]) for (const t of m.killingTests) killing.add(t);
-  // Only the new test's own methods are "the killing test"; older tests that also kill a mutation are not.
-  const own = [...killing].filter((t) => t.includes(body.test.className));
+  const additional = body.additionalKills ?? [];
   return {
     certificate: cert,
     className: body.cluster.className,
     method: body.cluster.method,
     mutations: body.claimed,
+    additional,
     statuses: classStatuses(cert, stateDir),
-    killingTests: (own.length > 0 ? own : [...killing]).sort(compareCodeUnits),
+    killingTests: killersOf(body.claimed, body.test.className),
+    additionalKillingTests: killersOf(additional, body.test.className),
     assertions: body.audit.assertions,
   };
 }

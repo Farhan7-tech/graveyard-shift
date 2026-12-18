@@ -7,7 +7,6 @@ import type { ItemRecord, MutationRecord } from "../pipeline/outcomes.js";
 import { code, joinCells, link, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
 import { clip, plural, testLabel } from "./format.js";
 import type { BuildContext } from "./front.js";
-import { mutationLabel } from "./lookup.js";
 import type { StateCertificate } from "./certificates.js";
 
 const MAX_LISTED = 6;
@@ -22,8 +21,9 @@ export function certificateHref(ctx: BuildContext, cert: StateCertificate): stri
   return `${ctx.hrefBase}${cert.relPath.split("/").map(encodeURIComponent).join("/")}/certificate.md`;
 }
 
-function certificateOf(ctx: BuildContext, itemId: string): StateCertificate | undefined {
-  return ctx.data.certificates.certificates.find((c) => c.itemId === itemId);
+/** "2 claimed + 4 additional": the certificate's kills, the two kinds apart. */
+export function killCountText(cert: StateCertificate): string {
+  return `${cert.file.body.claimed.length} claimed + ${cert.file.body.additionalKills?.length ?? 0} additional`;
 }
 
 function limited(labels: readonly string[]): string {
@@ -46,17 +46,24 @@ function killingTests(killed: readonly MutationRecord[]): string[] {
   return [...names].sort(compareCodeUnits);
 }
 
+/** The item's current certificate (found by full id through the supersession chain), or the superseded ones when no current one is in the state. */
 function certificateCell(ctx: BuildContext, itemId: string): Cell {
-  const cert = certificateOf(ctx, itemId);
-  if (cert === undefined) return "no certificate found";
-  return [link(`certificate ${cert.file.certificate_id.slice(0, 12)}`, certificateHref(ctx, cert)), cert.file.provisional ? " (provisional)" : " (final)"];
+  const index = ctx.data.certificateIndex;
+  const current = index.currentByItem.get(itemId);
+  if (current !== undefined) {
+    const cert = current.cert;
+    return [link(`certificate ${cert.file.certificate_id.slice(0, 12)}`, certificateHref(ctx, cert)), ` (${current.state}; ${killCountText(cert)} kills)`];
+  }
+  const old = index.entries.filter((e) => e.cert.itemId === itemId);
+  if (old.length === 0) return "no certificate found";
+  return ["no current certificate in this state; superseded: ", ...joinCells(old.map((e) => link(e.cert.file.certificate_id.slice(0, 12), certificateHref(ctx, e.cert))))];
 }
 
 function obituaryRow(ctx: BuildContext, item: ItemRecord): Cell[] {
   const killed = killedBy(ctx.data.mutations, item.itemId);
   return [
     ctx.lookup.clusterLabel(item.clusterId),
-    killed.length === 0 ? "none recorded" : limited(killed.map(mutationLabel)),
+    killed.length === 0 ? "none recorded" : limited(killed.map((m) => ctx.lookup.mutation(m))),
     killed.length === 0 ? "n/a" : limited(killingTests(killed)),
     code(item.commit === null ? "n/a" : item.commit.slice(0, 10)),
     certificateCell(ctx, item.itemId),
@@ -71,7 +78,7 @@ export function obituariesSection(ctx: BuildContext): Section | null {
     id: "obituaries",
     title: "Obituaries",
     blocks: [
-      paragraph(`${plural(accepted.length, "accepted test")}. Each killed mutation was reported KILLED by a named test in the verifier; the certificate replays it.`),
+      paragraph(`${plural(accepted.length, "accepted change")}. Each killed mutation was reported KILLED by a named test in the verifier; the certificate replays it.`),
       table("Verified detections", ["Cluster", "Mutations killed", "Killing test", "Commit", "Certificate"], accepted.map((i) => obituaryRow(ctx, i))),
     ],
   };
@@ -173,7 +180,7 @@ function unresolvedBlock(ctx: BuildContext): Cell[][] {
   return ctx.data.mutations
     .filter((m) => m.state === "unresolved")
     .slice(0, MAX_UNRESOLVED_ROWS)
-    .map((m) => [mutationLabel(m), code(m.key.slice(0, 10))]);
+    .map((m) => [ctx.lookup.mutation(m), code(m.key.slice(0, 10))]);
 }
 
 /** Unresolved, deferred and parked work, with reasons. */

@@ -2,6 +2,7 @@
 import type { GazetteData } from "./collect.js";
 import { code, joinCells, link, maybeLink, paragraph, strong, table, type Block, type Cell, type Section, type Span } from "./doc.js";
 import { duration, plural, stamp, usd } from "./format.js";
+import { killFacts, type KillFacts } from "./current.js";
 import { classPasses, type GatekeeperClass, type GatekeeperEdition } from "./gatekeeper.js";
 import type { Lookup } from "./lookup.js";
 
@@ -57,17 +58,25 @@ function optionalLink(text: string, href: string | null | undefined): Span[] {
   return href === null || href === undefined ? [] : [" ", link(text, href)];
 }
 
-function gateActions(classes: readonly GatekeeperClass[]): Cell[] {
-  const actions: Cell[] = [];
+interface GateActions {
+  /** Classes that carry a blocker. */
+  readonly blockers: Cell[];
+  /** Classes without a blocker whose SonarQube status is not OK. */
+  readonly failing: Cell[];
+}
+
+function gateActions(classes: readonly GatekeeperClass[]): GateActions {
+  const blockers: Cell[] = [];
+  const failing: Cell[] = [];
   for (const c of classes) {
     const status = c.sonar?.status ?? null;
     if (c.blocker !== null) {
-      actions.push([strong("Blocker"), ` for ${c.className}: ${c.blocker}`, ...optionalLink("PR", c.pr?.url)]);
+      blockers.push([strong("Blocker"), ` for ${c.className}: ${c.blocker}`, ...optionalLink("PR", c.pr?.url)]);
     } else if (status !== null && status !== "OK") {
-      actions.push([strong("Gate not passing"), ` for ${c.className}: SonarQube status ${status}`, ...optionalLink("analysis", c.sonar?.url)]);
+      failing.push([strong("Gate not passing"), ` for ${c.className}: SonarQube status ${status}`, ...optionalLink("analysis", c.sonar?.url)]);
     }
   }
-  return actions;
+  return { blockers, failing };
 }
 
 function prTitle(c: GatekeeperClass): string {
@@ -105,14 +114,24 @@ function unpublishedAction(data: GazetteData): Cell[] {
   if (data.gatekeeper.state === "present") return [];
   const accepted = data.items.filter((i) => i.disposition === "accepted").length;
   if (accepted === 0) return [];
-  return [[strong("Publish"), ` ${plural(accepted, "accepted test")} with certificates (`, link("Obituaries", "#obituaries"), `): the Gatekeeper has not run, so no pull request exists`]];
+  return [[strong("Publish"), ` ${plural(accepted, "accepted change")} with certificates (`, link("Obituaries", "#obituaries"), `): the Gatekeeper has not run, so no pull request exists`]];
 }
 
-/** Human review actions, most urgent first. */
-export function reviewActions(data: GazetteData): Cell[] {
+/** The review actions: the Gatekeeper's blockers apart from everything else, each most urgent first. */
+export function reviewActionGroups(data: GazetteData): { readonly blockers: Cell[]; readonly others: Cell[] } {
   const classes = data.gatekeeper.state === "present" ? data.gatekeeper.summary.classes : [];
-  return [...gateActions(classes), ...itemActions(data), ...prActions(classes), ...unpublishedAction(data), ...loseEndActions(data)];
+  const gate = gateActions(classes);
+  return { blockers: gate.blockers, others: [...gate.failing, ...itemActions(data), ...prActions(classes), ...unpublishedAction(data), ...loseEndActions(data)] };
 }
+
+/** Every human review action, blockers first. */
+export function reviewActions(data: GazetteData): Cell[] {
+  const { blockers, others } = reviewActionGroups(data);
+  return [...blockers, ...others];
+}
+
+/** How many actions the review decision lists besides the blockers. */
+export const MAX_OTHER_ACTIONS = 5;
 
 /** The edition of the Gatekeeper summary in use, when it is a corrected derivative. */
 function editionOf(data: GazetteData): GatekeeperEdition | null {
@@ -135,15 +154,102 @@ export function editionBanner(data: GazetteData): Block | null {
   return { kind: "box", title: "CORRECTED EDITION", blocks };
 }
 
+export const ACTION_LIST_ID = "action-list";
+
+/** The kill counts: distinct, certified by final certificates, provisional only. */
+export function killsOf(data: GazetteData): KillFacts {
+  return killFacts(data.certificateIndex, data.report.mutations.distinctKilled);
+}
+
+function killsText(k: KillFacts): string {
+  if (k.certified === null || k.provisional === null) return `${k.distinct} distinct mutations newly killed (from the outcomes ledger; no current certificate to split them)`;
+  return `${k.distinct} distinct mutations newly killed: ${k.certified} certified by final certificates, ${k.provisional} by provisional certificates only`;
+}
+
+function crewText(data: GazetteData): string {
+  const log = data.runLog;
+  return !log.present || log.crewSeconds === null ? "unknown (no usable run.jsonl)" : duration(log.crewSeconds);
+}
+
+function totalElapsedText(data: GazetteData): string {
+  const log = data.runLog;
+  return !log.present || log.wallSeconds === null ? "unknown (no usable run.jsonl)" : duration(log.wallSeconds);
+}
+
+interface GateFacts {
+  readonly passing: string;
+  readonly pullRequests: string;
+  readonly blocked: string;
+}
+
+function gateFacts(data: GazetteData): GateFacts {
+  const gk = data.gatekeeper;
+  if (gk.state === "absent") return { passing: "not run", pullRequests: "0 (the Gatekeeper has not run)", blocked: "none recorded (the Gatekeeper has not run)" };
+  if (gk.state === "invalid") return { passing: "unknown (the gatekeeper summary cannot be read)", pullRequests: "unknown", blocked: "unknown" };
+  const classes = gk.summary.classes;
+  return {
+    passing: `${classes.filter(classPasses).length} of ${plural(classes.length, "class", "classes")}`,
+    pullRequests: String(classes.filter((c) => c.pr !== null).length),
+    blocked: String(classes.filter((c) => c.blocker !== null).length),
+  };
+}
+
+function provenanceText(data: GazetteData): string | null {
+  const edition = editionOf(data);
+  if (edition !== null) {
+    return `Classes passing, draft PRs, blocked classes and which certificates are current (so the certified and provisional kills) come from the corrected summary ${edition.file ?? ""}`.trimEnd() + ". Everything else comes from the ledgers and the run log. The original edition is unchanged.";
+  }
+  return data.gatekeeper.state === "present" ? "Classes passing, draft PRs, blocked classes and current certificates come from the Gatekeeper's own summary; everything else from the ledgers and the run log." : null;
+}
+
+/** A compact box of the key facts: short lines only, so it reads on a 360 px phone. */
+export function atAGlanceSection(ctx: BuildContext): Section {
+  const { data } = ctx;
+  const gate = gateFacts(data);
+  const fact = (label: string, value: string): Cell => [strong(`${label}:`), ` ${value}`];
+  const actions = reviewActions(data).length;
+  const provenance = provenanceText(data);
+  const items: Cell[] = [
+    fact("Verified kills", killsText(killsOf(data))),
+    fact("Accepted changes", `${data.acceptedChanges} in ${plural(data.acceptedTestFiles, "distinct test file")}`),
+    fact("Classes passing the gate", gate.passing),
+    fact("Draft PRs opened", gate.pullRequests),
+    fact("Blocked classes", gate.blocked),
+    fact("Crew duration", `${crewText(data)} (the crew run itself)`),
+    fact("Total elapsed", `${totalElapsedText(data)} (first to last record, Gatekeeper included)`),
+    fact("Total charged", usd(data.report.cost.totalChargedUsd, 2)),
+  ];
+  const blocks: Block[] = [{ kind: "list", items }];
+  if (provenance !== null) blocks.push(paragraph(provenance));
+  if (actions > 0) blocks.push(paragraph([`${plural(actions, "review action")}: `, link("full action list", `#${ACTION_LIST_ID}`), "."]));
+  return { id: "at-a-glance", title: "At a glance", blocks: [{ kind: "box", title: "The campaign in numbers", blocks }] };
+}
+
+/** Every review action, for the box and the review decision to link to; null when there is none. */
+export function actionListSection(ctx: BuildContext): Section | null {
+  const actions = reviewActions(ctx.data);
+  if (actions.length === 0) return null;
+  return {
+    id: ACTION_LIST_ID,
+    title: "Full action list",
+    blocks: [paragraph(`All ${plural(actions.length, "review action")}, blockers first. The review decision at the top shows the blockers and the first ${MAX_OTHER_ACTIONS} of the others.`), { kind: "list", items: actions }],
+  };
+}
+
 export function reviewDecisionSection(ctx: BuildContext): Section {
   const { data } = ctx;
-  const actions = reviewActions(data);
-  const headline = actions.length === 0 ? "No human review action is recorded." : `Human review needed: ${plural(actions.length, "action")}.`;
+  const { blockers, others } = reviewActionGroups(data);
+  const total = blockers.length + others.length;
+  const shown = others.slice(0, MAX_OTHER_ACTIONS);
+  const hidden = others.length - shown.length;
+  const headline = total === 0 ? "No human review action is recorded." : `Human review needed: ${plural(total, "action")}.`;
   const banner = editionBanner(data);
+  const listed = [...blockers, ...shown];
   const blocks: Block[] = [
     ...(banner === null ? [] : [banner]),
     paragraph(strong(headline)),
-    ...(actions.length === 0 ? [] : [{ kind: "list", items: actions } as const]),
+    ...(listed.length === 0 ? [] : [{ kind: "list", items: listed } as const]),
+    ...(hidden > 0 ? [paragraph([`${plural(hidden, "more action")} in the `, link("full action list", `#${ACTION_LIST_ID}`), "."])] : []),
     {
       kind: "facts",
       items: [
@@ -175,6 +281,12 @@ export function summaryRows(data: GazetteData): (readonly [string, string, strin
   const m = data.report.mutations;
   const parked = data.ledgerItems.filter((i) => i.status === "parked").length;
   const registered = data.mutations.length;
+  const kills = killsOf(data);
+  const ledgerKills = m.distinctKilled;
+  const killMeaning =
+    kills.source === "certificates"
+      ? `newly killed by accepted tests, from the current certificates (claimed plus additional kills, each mutation once)${kills.distinct === ledgerKills ? "" : `; the outcomes ledger records ${ledgerKills} killed`}`
+      : "newly killed by an accepted test, from the outcomes ledger (no current certificate to count from)";
   return [
     ["Original survivors", baselineCount(data.baseline.survived), data.baseline.note ?? `PIT status SURVIVED in the baseline (${data.baseline.source})`],
     ["Original uncovered", baselineCount(data.baseline.uncovered), data.baseline.note ?? `PIT status NO_COVERAGE in the baseline (${data.baseline.source})`],
@@ -186,8 +298,11 @@ export function summaryRows(data: GazetteData): (readonly [string, string, strin
     ["Clusters deferred", String(c.deferred), "the Triager found no documented contract or no distinguishable mutation"],
     ["Agent failures", String(c.agentFailures), "an agent itself failed; not a finding about the cluster"],
     ["Parked items", String(parked), "stopped for a person (for example a conflict with an existing ref)"],
-    ["Distinct verified mutations", String(m.distinctKilled), "newly killed by an accepted test"],
-    ["Accepted tests", String(data.report.testsAccepted), "test files committed in the local clone"],
+    ["Distinct verified mutations", String(kills.distinct), killMeaning],
+    ["Verified and externally certified", kills.certified === null ? "not available" : String(kills.certified), "covered by a final certificate: SonarQube OK at the exact published head"],
+    ["Verified, provisional only", kills.provisional === null ? "not available" : String(kills.provisional), "covered only by provisional certificates (no passing SonarQube result for the final commit)"],
+    ["Accepted changes", String(data.acceptedChanges), "accepted items whose test was committed in the local clone; one change each"],
+    ["Distinct test files", String(data.acceptedTestFiles), "test files those changes went into; several changes can extend one file"],
     ["Suspected bugs", String(c.suspectedBugs), "the Auditor says the test's expectation contradicts the documentation"],
     ["Unresolved mutations", String(m.unresolved), "not killed and not set aside"],
     ["Suspected equivalent", String(m.suspectedEquivalent), "an opinion of the Triager, not a finding"],
@@ -205,21 +320,26 @@ export function summarySection(ctx: BuildContext): Section {
 // Gate and pull requests
 // ---------------------------------------------------------------------------------------------
 
-/** Final or provisional comes only from the certificate's own certificate.json; the summary only says whether it is current. */
+/** Final or provisional comes only from the certificate's own certificate.json (found by full id); the summary only says whether it is current. */
 function finalState(ctx: BuildContext, id: string): string {
-  const found = ctx.data.certificates.certificates.find((s) => s.file.certificate_id === id);
+  const found = ctx.data.certificateIndex.byId.get(id);
   if (found === undefined) return ", final/provisional unknown (no certificate.json for it in this state)";
-  return found.file.provisional ? ", provisional" : ", final";
+  return found.provisional ? ", provisional" : ", final";
+}
+
+function supersededText(ctx: BuildContext, c: GatekeeperClass, x: GatekeeperClass["certificates"][number]): string {
+  const found = ctx.data.certificateIndex.byId.get(x.id);
+  if (x.current !== false && found?.state !== "superseded") return "";
+  const successor = found?.supersededBy ?? c.certificates.find((y) => (y.supersedes ?? "").split(", ").includes(x.id))?.id ?? null;
+  return successor === null ? ", superseded" : `, superseded by ${successor.slice(0, 12)}`;
 }
 
 function certificatesCell(ctx: BuildContext, c: GatekeeperClass): Cell {
   if (c.certificates.length === 0) return "none";
   return joinCells(
     c.certificates.map((x) => {
-      const state = finalState(ctx, x.id);
-      const superseded = x.current === false ? ", superseded" : "";
-      const replaces = x.supersedes === null ? "" : `, supersedes ${x.supersedes.slice(0, 12)}`;
-      return [code(x.id.slice(0, 12)), `${state}${superseded}${replaces}`];
+      const replaces = x.supersedes === null ? "" : `, supersedes ${x.supersedes.split(", ").map((s) => s.slice(0, 12)).join(", ")}`;
+      return [code(x.id.slice(0, 12)), `${finalState(ctx, x.id)}${supersededText(ctx, c, x)}${replaces}`];
     }),
     "; ",
   );

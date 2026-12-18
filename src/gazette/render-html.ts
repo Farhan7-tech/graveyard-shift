@@ -84,6 +84,7 @@ h2{font-size:1.35rem;margin:1.75rem 0 .6rem;padding-bottom:.2rem;border-bottom:2
 h3{font-size:1.1rem;margin:1.1rem 0 .4rem}
 h4{font-size:1rem;margin:1rem 0 .3rem;color:var(--muted)}
 p{margin:.5rem 0}
+li,dd,p{overflow-wrap:anywhere}
 a{color:var(--link)}
 code{font:.88em/1.3 Consolas,"Courier New",monospace;overflow-wrap:anywhere}
 ul{margin:.4rem 0;padding-left:1.4rem}

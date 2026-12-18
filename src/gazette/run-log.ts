@@ -43,6 +43,8 @@ export interface RunLogFacts {
   /** The last lifecycle event is campaign.finished. */
   readonly finished: boolean;
   readonly wallSeconds: number | null;
+  /** The crew phase's own span: from the first record to the last record of the last coordinator run before the Gatekeeper's first run (the whole log when there is none). */
+  readonly crewSeconds: number | null;
   /** Sum over runs of the time between a run's first and last record. */
   readonly activeSeconds: number | null;
   readonly runs: number;
@@ -185,6 +187,23 @@ export function classifyLifecycle(records: readonly LogRecord[]): Lifecycle {
   return { phaseTransitions, crashRecoveries, restarts };
 }
 
+/** Time of the last record of the crew phase: the runs before the first later run whose first item is a Gatekeeper item. */
+function crewEndedAt(records: readonly LogRecord[]): string | null {
+  const order: string[] = [];
+  const byRun = new Map<string, LogRecord[]>();
+  for (const r of records) {
+    const list = byRun.get(r.run_id);
+    if (list === undefined) {
+      order.push(r.run_id);
+      byRun.set(r.run_id, [r]);
+    } else list.push(r);
+  }
+  const gatekeeperAt = order.findIndex((id, index) => index > 0 && firstItemKey(byRun.get(id) ?? [])?.startsWith(GATEKEEPER_KEY_PREFIX) === true);
+  const crewRuns = gatekeeperAt < 0 ? order : order.slice(0, gatekeeperAt);
+  const last = byRun.get(crewRuns.at(-1) ?? "");
+  return last?.at(-1)?.ts ?? null;
+}
+
 function lastLifecycle(records: readonly LogRecord[]): string | undefined {
   return records.findLast((r) => r.event === "campaign.started" || r.event === "campaign.finished" || r.event === "campaign.stopped")?.event;
 }
@@ -234,6 +253,7 @@ export function emptyRunLog(): RunLogFacts {
     endedAt: null,
     finished: false,
     wallSeconds: null,
+    crewSeconds: null,
     activeSeconds: null,
     runs: 0,
     starts: 0,
@@ -253,6 +273,7 @@ export function analyzeRecords(records: readonly LogRecord[], damage: { readonly
   const spans = runSpans(records);
   const startedAt = records.find((r) => r.event === "campaign.started")?.ts ?? records[0]?.ts ?? null;
   const endedAt = records.at(-1)?.ts ?? null;
+  const crewEnd = crewEndedAt(records);
   const starts = counts["campaign.started"] ?? 0;
   return {
     present: true,
@@ -262,6 +283,7 @@ export function analyzeRecords(records: readonly LogRecord[], damage: { readonly
     endedAt,
     finished: lastLifecycle(records) === "campaign.finished",
     wallSeconds: startedAt === null || endedAt === null ? null : secondsBetween(startedAt, endedAt),
+    crewSeconds: startedAt === null || crewEnd === null ? null : secondsBetween(startedAt, crewEnd),
     activeSeconds: activeSecondsOf(spans),
     runs: spans.size,
     starts,

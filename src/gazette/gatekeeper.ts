@@ -150,10 +150,19 @@ export function readGatekeeper(stateDir: string, file?: string): GatekeeperResul
   const path = join(stateDir, GATEKEEPER_DIR, GATEKEEPER_FILE);
   if (!existsSync(path)) return { state: "absent" };
   try {
-    return parseGatekeeperSummary(JSON.parse(readFileSync(path, "utf8")));
+    return withDistinctNames(parseGatekeeperSummary(JSON.parse(readFileSync(path, "utf8"))));
   } catch (error) {
     return { state: "invalid", error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** Two classes that share a simple name are shown by their full names (when the summary has them), so they stay apart. */
+export function withDistinctNames(result: GatekeeperResult): GatekeeperResult {
+  if (result.state !== "present") return result;
+  const counts = new Map<string, number>();
+  for (const c of result.summary.classes) counts.set(c.className, (counts.get(c.className) ?? 0) + 1);
+  const classes = result.summary.classes.map((c) => ((counts.get(c.className) ?? 0) > 1 && c.qualifiedName !== null ? { ...c, className: c.qualifiedName } : c));
+  return { state: "present", summary: { ...result.summary, classes } };
 }
 
 function readDerived(stateDir: string, file: string): GatekeeperResult {

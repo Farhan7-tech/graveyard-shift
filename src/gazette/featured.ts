@@ -1,10 +1,10 @@
 /** The "Featured case" box, rendered only from one certificate's own data and archived files. */
 import type { CertificateAssertion, CertificateMutation } from "../certificate/certificate.js";
-import type { FeaturedCase } from "./certificates.js";
+import type { FeaturedCase, StateCertificate } from "./certificates.js";
 import { code, link, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
 import { clip, lastSegment, testLabel } from "./format.js";
 import type { BuildContext } from "./front.js";
-import { certificateHref, verifyCommand } from "./themed.js";
+import { certificateHref, killCountText, verifyCommand } from "./themed.js";
 
 function mutationRow(m: CertificateMutation): Cell[] {
   return [String(m.line), lastSegment(m.mutator), clip(m.description, 160), m.before, m.after];
@@ -32,9 +32,33 @@ function auditBlocks(featured: FeaturedCase): Block[] {
   ];
 }
 
+function testList(label: string, tests: readonly string[]): Block[] {
+  if (tests.length === 0) return [paragraph(`${label}: the certificate names none.`)];
+  return [paragraph(`${label}:`), { kind: "list", items: tests.map((t) => code(testLabel(t))) }];
+}
+
 function testBlocks(featured: FeaturedCase): Block[] {
-  if (featured.killingTests.length === 0) return [paragraph("The certificate names no killing test.")];
-  return [{ kind: "list", items: featured.killingTests.map((t) => code(testLabel(t))) }];
+  return [...testList(`Kills the ${featured.mutations.length} claimed`, featured.killingTests), ...testList(`Kills the ${featured.additional.length} additional`, featured.additionalKillingTests)];
+}
+
+const MUTATION_HEAD = ["Line", "Mutator", "Change", "Before", "After"];
+
+/** Claimed and additional kills apart, each with its own count; a zero is shown as 0. */
+function killBlocks(featured: FeaturedCase): Block[] {
+  const claimed = featured.mutations;
+  const additional = featured.additional;
+  return [
+    table(`Claimed mutations (${claimed.length}): the cluster's, newly killed by this test`, MUTATION_HEAD, claimed.map(mutationRow)),
+    additional.length === 0
+      ? paragraph("Additional kills (0): this test kills no other survivor of the class.")
+      : table(`Additional kills (${additional.length}): other survivors of the class this test also kills`, MUTATION_HEAD, additional.map(mutationRow)),
+  ];
+}
+
+function stateText(ctx: BuildContext, cert: StateCertificate): string {
+  const status = ctx.data.certificateIndex.byId.get(cert.file.certificate_id);
+  if (status?.state === "superseded") return ` (superseded${status.supersededBy === null ? "" : ` by ${status.supersededBy.slice(0, 12)}`}; ${cert.file.provisional ? "provisional" : "final"} when issued).`;
+  return cert.file.provisional ? " (provisional: no passing SonarQube result for the final commit is recorded)." : " (final).";
 }
 
 /** A short "Featured case" section, or null when the state has no certificate to feature. */
@@ -47,10 +71,11 @@ export function featuredSection(ctx: BuildContext): Section | null {
     paragraph([
       `Class ${body.cluster.className}, method ${featured.method}. Certificate `,
       link(cert.file.certificate_id.slice(0, 16), certificateHref(ctx, cert)),
-      cert.file.provisional ? " (provisional: no passing SonarQube result for the final commit is recorded)." : " (final).",
+      stateText(ctx, cert),
     ]),
     { kind: "heading", text: "Mutated lines" },
-    table("Mutations this test kills", ["Line", "Mutator", "Change", "Before", "After"], featured.mutations.map(mutationRow)),
+    paragraph(`${killCountText(cert)} kills.`),
+    ...killBlocks(featured),
     { kind: "heading", text: "The class before and after" },
     ...statusBlocks(featured),
     { kind: "heading", text: "Killing test" },
@@ -60,5 +85,5 @@ export function featuredSection(ctx: BuildContext): Section | null {
     { kind: "heading", text: "Replay" },
     paragraph([code(verifyCommand(ctx.data.stateName, cert))]),
   ];
-  return { id: "featured-case", title: "Featured case", blocks: [{ kind: "box", title: `${lastSegment(body.cluster.className)}#${featured.method}`, blocks }] };
+  return { id: "featured-case", title: "Featured case", blocks: [{ kind: "box", title: `${ctx.lookup.className(body.cluster.className)}#${featured.method}`, blocks }] };
 }

@@ -6,7 +6,7 @@ import { CostLedger } from "../../src/cost/ledger.js";
 import { JsonlLog, type LogFields } from "../../src/log/jsonl.js";
 import { OutcomesStore, type AgentCosts, type ItemDisposition } from "../../src/pipeline/outcomes.js";
 import { Ledger, type Fence } from "../../src/store/ledger.js";
-import { makeCosts, makeInput, ADDITIONAL_MUTATION, CLAIMED_MUTATION, REMAINING_MUTATION } from "../certificate/fixture.js";
+import { makeCosts, makeInput, makeInputWithAdditional, ADDITIONAL_MUTATION, CLAIMED_MUTATION, FINAL_COMMIT, REMAINING_MUTATION } from "../certificate/fixture.js";
 
 export const CAMPAIGN = "camp-1";
 
@@ -22,6 +22,18 @@ export interface ItemSpec {
   readonly reasons?: readonly string[];
   readonly commit?: string | null;
   readonly costs?: Record<string, AgentCosts>;
+  readonly className?: string;
+}
+
+export interface CertificateOptions {
+  /** Directory name under certificates/; the item id when omitted. */
+  readonly dir?: string;
+  /** The final candidate commit; the certificate fixture's when omitted. */
+  readonly commit?: string;
+  /** A certificate that also kills a survivor outside its cluster. */
+  readonly additional?: boolean;
+  /** A recorded SonarQube OK result for the exact commit: the certificate is final instead of provisional. */
+  readonly final?: boolean;
 }
 
 export interface LogEvent {
@@ -82,7 +94,7 @@ export class StateBuilder {
     this.store.recordItem(CAMPAIGN, {
       itemId: spec.itemId,
       clusterId: spec.clusterId,
-      className: "org.example.Calc",
+      className: spec.className ?? "org.example.Calc",
       disposition: spec.disposition,
       reasons: spec.reasons ?? [],
       rounds: 1,
@@ -118,10 +130,18 @@ export class StateBuilder {
     writeFileSync(join(dir, "audit.json"), JSON.stringify(audit));
   }
 
-  writeCertificateFor(itemId: string): string {
-    const built = buildCertificate(makeInput({ campaign: CAMPAIGN, item: itemId }));
-    writeCertificate(join(this.dir, "certificates", itemId), built);
+  writeCertificateFor(itemId: string, options: CertificateOptions = {}): string {
+    const commit = options.commit ?? FINAL_COMMIT;
+    const external = options.final === true ? { state: "recorded" as const, sonarProject: "calc", pullRequest: 7, analysis: "AX1", head: commit, status: "OK", checkedAt: "2026-05-01T12:20:00.000Z", url: null } : undefined;
+    const overrides = { campaign: CAMPAIGN, item: itemId, finalCandidateCommit: commit, ...(external === undefined ? {} : { external }) };
+    const built = buildCertificate(options.additional === true ? makeInputWithAdditional(overrides) : makeInput(overrides));
+    writeCertificate(join(this.dir, "certificates", options.dir ?? itemId), built);
     return built.certificateId;
+  }
+
+  /** An accepted test of `itemId` in `testPath`; several items may extend one path. */
+  addAccepted(itemId: string, testPath: string, className = "org.example.Calc"): void {
+    this.store.addAcceptedTest(CAMPAIGN, { itemId, className, commit: "b".repeat(40), testPath, contentSha256: "c".repeat(64) });
   }
 
   writeGatekeeper(content: unknown): void {
