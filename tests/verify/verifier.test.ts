@@ -10,9 +10,13 @@ import {
   changedFiles,
   caseBelongsTo,
   createGitSource,
+  DEFAULT_TIMEOUTS,
   evaluatePit,
+  isNewMethodKill,
   isNewTestName,
   parseSurefireReport,
+  SINGLE_RUN_ALLOWANCE_MS,
+  singleRunMethods,
   verifyCandidate,
   type InfrastructureResult,
   type VerdictResult,
@@ -123,7 +127,32 @@ function phaseOf(
 
 const TWO_TESTS = [{ name: "firstCase()" }, { name: "secondCase()" }];
 
-function originalPhase(options: { runs?: Array<string | null>; compile?: number; exits?: number[] } = {}): PhaseCompleted {
+interface OriginalOptions {
+  runs?: Array<string | null>;
+  compile?: number;
+  exits?: number[];
+  /** The report of each single-method run (default: one clean case named after the method). */
+  singles?: Array<string | null>;
+  singleExits?: number[];
+  /** Methods run on their own, in order (default: the two new methods of the default candidate). */
+  singleMethods?: string[];
+}
+
+const DEFAULT_SINGLE_METHODS = ["firstCase", "secondCase"];
+
+/** The `single-N` steps and files the job writes when the three normal runs are clean. */
+function singleRuns(options: OriginalOptions, steps: Array<[string, number]>, files: Record<string, string>): void {
+  const methods = options.singleMethods ?? DEFAULT_SINGLE_METHODS;
+  methods.forEach((method, i) => {
+    steps.push([`single-${i + 1}`, options.singleExits?.[i] ?? 0]);
+    const text = options.singles === undefined ? surefireXml(TEST_CLASS_FQN, [{ name: `${method}()` }]) : options.singles[i];
+    if (text !== null && text !== undefined) {
+      files[`single-${i + 1}/TEST-${TEST_CLASS_FQN}.xml`] = text;
+    }
+  });
+}
+
+function originalPhase(options: OriginalOptions = {}): PhaseCompleted {
   const xml = surefireXml(TEST_CLASS_FQN, TWO_TESTS);
   const runs = options.runs ?? [xml, xml, xml];
   const files: Record<string, string> = { "logs/compile.log": "[INFO] compiled\n", "logs/surefire-1.log": "[INFO] ok\n" };
@@ -135,6 +164,9 @@ function originalPhase(options: { runs?: Array<string | null>; compile?: number;
         files[`original-${i + 1}/TEST-${TEST_CLASS_FQN}.xml`] = text;
       }
     });
+    if (!(options.exits ?? []).some((code) => code !== 0)) {
+      singleRuns(options, steps, files);
+    }
   } else {
     files["logs/compile.log"] = "[ERROR] ISBNValidatorGraveyardTest.java:[12,5] cannot find symbol\n";
   }
@@ -349,7 +381,7 @@ describe("verifyCandidate", () => {
     expect(durations.originalMs).toBeGreaterThan(0);
     expect(durations.pitMs).toBeGreaterThan(0);
     expect(recorded.calls.map((c) => [c.phase, c.args])).toEqual([
-      ["original", [TEST_CLASS_NAME]],
+      ["original", [TEST_CLASS_NAME, "firstCase,secondCase"]],
       ["suite", []],
       ["pit", [CLASS_NAME]],
     ]);
@@ -457,6 +489,45 @@ describe("verifyCandidate", () => {
       expect(absent.reasons.join("\n")).toMatch(/new test method\(s\) did not run: secondCase/);
     });
 
+    it("runs each new method on its own and rejects one that fails alone", async () => {
+      const alone = surefireXml(TEST_CLASS_FQN, [{ name: "secondCase()", outcome: "fail", message: "state from firstCase is missing" }]);
+      const { verdict } = verdictOf((await run({ original: originalPhase({ singles: [surefireXml(TEST_CLASS_FQN, [{ name: "firstCase()" }]), alone], singleExits: [0, 1] }) })).result);
+      expect(verdict).toMatchObject({ passed: false, stage: "original" });
+      expect(verdict.reasons).toHaveLength(1);
+      expect(verdict.reasons[0]).toMatch(/method secondCase run on its own: it fails when it is the only test that runs.*state from firstCase is missing/);
+    });
+
+    it("rejects a single-method run that never happened, has no report, ran other tests or was skipped", async () => {
+      const both = surefireXml(TEST_CLASS_FQN, TWO_TESTS);
+      const skipped = surefireXml(TEST_CLASS_FQN, [{ name: "secondCase()", outcome: "skip" }]);
+      const first = surefireXml(TEST_CLASS_FQN, [{ name: "firstCase()" }]);
+      const cases: Array<[OriginalOptions, RegExp]> = [
+        [{ singleMethods: ["firstCase"] }, /method secondCase run on its own: the run never happened/],
+        [{ singles: [first, null], singleExits: [0, 1] }, /method secondCase run on its own: no surefire report/],
+        [{ singles: [both, both] }, /method firstCase run on its own: other tests ran as well: secondCase\(\)/],
+        [{ singles: [first, skipped] }, /method secondCase run on its own: 1 test\(s\) were skipped/],
+        [{ singles: [first, surefireXml(TEST_CLASS_FQN, [])] }, /method secondCase run on its own: no test ran/],
+      ];
+      for (const [options, pattern] of cases) {
+        const { verdict } = verdictOf((await run({ original: originalPhase(options) })).result);
+        expect(verdict.stage).toBe("original");
+        expect(verdict.reasons.join("\n")).toMatch(pattern);
+      }
+    });
+
+    it("gives the original phase extra time for each single run", async () => {
+      const { recorded } = await run();
+      const original = recorded.calls.find((c) => c.phase === "original");
+      const suite = recorded.calls.find((c) => c.phase === "suite");
+      expect(original?.timeoutMs).toBe(DEFAULT_TIMEOUTS.originalMs + 2 * SINGLE_RUN_ALLOWANCE_MS);
+      expect(suite?.timeoutMs).toBe(DEFAULT_TIMEOUTS.suiteMs);
+    });
+
+    it("runs no single-method list for a name that is listed twice, once per method name", () => {
+      const method = { name: "firstCase", parameterized: false, line: 1, text: "", assertionCount: 1 };
+      expect(singleRunMethods([method, { ...method, line: 9 }, { ...method, name: "secondCase" }]).map((m) => m.name)).toEqual(["firstCase", "secondCase"]);
+    });
+
     it("rejects other test classes running and an unexplained non-zero exit", async () => {
       const good = surefireXml(TEST_CLASS_FQN, TWO_TESTS);
       const phase = originalPhase({ runs: [good, good, good], exits: [0, 0, 2] });
@@ -553,6 +624,22 @@ describe("verifyCandidate", () => {
     async function pitVerdict(specs: readonly MutationSpec[]) {
       return verdictOf((await run({ pit: xmlFor(specs) })).result).verdict;
     }
+
+    it("credits a kill only to a method added in this round, not to an older method of the same class", async () => {
+      const previous = javaSource({ members: FIRST_METHOD });
+      const candidate = candidateOf(javaSource({ members: `${FIRST_METHOD}\n\n${SECOND_METHOD}` }), { previousContent: previous });
+      const oldMethodKill = (index: number): MutationSpec => ({ index, status: "KILLED", killingTests: NEW_KILL });
+      const original = originalPhase({ singleMethods: ["secondCase"] });
+      const rest: MutationSpec[] = [{ index: 4, status: "KILLED" }, { index: 5, status: "TIMED_OUT" }];
+      const credited = await run({ candidate, original, pit: xmlFor([oldMethodKill(1), { index: 2, status: "SURVIVED" }, { index: 3, status: "SURVIVED" }, ...rest]) });
+      expect(credited.recorded.calls[0]?.args).toEqual([TEST_CLASS_NAME, "secondCase"]);
+      const refused = verdictOf(credited.result).verdict;
+      expect(refused).toMatchObject({ passed: false, stage: "pit", newlyKilled: [] });
+      expect(refused.reasons.join("\n")).toMatch(/killed only by existing tests, not by a test method added in this round/);
+      const newKill: MutationSpec = { index: 1, status: "KILLED", killingTests: `${TEST_CLASS_FQN}.secondCase()` };
+      const accepted = verdictOf((await run({ candidate, original, pit: xmlFor([newKill, { index: 2, status: "SURVIVED" }, { index: 3, status: "SURVIVED" }, ...rest]) })).result).verdict;
+      expect(accepted).toMatchObject({ passed: true, newlyKilled: [keyOf(1)] });
+    });
 
     it("rejects a survivor that only an old test killed", async () => {
       const verdict = await pitVerdict([
@@ -658,14 +745,35 @@ describe("verifyCandidate", () => {
       const failure: PhaseResult = {
         kind: "infrastructure",
         phase,
-        reason: "timeout",
-        message: "did not finish in time",
+        reason: "docker-error",
+        message: "docker run exited with 125",
         containerName: "c",
         durationMs: 1,
         stderrTail: "",
       };
       const { result } = await run({ [phase]: failure });
-      expect(infrastructureOf(result)).toMatchObject({ stage: phase, reason: "timeout", message: "did not finish in time" });
+      expect(infrastructureOf(result)).toMatchObject({ stage: phase, reason: "docker-error", message: "docker run exited with 125" });
+    });
+
+    it.each([
+      ["original", "timeout", /did not finish within \d+ minutes/],
+      ["suite", "out-of-memory", /ran out of memory \(exit 137\)/],
+      ["pit", "output-too-large", /produced far more output than allowed/],
+      ["pit", "timeout", /same phase passes on the baseline without it/],
+    ] as const)("turns a hang, memory exhaustion or output flood of the %s phase (%s) into a rejection for the Writer", async (phase, reason, pattern) => {
+      const failure: PhaseResult = { kind: "infrastructure", phase, reason, message: "killed", containerName: "c", durationMs: 1, stderrTail: "" };
+      const { result } = await run({ [phase]: failure });
+      const { verdict } = verdictOf(result);
+      expect(verdict).toMatchObject({ passed: false, stage: phase });
+      expect(verdict.reasons).toHaveLength(1);
+      expect(verdict.reasons[0]).toMatch(pattern);
+    });
+
+    it("leaves a docker or output problem of the container as an infrastructure error", async () => {
+      for (const reason of ["docker-missing", "docker-error", "truncated-stream", "malformed-archive", "malformed-output", "job-failed"] as const) {
+        const failure: PhaseResult = { kind: "infrastructure", phase: "suite", reason, message: "x", containerName: "c", durationMs: 1, stderrTail: "" };
+        expect(infrastructureOf((await run({ suite: failure })).result)).toMatchObject({ stage: "suite", reason });
+      }
     });
 
     it("reports a git failure", async () => {
@@ -748,6 +856,17 @@ describe("evaluatePit helpers", () => {
     }
   });
 
+  it("credits a killing test only when it traces to a method added in this round", () => {
+    const cls = "org.x.NewGraveyardTest";
+    const added = new Set(["added"]);
+    for (const name of [`${cls}.added()`, `${cls}.added(${cls})`, `[engine:junit-jupiter]/[class:${cls}]/[method:added()]`, `[engine:junit-jupiter]/[class:${cls}]/[test-template:added(int)]/[test-template-invocation:#1]`]) {
+      expect(isNewMethodKill(name, cls, added)).toBe(true);
+    }
+    for (const name of [`${cls}.older()`, `${cls}`, `${cls}Extra.added()`, `other.Test.added()`, ""]) {
+      expect(isNewMethodKill(name, cls, added)).toBe(false);
+    }
+  });
+
   it("matches test case names to methods, including parameterized ones", () => {
     const plain = { name: "firstCase", parameterized: false, line: 1, text: "", assertionCount: 1 };
     const param = { ...plain, name: "each", parameterized: true };
@@ -762,14 +881,14 @@ describe("evaluatePit helpers", () => {
 
   it("returns outcomes for the cluster and for every change", () => {
     const report = parseMutationsXml(xmlFor(KILLS_CLUSTER)).mutations;
-    const evaluation = evaluatePit({ cluster: CLUSTER, testClass: TEST_CLASS_FQN, baseline: baselineMutations, report });
+    const evaluation = evaluatePit({ cluster: CLUSTER, testClass: TEST_CLASS_FQN, newMethods: ["firstCase", "secondCase"], baseline: baselineMutations, report });
     expect(evaluation.reasons).toEqual([]);
     expect(evaluation.clusterKilled).toEqual([keyOf(1)]);
     expect(evaluation.outcomes.map((o) => o.key).sort()).toEqual([keyOf(1), keyOf(2), keyOf(3)].sort());
   });
 
   it("refuses an empty baseline for the class", () => {
-    const evaluation = evaluatePit({ cluster: CLUSTER, testClass: TEST_CLASS_FQN, baseline: [], report: baselineMutations });
+    const evaluation = evaluatePit({ cluster: CLUSTER, testClass: TEST_CLASS_FQN, newMethods: ["firstCase"], baseline: [], report: baselineMutations });
     expect(evaluation.reasons.join("\n")).toMatch(/holds no mutations/);
   });
 });

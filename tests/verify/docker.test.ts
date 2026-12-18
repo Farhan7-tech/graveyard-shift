@@ -13,8 +13,13 @@ import {
   parseStatusJson,
   runPhase,
   spawnRunner,
+  MIN_MEMORY_MB,
   validatePhaseArguments,
+  VERIFY_CPUS_VARIABLE,
+  VERIFY_MEMORY_VARIABLE,
   verifierConfigEnv,
+  verifierLimits,
+  workTmpfsMb,
   verifierImageHashes,
   verifierImageTag,
   writeTar,
@@ -47,7 +52,7 @@ describe("dockerExecutable", () => {
 
 describe("the docker run command line", () => {
   it("carries exactly the isolation flags, the image and the job", () => {
-    const argv = dockerRunArgv("gs-verify-x", IMAGE, "original", ["FooGraveyardTest"]);
+    const argv = dockerRunArgv("gs-verify-x", IMAGE, "original", ["FooGraveyardTest"], { cpus: 4, memoryMb: 2500 });
     expect(argv).toEqual([
       "run",
       "--name",
@@ -66,6 +71,8 @@ describe("the docker run command line", () => {
       "--pids-limit",
       "512",
       "--memory",
+      "2500m",
+      "--memory-swap",
       "2500m",
       "--cpus",
       "4",
@@ -86,6 +93,53 @@ describe("the docker run command line", () => {
     expect(argv.join(" ")).not.toMatch(/docker\.sock|--volume|-v /);
   });
 
+  it("takes the CPU and memory limits from the environment, with the swap limit equal to the memory limit", () => {
+    const limits = verifierLimits({ [VERIFY_CPUS_VARIABLE]: "1.5", [VERIFY_MEMORY_VARIABLE]: "3000" }, 2);
+    expect(limits).toEqual({ cpus: 1.5, memoryMb: 3000 });
+    const flags = isolationFlags(limits);
+    expect(flags.slice(flags.indexOf("--memory"), flags.indexOf("--memory") + 4)).toEqual(["--memory", "3000m", "--memory-swap", "3000m"]);
+    expect(flags[flags.indexOf("--cpus") + 1]).toBe("1.5");
+  });
+
+  it("defaults to at most 4 CPUs and never more than the host has, with the memory limit unchanged", () => {
+    expect(verifierLimits({}, 2)).toEqual({ cpus: 2, memoryMb: 2500 });
+    expect(verifierLimits({}, 8)).toEqual({ cpus: 4, memoryMb: 2500 });
+    expect(verifierLimits({ [VERIFY_CPUS_VARIABLE]: " ", [VERIFY_MEMORY_VARIABLE]: "" }, 1)).toEqual({ cpus: 1, memoryMb: 2500 });
+    expect(verifierLimits({}).cpus).toBeLessThanOrEqual(4);
+  });
+
+  it.each([
+    [VERIFY_CPUS_VARIABLE, "4"],
+    [VERIFY_CPUS_VARIABLE, "0"],
+    [VERIFY_CPUS_VARIABLE, "0.001"],
+    [VERIFY_CPUS_VARIABLE, "-1"],
+    [VERIFY_CPUS_VARIABLE, "two"],
+    [VERIFY_CPUS_VARIABLE, "1e1"],
+    [VERIFY_MEMORY_VARIABLE, "1535"],
+    [VERIFY_MEMORY_VARIABLE, "2500.5"],
+    [VERIFY_MEMORY_VARIABLE, "2g"],
+    [VERIFY_MEMORY_VARIABLE, "99999999"],
+  ])("refuses %s=%s instead of clamping it", (name, value) => {
+    expect(() => verifierLimits({ [name]: value }, 2)).toThrow(name);
+  });
+
+  it("keeps the tmpfs sizes inside the memory limit, whatever the limit is", () => {
+    expect(workTmpfsMb(2500)).toBe(1500);
+    for (const memoryMb of [MIN_MEMORY_MB, 2000, 2500, 8192]) {
+      const flags = isolationFlags({ cpus: 1, memoryMb });
+      const work = Number(/^\/work:.*size=(\d+)m/.exec(flags.find((f) => f.startsWith("/work:")) ?? "")?.[1]);
+      const tmp = Number(/^\/tmp:.*size=(\d+)m/.exec(flags.find((f) => f.startsWith("/tmp:")) ?? "")?.[1]);
+      expect(work).toBeGreaterThan(0);
+      expect(work + tmp).toBeLessThanOrEqual(memoryMb - 512);
+    }
+  });
+
+  it("puts the configured limits into the command line of a phase", () => {
+    const argv = dockerRunArgv("n", IMAGE, "suite", [], { cpus: 2, memoryMb: 2048 });
+    expect(argv).toContain("2048m");
+    expect(argv[argv.indexOf("--cpus") + 1]).toBe("2");
+  });
+
   it("accepts a tag and refuses anything else as an image", () => {
     expect(dockerRunArgv("n", "graveyard-verifier:0123456789ab", "suite", [])).toContain("graveyard-verifier:0123456789ab");
     for (const bad of ["ubuntu", "--privileged", "sha256:abc", "graveyard-verifier:latest", ""]) {
@@ -104,6 +158,17 @@ describe("the docker run command line", () => {
     expect(() => validatePhaseArguments("pit", ["--help"])).toThrow();
     expect(() => validatePhaseArguments("pit", ["a b"])).toThrow();
     expect(() => validatePhaseArguments("pit", ["a;b"])).toThrow();
+  });
+
+  it("lets the original phase take the new methods to run one by one, and only plain names", () => {
+    expect(() => validatePhaseArguments("original", ["FooGraveyardTest", "a"])).not.toThrow();
+    expect(() => validatePhaseArguments("original", ["FooGraveyardTest", "first_Case,second2"])).not.toThrow();
+    for (const bad of ["", "a,", ",a", "a b", "a;b", "$(id)", "a#b", "1a", "a-b", "a,,b"]) {
+      expect(() => validatePhaseArguments("original", ["FooGraveyardTest", bad])).toThrow();
+    }
+    expect(() => validatePhaseArguments("original", ["FooGraveyardTest", "a", "b"])).toThrow();
+    expect(() => validatePhaseArguments("pit", ["a.B", "a"])).toThrow();
+    expect(() => validatePhaseArguments("suite", ["a"])).toThrow();
   });
 });
 

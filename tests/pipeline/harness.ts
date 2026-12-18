@@ -80,15 +80,15 @@ export const SPECS: readonly Spec[] = [
 ];
 
 const OLD_KILLER = "org.apache.commons.validator.routines.ISBNValidatorTest.old()";
-const NEW_KILLER = `${TEST_CLASS_FQN}.firstCase()`;
+const DEFAULT_KILLER = `${TEST_CLASS_FQN}.firstCase()`;
 
-function xmlOf(kills: readonly number[]): string {
+function xmlOf(kills: readonly number[], newKiller: string = DEFAULT_KILLER): string {
   return reportXml(
     SPECS.map((s) => {
       const killedNow = kills.includes(s.index);
       const status = killedNow ? "KILLED" : s.status;
       let killer = "";
-      if (killedNow) killer = NEW_KILLER;
+      if (killedNow) killer = newKiller;
       else if (s.status === "KILLED") killer = OLD_KILLER;
       return mutationXml({
         status,
@@ -324,6 +324,11 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
         steps.push([`surefire-${i}`, 0]);
         files[`original-${i}/TEST-${TEST_CLASS_FQN}.xml`] = xml;
       }
+      // The job also runs every method the verifier names on its own.
+      (input.args[1] ?? "").split(",").filter((m) => m !== "").forEach((method, i) => {
+        steps.push([`single-${i + 1}`, 0]);
+        files[`single-${i + 1}/TEST-${TEST_CLASS_FQN}.xml`] = surefireXml(TEST_CLASS_FQN, [`${method}()`]);
+      });
       return phaseOf("original", steps, files);
     }
     if (input.phase === "suite") {
@@ -336,7 +341,9 @@ export function makeHarness(root: string, over: Partial<HarnessConfig> = {}): Ha
     }
     const n = (calls.phases["pit"] ?? 1) - 1;
     const kills = cfg.kills[Math.min(n, cfg.kills.length - 1)] ?? [];
-    return phaseOf("pit", [["compile", 0], ["pit", 0]], { "logs/pit.log": "ok\n", "pit/mutations.xml": xmlOf(kills) });
+    // The kill is credited to the newest method of the file, which is always one added in this round.
+    const newest = methods.at(-1) ?? "firstCase()";
+    return phaseOf("pit", [["compile", 0], ["pit", 0]], { "logs/pit.log": "ok\n", "pit/mutations.xml": xmlOf(kills, `${TEST_CLASS_FQN}.${newest}`) });
   };
   const runPhase = (input: RunPhaseInput): Promise<PhaseResult> => Promise.resolve(phaseFor(input));
 

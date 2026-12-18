@@ -31,6 +31,10 @@ function rulesFor(source: string, overrides = {}, base = emptyBase()): string[] 
   return checkCandidate(candidateOf(source, overrides), base).findings.map((f) => f.rule);
 }
 
+/** Built from parts so that this file holds nothing that looks like a SonarQube token. */
+const SONAR_PROJECT_PREFIX = ["sq", "p_"].join("");
+const SONAR_USER_PREFIX = ["sq", "u_"].join("");
+
 function rulesForBody(body: string): string[] {
   return rulesFor(javaSource({ members: methodWith(body) }));
 }
@@ -249,11 +253,11 @@ describe("checkCandidate accepts", () => {
       "        assertEquals(\"a,b\", List.of(\"a\", \"b\").stream().collect(Collectors.joining(\",\")));",
       "    }",
       "",
-      "    private static final int[] DATA = {1, 2, 3};",
+      "    private static final int COUNT = 3;",
       "",
       "    private static void check(String value) {",
       "        assertTrue(!value.isEmpty());",
-      "        assertEquals(3, DATA.length);",
+      "        assertEquals(3, COUNT);",
       "    }",
     ].join("\n");
     expect(rulesFor(javaSource({ imports, members }))).toEqual([]);
@@ -376,32 +380,133 @@ describe("checkCandidate rejects", () => {
   });
 
   it.each([
-    ["an element assignment", "DATA[0] = 5;"],
-    ["an element increment", "DATA[0]++;"],
-    ["a prefix increment", "++DATA[1];"],
-    ["a compound assignment", "DATA[2] += 1;"],
-    ["a reassignment", "DATA = new int[0];"],
-    ["Arrays.fill", "java.util.Arrays.fill(DATA, 0);"],
-    ["a mutating call", "NAMES.add(\"x\");"],
-    ["a clear", "NAMES.clear();"],
-  ])("a static final holder that is modified by %s", (_label, statement) => {
+    ["an array", "private static final int[] DATA = {1, 2, 3};"],
+    ["an array declared C style", "private static final int DATA[] = {1, 2, 3};"],
+    ["a second declarator that is an array", "private static final int ONE = 1, DATA[] = {1};"],
+    ["an array of strings", "private static final String[] WORDS = {\"a\"};"],
+    ["a list", "private static final java.util.List<String> NAMES = new java.util.ArrayList<>();"],
+    ["an immutable list", "private static final java.util.List<String> NAMES = java.util.List.of(\"a\");"],
+    ["a map", "private static final java.util.Map<String, Integer> M = new java.util.HashMap<>();"],
+    ["a StringBuilder", "private static final StringBuilder SB = new StringBuilder();"],
+    ["an AtomicInteger", "private static final java.util.concurrent.atomic.AtomicInteger N = new java.util.concurrent.atomic.AtomicInteger();"],
+    ["a plain Object", "private static final Object LOCK = new Object();"],
+    ["a validator singleton", "private static final org.apache.commons.validator.routines.ISBNValidator V = org.apache.commons.validator.routines.ISBNValidator.getInstance();"],
+    ["a static field of an interface", "interface Shared {\n        java.util.List<String> NAMES = new java.util.ArrayList<>();\n    }"],
+  ])("a static field that is %s is refused, whatever the tests do with it", (_label, member) => {
+    const findings = checkCandidate(candidateOf(javaSource({ members: `    ${member}\n\n${FIRST_METHOD}` })), emptyBase()).findings;
+    expect(findings.filter((f) => f.rule === "static-state")).not.toEqual([]);
+  });
+
+  it.each([
+    ["Collections.addAll on a static list", "java.util.Collections.addAll(NAMES, \"x\");"],
+    ["an alias of a static list", "var s = NAMES;\ns.add(\"x\");"],
+    ["setCharAt on a static builder", "SB.setCharAt(0, 'x');"],
+  ])("closes the gap of %s: the field itself is refused", (_label, statement) => {
     const members = [
-      "    private static final int[] DATA = {1, 2, 3};",
       "    private static final java.util.List<String> NAMES = new java.util.ArrayList<>();",
+      "    private static final StringBuilder SB = new StringBuilder(\"a\");",
       "",
       methodWith(statement),
     ].join("\n");
-    expect(rulesFor(javaSource({ members }))).toContain("static-state");
+    const messages = checkCandidate(candidateOf(javaSource({ members })), emptyBase()).findings.filter((f) => f.rule === "static-state").map((f) => f.message);
+    expect(messages.some((m) => m.includes("NAMES"))).toBe(true);
+    expect(messages.some((m) => m.includes("SB"))).toBe(true);
   });
 
-  it("allows reading a static final array and calling non-mutating methods", () => {
-    const members = [
-      "    private static final int[] DATA = {1, 2, 3};",
-      "    private static final java.util.List<String> NAMES = java.util.List.of(\"a\");",
-      "",
-      methodWith("int first = DATA[0];\nboolean has = NAMES.contains(\"a\");\nassertEquals(3, DATA.length + first - 1 + (has ? 1 : 0));"),
-    ].join("\n");
+  it.each([
+    ["primitives", "private static final int A = 1;\n    private static final long B = 2L;\n    private static final boolean C = true;\n    private static final char D = 'd';\n    private static final double E = 1.5;"],
+    ["a String", "private static final String NAME = \"x\";"],
+    ["boxed primitives", "private static final Integer I = 1;\n    private static final Boolean B = Boolean.TRUE;\n    private static final Character C = 'c';"],
+    ["an enum of the file", "enum Kind { ONE, TWO }\n\n    private static final Kind KIND = Kind.ONE;"],
+    ["several declarators of one kind", "private static final int X = 1, Y = 2;"],
+    ["annotated and modified fields", "@SuppressWarnings(\"unused\") public static final transient int Z = 3;"],
+    ["an instance field", "private java.util.List<String> names = new java.util.ArrayList<>();"],
+    ["an interface constant of an immutable kind", "interface Limits {\n        int MAX = 3;\n        String LABEL = \"x\";\n    }"],
+  ])("a static field of an immutable kind is allowed: %s", (_label, member) => {
+    const members = `    ${member}\n\n${FIRST_METHOD}`;
     expect(rulesFor(javaSource({ members }))).toEqual([]);
+  });
+
+  it("says what a static field may hold", () => {
+    const members = `    private static final java.util.List<String> NAMES = new java.util.ArrayList<>();\n\n${FIRST_METHOD}`;
+    const message = checkCandidate(candidateOf(javaSource({ members })), emptyBase()).findings.find((f) => f.rule === "static-state")?.message ?? "";
+    expect(message).toMatch(/static field NAMES has the type java\.util\.List<String>/);
+    expect(message).toMatch(/a primitive, a String, a boxed primitive or an enum of this file/);
+  });
+
+  it.each([
+    ["@Disabled", "@Test @Disabled"],
+    ["@Disabled written in full", "@Test @org.junit.jupiter.api.Disabled"],
+    ["@Disabled written in full with a reason", "@Test @org.junit.jupiter.api.Disabled(\"later\")"],
+    ["a condition annotation written in full", "@Test @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)"],
+    ["an Enabled condition written in full", "@Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = \"a\", matches = \"b\")"],
+    ["@EnabledOnOs", "@Test @EnabledOnOs(org.junit.jupiter.api.condition.OS.LINUX)"],
+  ])("%s", (_label, annotation) => {
+    expect(rulesFor(javaSource({ members: methodWith("", "firstCase", annotation) }))).toContain("disabled");
+  });
+
+  it("does not mistake a field or a method called Disabled for an annotation", () => {
+    const members = methodWith("boolean Disabled = false;\nassertTrue(!Disabled);");
+    expect(rulesFor(javaSource({ members }))).not.toContain("disabled");
+  });
+
+  it.each([
+    ["System.identityHashCode", "int h = System.identityHashCode(\"a\");", "identity-hash"],
+    ["identityHashCode through a static import", "int h = identityHashCode(\"a\");", "identity-hash"],
+    ["the hash of a new Object", "int h = new Object().hashCode();", "identity-hash"],
+    ["the hash of an Object cast", "Object o = \"a\";\nint h = ((Object) o).hashCode();", "identity-hash"],
+    ["a parallel stream", "long n = java.util.List.of(1, 2).parallelStream().count();", "parallel"],
+    ["parallel() on a stream", "long n = java.util.List.of(1, 2).stream().parallel().count();", "parallel"],
+    ["a parallelStream method reference", "Object f = (java.util.function.Function<java.util.List<String>, Object>) java.util.List::parallelStream;", "parallel"],
+  ])("%s", (_label, body, rule) => {
+    expect(rulesFor(javaSource({ members: methodWith(body) }))).toContain(rule);
+  });
+
+  it("allows hashCode of a value whose hash is defined, and a variable named parallel", () => {
+    const body = "String s = \"a\";\nint parallel = s.hashCode();\nassertEquals(97, parallel);";
+    expect(rulesFor(javaSource({ members: methodWith(body) }))).toEqual([]);
+  });
+
+  it.each([
+    ["a GitHub token", "String t = \"ghp_abcdefghijklmnop12345678\";"],
+    ["a fine-grained GitHub token", "String t = \"github_pat_11ABCDEFG0abcdefghijkl_mnop\";"],
+    ["an Anthropic key", "String t = \"sk-ant-api03-abcdefgh12345678\";"],
+    ["a SonarQube project token", `String t = "${SONAR_PROJECT_PREFIX}0123456789abcdefghijklmnopqrstuv";`],
+    ["a SonarQube user token", `String t = "${SONAR_USER_PREFIX}0123456789abcdefghijklmnopqrstuv";`],
+    ["an AWS access key", "String t = \"AKIAIOSFODNN7EXAMPLE\";"],
+    ["a long high-entropy literal", "String t = \"Zk3rT9qLw2Xv8NbYc5HdFj7MgP4sQe1UaR6o\";"],
+    ["a token in a text block", "String t = \"\"\"\n            word Zk3rT9qLw2Xv8NbYc5HdFj7MgP4sQe1UaR6o\n            \"\"\";"],
+  ])("refuses a secret: %s", (_label, statement) => {
+    const findings = checkCandidate(candidateOf(javaSource({ members: methodWith(statement) })), emptyBase()).findings;
+    const secret = findings.filter((f) => f.rule === "secret");
+    expect(secret).not.toEqual([]);
+    expect(JSON.stringify(findings)).not.toMatch(/Zk3rT9|abcdefghijklmnop|0123456789abcdef|AKIAIOSF|ABCDEFG0|api03/);
+  });
+
+  it("finds a token in a comment and in a file that cannot be parsed", () => {
+    const inComment = javaSource({ members: `    // token ghp_abcdefghijklmnop12345678\n${FIRST_METHOD}` });
+    expect(rulesFor(inComment)).toContain("secret");
+    expect(rulesFor("ghp_abcdefghijklmnop12345678 {{{", {}, emptyBase())).toContain("secret");
+  });
+
+  it("does not mistake ordinary test data for a secret", () => {
+    const body = [
+      "String sha = \"da39a3ee5e6b4b0d3255bfef95601890afd80709\";",
+      "String digits = \"12345678901234567890123456789012345\";",
+      "String letters = \"abcdefghijklmnopqrstuvwxyzabcdefghijklmnop\";",
+      "String repeated = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1\";",
+      "String sentence = \"this is an ordinary sentence of more than thirty-two characters 12\";",
+      "String path = \"src/test/java/org/apache/commons/validator/routines/Foo.java\";",
+      "String short1 = \"AKIA\";",
+      "assertEquals(sha.length(), 40);",
+    ].join("\n");
+    expect(rulesFor(javaSource({ members: methodWith(body) }))).toEqual([]);
+  });
+
+  it("refuses a test method whose name the verifier could not pass to Maven", () => {
+    const members = [FIRST_METHOD, "", methodWith("", "caf\u00e9Case")].join("\n");
+    expect(rulesFor(javaSource({ members }))).toContain("test-method-name");
+    expect(rulesFor(javaSource({ members: `${FIRST_METHOD}\n\n${SECOND_METHOD}` }))).not.toContain("test-method-name");
   });
 
   it("a unicode escape, even one that would form a comment", () => {

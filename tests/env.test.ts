@@ -5,7 +5,7 @@ import { redactDeep, redactSecrets, tirionChildEnv } from "../src/env.js";
 const alnum = (n: number): string => "A1b2C3d4E5".repeat(Math.ceil(n / 10)).slice(0, n);
 
 describe("tirionChildEnv", () => {
-  it("removes ANTHROPIC_BASE_URL and keeps everything else", () => {
+  it("drops ANTHROPIC_BASE_URL and keeps the allowlisted variables", () => {
     const source: NodeJS.ProcessEnv = {
       ANTHROPIC_BASE_URL: "https://api.anthropic.com/",
       PATH: "/bin",
@@ -14,33 +14,54 @@ describe("tirionChildEnv", () => {
     expect(tirionChildEnv(source)).toEqual({ PATH: "/bin", HOME: "/home/x" });
   });
 
-  it("matches the key case-insensitively", () => {
+  it("keeps what Tirion needs on Windows and on POSIX, and its own TIRION_ variables", () => {
     const source: NodeJS.ProcessEnv = {
-      Anthropic_Base_Url: "x",
-      anthropic_base_url: "y",
-      KEEP: "1",
-    };
-    expect(tirionChildEnv(source)).toEqual({ KEEP: "1" });
-  });
-
-  it("does not remove similarly named variables", () => {
-    const source: NodeJS.ProcessEnv = {
-      ANTHROPIC_API_KEY: "placeholder",
-      ANTHROPIC_BASE_URL_OTHER: "z",
+      PATH: "p",
+      HOME: "h",
+      USERPROFILE: "u",
+      APPDATA: "a",
+      LOCALAPPDATA: "l",
+      TEMP: "t",
+      TMP: "t2",
+      TMPDIR: "t3",
+      LANG: "C.UTF-8",
+      SYSTEMROOT: "C:\\Windows",
+      COMSPEC: "cmd.exe",
+      TIRION_SETTINGS_PATH: "s",
+      TIRION_CREDENTIAL_0123: "credential",
     };
     expect(tirionChildEnv(source)).toEqual(source);
   });
 
+  it.each(["GITHUB_TOKEN", "GH_TOKEN", "SONAR_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "NPM_TOKEN", "GRAVEYARD_TIRION", "SSH_AUTH_SOCK", "ANTHROPIC_BASE_URL_OTHER", "KEEP"])(
+    "never passes %s on",
+    (name) => {
+      expect(tirionChildEnv({ PATH: "/bin", [name]: "value" })).toEqual({ PATH: "/bin" });
+    },
+  );
+
+  it("matches the key case-insensitively", () => {
+    const source: NodeJS.ProcessEnv = {
+      Path: "x",
+      SystemRoot: "y",
+      tirion_home: "z",
+      Anthropic_Base_Url: "x",
+      anthropic_base_url: "y",
+      Github_Token: "t",
+    };
+    expect(tirionChildEnv(source)).toEqual({ Path: "x", SystemRoot: "y", tirion_home: "z" });
+  });
+
   it("never mutates the source", () => {
-    const source: NodeJS.ProcessEnv = { ANTHROPIC_BASE_URL: "x", A: "1" };
+    const source: NodeJS.ProcessEnv = { ANTHROPIC_BASE_URL: "x", A: "1", PATH: "p" };
     const copy = tirionChildEnv(source);
-    expect(source).toEqual({ ANTHROPIC_BASE_URL: "x", A: "1" });
+    expect(source).toEqual({ ANTHROPIC_BASE_URL: "x", A: "1", PATH: "p" });
     expect(copy).not.toBe(source);
   });
 
-  it("preserves undefined values as-is", () => {
-    const source: NodeJS.ProcessEnv = { A: undefined };
-    expect(Object.keys(tirionChildEnv(source))).toEqual(["A"]);
+  it("drops variables whose value is undefined", () => {
+    const source: NodeJS.ProcessEnv = { PATH: undefined, HOME: "h" };
+    expect(Object.keys(tirionChildEnv(source))).toEqual(["HOME"]);
   });
 
   it("defaults to process.env without mutating it", () => {

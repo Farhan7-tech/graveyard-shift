@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { redactSecrets } from "../env.js";
 import { writeFileAtomic } from "../fs/atomic.js";
@@ -430,16 +431,26 @@ export const CONTAINER_USER = "10001";
 export const JOB_SCRIPT = "/opt/verifier/job.sh";
 
 const CLASS_NAME = /^[A-Za-z_]\w*$/;
+const METHOD_LIST = /^[A-Za-z_]\w*(,[A-Za-z_]\w*)*$/;
 const CLASS_PATTERN_LIST = /^[A-Za-z0-9_.$*]+(,[A-Za-z0-9_.$*]+)*$/;
 const IMAGE_REFERENCE = /^(?:sha256:[0-9a-f]{64}|graveyard-verifier:[0-9a-f]{12})$/;
 
+/** The `original` phase takes a class and, optionally, the new methods to run one by one; `pit` takes class patterns. */
+function argumentCounts(phase: PhaseName): { min: number; max: number } {
+  if (phase === "original") {
+    return { min: 1, max: 2 };
+  }
+  return phase === "pit" ? { min: 1, max: 1 } : { min: 0, max: 0 };
+}
+
 /** Throws for arguments the job script would not accept. This is a caller bug, not an infrastructure failure. */
 export function validatePhaseArguments(phase: PhaseName, args: readonly string[]): void {
-  const expected = phase === "original" || phase === "pit" ? 1 : 0;
-  if (args.length !== expected) {
+  const { min, max } = argumentCounts(phase);
+  if (args.length < min || args.length > max) {
+    const expected = min === max ? String(min) : `${min} to ${max}`;
     throw new Error(`phase ${phase} takes ${expected} argument(s), got ${args.length}`);
   }
-  const [value] = args;
+  const [value, methods] = args;
   if (value === undefined) {
     return;
   }
@@ -447,10 +458,75 @@ export function validatePhaseArguments(phase: PhaseName, args: readonly string[]
   if (!pattern.test(value)) {
     throw new Error(`phase ${phase} argument ${JSON.stringify(value)} is not a plain class name or class pattern`);
   }
+  if (methods !== undefined && !METHOD_LIST.test(methods)) {
+    throw new Error(`phase ${phase} argument ${JSON.stringify(methods)} is not a comma separated list of plain method names`);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Resource limits
+// ---------------------------------------------------------------------------------------------
+
+export const VERIFY_CPUS_VARIABLE = "GRAVEYARD_VERIFY_CPUS";
+export const VERIFY_MEMORY_VARIABLE = "GRAVEYARD_VERIFY_MEMORY_MB";
+export const DEFAULT_MEMORY_MB = 2500;
+/** Below this the /work tmpfs and the JVMs no longer fit next to each other. */
+export const MIN_MEMORY_MB = 1536;
+export const MAX_MEMORY_MB = 1_048_576;
+const DEFAULT_MAX_CPUS = 4;
+const MIN_CPUS = 0.01;
+const WORK_TMPFS_MAX_MB = 1500;
+const TMP_TMPFS_MB = 64;
+/** The share of the memory limit the /work tmpfs may take; the rest is for the JVMs. */
+const WORK_TMPFS_SHARE = 0.6;
+
+export interface VerifierLimits {
+  /** CPUs the container may use; Docker refuses a value above the host's CPU count. */
+  readonly cpus: number;
+  readonly memoryMb: number;
+}
+
+function configured(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const value = env[name]?.trim();
+  return value === undefined || value === "" ? undefined : value;
+}
+
+function parseCpus(text: string, available: number): number {
+  const cpus = /^\d{1,3}(?:\.\d{1,2})?$/.test(text) ? Number(text) : Number.NaN;
+  if (!(cpus >= MIN_CPUS && cpus <= available)) {
+    throw new Error(`${VERIFY_CPUS_VARIABLE} must be a number from ${MIN_CPUS} to ${available} (the CPUs of this host), got ${JSON.stringify(text)}`);
+  }
+  return cpus;
+}
+
+function parseMemoryMb(text: string): number {
+  const memory = /^\d{1,7}$/.test(text) ? Number(text) : Number.NaN;
+  if (!(memory >= MIN_MEMORY_MB && memory <= MAX_MEMORY_MB)) {
+    throw new Error(`${VERIFY_MEMORY_VARIABLE} must be a whole number of MiB from ${MIN_MEMORY_MB} to ${MAX_MEMORY_MB}, got ${JSON.stringify(text)}`);
+  }
+  return memory;
+}
+
+/**
+ * The container's CPU and memory limits: GRAVEYARD_VERIFY_CPUS (default: the host's CPUs, at most 4) and
+ * GRAVEYARD_VERIFY_MEMORY_MB (default 2500). A malformed or out-of-range value throws; nothing is silently clamped.
+ */
+export function verifierLimits(env: NodeJS.ProcessEnv = process.env, availableCpus: number = availableParallelism()): VerifierLimits {
+  const cpusText = configured(env, VERIFY_CPUS_VARIABLE);
+  const memoryText = configured(env, VERIFY_MEMORY_VARIABLE);
+  return {
+    cpus: cpusText === undefined ? Math.min(DEFAULT_MAX_CPUS, availableCpus) : parseCpus(cpusText, availableCpus),
+    memoryMb: memoryText === undefined ? DEFAULT_MEMORY_MB : parseMemoryMb(memoryText),
+  };
+}
+
+/** Size of the /work tmpfs: at most 1500 MiB and at most 60% of the memory limit, which tmpfs pages count against. */
+export function workTmpfsMb(memoryMb: number): number {
+  return Math.min(WORK_TMPFS_MAX_MB, Math.floor(memoryMb * WORK_TMPFS_SHARE));
 }
 
 /** Every `docker run` flag that confines the job, in the order they are passed. */
-export function isolationFlags(): string[] {
+export function isolationFlags(limits: VerifierLimits = verifierLimits()): string[] {
   return [
     "--rm",
     "-i",
@@ -466,26 +542,34 @@ export function isolationFlags(): string[] {
     "--pids-limit",
     "512",
     "--memory",
-    "2500m",
+    `${limits.memoryMb}m`,
+    "--memory-swap",
+    `${limits.memoryMb}m`,
     "--cpus",
-    "4",
+    String(limits.cpus),
     "--user",
     CONTAINER_USER,
     "--tmpfs",
-    `/work:rw,exec,size=1500m,uid=${CONTAINER_USER},mode=0700`,
+    `/work:rw,exec,size=${workTmpfsMb(limits.memoryMb)}m,uid=${CONTAINER_USER},mode=0700`,
     "--tmpfs",
-    "/tmp:rw,exec,size=64m",
+    `/tmp:rw,exec,size=${TMP_TMPFS_MB}m`,
     "-e",
     "HOME=/work/tmp",
   ];
 }
 
-export function dockerRunArgv(containerName: string, imageId: string, phase: PhaseName, args: readonly string[]): string[] {
+export function dockerRunArgv(
+  containerName: string,
+  imageId: string,
+  phase: PhaseName,
+  args: readonly string[],
+  limits: VerifierLimits = verifierLimits(),
+): string[] {
   if (!IMAGE_REFERENCE.test(imageId)) {
     throw new Error("image must be a sha256 image id or a graveyard-verifier:<12 hex> tag");
   }
   validatePhaseArguments(phase, args);
-  return ["run", "--name", containerName, ...isolationFlags(), imageId, JOB_SCRIPT, phase, ...args];
+  return ["run", "--name", containerName, ...isolationFlags(limits), imageId, JOB_SCRIPT, phase, ...args];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -670,6 +754,8 @@ export interface DockerDeps {
   readonly maxStdoutBytes: number;
   readonly maxStderrBytes: number;
   readonly limits: TarLimits;
+  /** CPU and memory limits of the container; read for every run so a bad setting is reported where it is used. */
+  readonly resources: () => VerifierLimits;
 }
 
 export function defaultDockerDeps(): DockerDeps {
@@ -680,6 +766,7 @@ export function defaultDockerDeps(): DockerDeps {
     maxStdoutBytes: 256 * 1024 * 1024,
     maxStderrBytes: 64 * 1024,
     limits: OUTPUT_TAR_LIMITS,
+    resources: () => verifierLimits(),
   };
 }
 
@@ -869,7 +956,7 @@ function readOutput(
  */
 export async function runPhase(input: RunPhaseInput, deps: DockerDeps = defaultDockerDeps()): Promise<PhaseResult> {
   const containerName = `gs-verify-${input.phase}-${deps.uniqueSuffix()}`;
-  const argv = dockerRunArgv(containerName, input.imageId, input.phase, input.args);
+  const argv = dockerRunArgv(containerName, input.imageId, input.phase, input.args, deps.resources());
   let executable: string;
   try {
     executable = deps.executable();

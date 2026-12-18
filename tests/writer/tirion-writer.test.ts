@@ -7,7 +7,10 @@ import {
   buildPrompt,
   buildSettingsToml,
   extractSettingsSections,
+  permissionsToml,
+  readDenyRules,
   sanitizeToolEvent,
+  SENSITIVE_READS,
   SettingsError,
   testClassNameFor,
   testPathFor,
@@ -140,7 +143,15 @@ function inputFor(runner: TirionRunner, extra: Partial<WriteTestInput> = {}): Wr
     runner,
     tirionPath: "C:\\fake\\tirion.exe",
     userSettingsPath: join(root, "user-settings.toml"),
-    env: { PATH: "x", ANTHROPIC_BASE_URL: "https://api.anthropic.com/", ANTHROPIC_API_KEY: "kept" },
+    env: {
+      PATH: "x",
+      HOME: "/home/x",
+      TIRION_CREDENTIAL_TEST: "credential",
+      ANTHROPIC_BASE_URL: "https://api.anthropic.com/",
+      ANTHROPIC_API_KEY: "dropped",
+      GITHUB_TOKEN: "dropped",
+      SONAR_TOKEN: "dropped",
+    },
     ...extra,
   };
 }
@@ -201,9 +212,13 @@ describe("writeTest: success", () => {
     expect(args[args.indexOf("--max-model-requests") + 1]).toBe("7");
     expect(args[args.indexOf("--prompt") + 1]).toBe(`@${join(input.attemptDir, "prompt.md")}`);
     expect(spec.cwd).toBe(join(input.attemptDir, "checkout"));
-    expect(spec.env["ANTHROPIC_BASE_URL"]).toBeUndefined();
-    expect(spec.env["ANTHROPIC_API_KEY"]).toBe("kept");
-    expect(spec.env["TIRION_SETTINGS_PATH"]).toBe(join(input.attemptDir, "tirion-settings.toml"));
+    // Only the allowlisted environment reaches Tirion: its home and path, its own credential, never anyone else's.
+    expect(spec.env).toEqual({
+      PATH: "x",
+      HOME: "/home/x",
+      TIRION_CREDENTIAL_TEST: "credential",
+      TIRION_SETTINGS_PATH: join(input.attemptDir, "tirion-settings.toml"),
+    });
     expect(spec.timeoutMs).toBeGreaterThan(321_000);
   });
 
@@ -220,8 +235,23 @@ describe("writeTest: success", () => {
     expect(settings).not.toContain('allow = ["Bash(*)"]');
     expect(settings).toContain('[permissions]\naccess = "manual"');
     expect(settings).toContain(`allow = ["Edit(${TEST_PATH})"]`);
-    expect(settings).toContain('deny = ["Bash(*)", "Edit(src/main/**)", "Edit(pom.xml)", "Net(*)", "WebFetch(*)"]');
+    expect(settings).toContain('deny = ["Bash(*)", "Edit(src/main/**)", "Edit(pom.xml)", "Net(*)", "WebFetch(*)", ');
     expect(settings.match(/^access =/gm)).toHaveLength(1);
+  });
+
+  it("denies reads of credential locations, Tirion's own configuration and the run's settings file", async () => {
+    const f = fake((spec) => createTest(spec));
+    const input = inputFor(f.runner);
+    await writeTest(input);
+    const settings = readFileSync(join(input.attemptDir, "tirion-settings.toml"), "utf8");
+    const deny = /^deny = \[(.*)\]$/m.exec(settings)?.[1] ?? "";
+    for (const rule of ["Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.gnupg/**)", "Read(~/.config/**)", "Read(~/.git-credentials)"]) {
+      expect(deny).toContain(`"${rule}"`);
+    }
+    expect(deny).toContain(`"Read(${root.replaceAll("\\", "/")}/**)"`);
+    expect(deny).toContain(`"Read(${join(input.attemptDir, "tirion-settings.toml").replaceAll("\\", "/")})"`);
+    // The checkout itself stays readable: no rule covers the attempt directory as a whole.
+    expect(deny).not.toContain(`Read(${input.attemptDir.replaceAll("\\", "/")}/**)`);
   });
 
   it("places the previous content before the run and requires a real change", async () => {
@@ -427,6 +457,15 @@ describe("pure helpers", () => {
     expect(out).not.toContain("[tui]");
     expect(out).not.toContain("access");
     expect(() => extractSettingsSections("[roles]\nbuild = \"x\"\n")).toThrow(SettingsError);
+  });
+
+  it("writes Read deny rules only for paths that make a plain rule", () => {
+    const toml = permissionsToml(TEST_PATH, ["C:\\Users\\a b\\AppData\\Tirion\\config\\", "/x/file.toml", "/weird/(dir)/", "/glob/*/", "/q\"uote", "/", ""]);
+    expect(toml).toContain('"Read(C:/Users/a b/AppData/Tirion/config/**)"');
+    expect(toml).toContain('"Read(/x/file.toml)"');
+    expect(toml).not.toMatch(/weird|glob|uote/);
+    expect(toml).not.toContain('"Read(/**)"');
+    expect(readDenyRules()).toEqual(SENSITIVE_READS.map((p) => `Read(${p})`));
   });
 
   it("refuses a test path that is not plain", () => {

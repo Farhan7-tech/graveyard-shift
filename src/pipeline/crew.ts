@@ -18,7 +18,7 @@ import { createGitSource, type VerifierGit } from "../verify/verifier.js";
 import type { SourceDoc } from "../contracts.js";
 import { LEDGER_FILE, runCampaign, type CampaignItem, type CampaignSummary } from "../workflow/coordinator.js";
 import { parseHold, type HoldAction, type HoldSpec } from "../workflow/hold.js";
-import type { TirionRunner } from "../writer/tirion-writer.js";
+import { WRITER_ROUND_RESERVE_USD, type TirionRunner } from "../writer/tirion-writer.js";
 import { FRESH_BASELINE, readBaselineFile, runFreshBaseline } from "./baseline-step.js";
 import { loadFixedInputs, resolveBaselineTestCount, type FixedInputs } from "./config.js";
 import type { ClusterPayload, CrewDeps, CrewSettings, ProviderPair } from "./context.js";
@@ -91,7 +91,7 @@ function isAlive(pid: number): boolean {
 
 export const DEFAULT_TRIAGE_CALL_USD = 0.25;
 export const DEFAULT_AUDIT_CALL_USD = 0.75;
-export const DEFAULT_WRITER_ROUND_USD = 0.75;
+export const DEFAULT_WRITER_ROUND_USD = WRITER_ROUND_RESERVE_USD;
 
 /**
  * Worst case of one item: every Triager call up to the call ceiling at its own cap, the Auditor's one call at its cap,

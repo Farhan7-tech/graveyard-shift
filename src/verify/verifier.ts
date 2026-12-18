@@ -29,6 +29,7 @@ import { shortId } from "../pit/identity.js";
 import { parseMutationsXml, PitParseError, type PitMutation } from "../pit/parse.js";
 import { gitExecutable } from "../tools/executables.js";
 import { checkCandidate, type BaseTreeView, type PolicyReport, type TestMethodInfo } from "./candidate-policy.js";
+import { killingMethodName } from "./killing-test.js";
 import {
   fileOf,
   filesUnder,
@@ -133,6 +134,20 @@ class InfrastructureError extends Error {
   ) {
     super(message);
     this.name = "InfrastructureError";
+  }
+}
+
+/**
+ * A phase that hung, ran out of memory or flooded its output. The same phase passes on the baseline without the new
+ * test, so the new test is the cause: this is a rejection with feedback for the Writer, not an infrastructure error.
+ */
+class PhaseRejection extends Error {
+  constructor(
+    readonly stage: VerifyStage,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PhaseRejection";
   }
 }
 
@@ -416,11 +431,28 @@ export function diagnosticExcerpt(result: PhaseCompleted, path: string, testClas
 
 export const ORIGINAL_RUNS = 3;
 
+/** Extra time the original phase gets for each method it also runs on its own. */
+export const SINGLE_RUN_ALLOWANCE_MS = 2 * 60 * 1000;
+
 export interface OriginalExpectation {
   /** Fully qualified name of the new test class. */
   readonly testClass: string;
   /** Test methods that were not in the previously accepted file. */
   readonly newMethods: readonly TestMethodInfo[];
+  /** The new methods, one per name, in the order the job runs them alone (`single-1`, `single-2`, ...). */
+  readonly singleMethods: readonly TestMethodInfo[];
+}
+
+/** The new methods the original phase runs on their own: one per name, in source order. */
+export function singleRunMethods(newMethods: readonly TestMethodInfo[]): TestMethodInfo[] {
+  const seen = new Set<string>();
+  return newMethods.filter((method) => {
+    if (seen.has(method.name)) {
+      return false;
+    }
+    seen.add(method.name);
+    return true;
+  });
 }
 
 export interface OriginalEvaluation {
@@ -513,7 +545,47 @@ function crossRunReasons(runs: readonly TestRun[], expectation: OriginalExpectat
   return reasons;
 }
 
-/** Judges the compile step and the three surefire runs. Any deviation is a reason; no reasons means a pass. */
+/** Judges one new method run alone (`single-<index>`): it must pass without any other test of the class. */
+function readSingle(result: PhaseCompleted, index: number, method: TestMethodInfo, testClass: string): string[] {
+  const where = `method ${method.name} run on its own`;
+  const step = stepOf(result, `single-${index}`);
+  if (step === undefined) {
+    return [`${where}: the run never happened`];
+  }
+  const expectedPath = `single-${index}/TEST-${testClass}.xml`;
+  const mine = reportFiles(result, `single-${index}`).find((r) => r.path === expectedPath);
+  if (mine === undefined) {
+    const log = diagnosticExcerpt(result, `logs/single-${index}.log`, testClass);
+    return [`${where}: no surefire report for ${testClass} (maven exit ${step.exitCode}):\n${log}`];
+  }
+  const { report } = mine;
+  const reasons: string[] = [];
+  if (report.tests === 0) {
+    reasons.push(`${where}: no test ran`);
+  }
+  const strangers = report.cases.filter((c) => !caseBelongsTo(method, c.name));
+  if (strangers.length > 0) {
+    reasons.push(`${where}: other tests ran as well: ${strangers.slice(0, 5).map((c) => c.name).join(", ")}`);
+  }
+  if (report.failures + report.errors > 0) {
+    reasons.push(
+      `${where}: it fails when it is the only test that runs, so it depends on another test or on shared state: ${describeProblems(report.cases)}`,
+    );
+  }
+  if (report.skipped > 0) {
+    reasons.push(`${where}: ${report.skipped} test(s) were skipped`);
+  }
+  if (step.exitCode !== 0 && reasons.length === 0) {
+    reasons.push(`${where}: maven exited with ${step.exitCode} although the report is clean`);
+  }
+  return reasons;
+}
+
+function singleRunReasons(result: PhaseCompleted, expectation: OriginalExpectation): string[] {
+  return expectation.singleMethods.flatMap((method, i) => readSingle(result, i + 1, method, expectation.testClass));
+}
+
+/** Judges the compile step, the three surefire runs and the single-method runs. Any deviation is a reason; no reasons means a pass. */
 export function evaluateOriginal(result: PhaseCompleted, expectation: OriginalExpectation): OriginalEvaluation {
   const compile = stepOf(result, "compile");
   if (compile?.exitCode !== 0) {
@@ -531,6 +603,10 @@ export function evaluateOriginal(result: PhaseCompleted, expectation: OriginalEx
   }
   if (runs.length === ORIGINAL_RUNS) {
     reasons.push(...crossRunReasons(runs, expectation));
+  }
+  // The single runs only happen, and only matter, when the three normal runs are clean.
+  if (reasons.length === 0) {
+    reasons.push(...singleRunReasons(result, expectation));
   }
   return { runs, reasons };
 }
@@ -606,6 +682,8 @@ export interface PitExpectation {
   readonly cluster: Cluster;
   /** Fully qualified name of the new test class. */
   readonly testClass: string;
+  /** Names of the test methods added in this round; only they can earn a kill. */
+  readonly newMethods: readonly string[];
   readonly baseline: readonly PitMutation[];
   readonly report: readonly PitMutation[];
 }
@@ -647,10 +725,22 @@ function keySetProblems(baseline: ReadonlyMap<string, PitMutation>, report: Read
   return reasons;
 }
 
-/** A kill counts only for a baseline survivor that is now exactly KILLED by a method of the new test class. */
-function isNewKill(before: PitMutation, after: PitMutation, testClass: string): boolean {
+/**
+ * Whether a PIT killing-test name is one of the methods added in this round. A method of the class that was accepted
+ * earlier does not count, and neither does a name that cannot be traced to a method: nothing is credited on a guess.
+ */
+export function isNewMethodKill(testName: string, testClass: string, newMethods: ReadonlySet<string>): boolean {
+  if (!isNewTestName(testName, testClass)) {
+    return false;
+  }
+  const method = killingMethodName(testName, testClass);
+  return method !== null && newMethods.has(method);
+}
+
+/** A kill counts only for a baseline survivor that is now exactly KILLED by a method added in this round. */
+function isNewKill(before: PitMutation, after: PitMutation, testClass: string, newMethods: ReadonlySet<string>): boolean {
   const survivor = before.status === "SURVIVED" || before.status === "NO_COVERAGE";
-  return survivor && after.status === "KILLED" && after.killingTests.some((t) => isNewTestName(t, testClass));
+  return survivor && after.status === "KILLED" && after.killingTests.some((t) => isNewMethodKill(t, testClass, newMethods));
 }
 
 function describeMutation(m: PitMutation): string {
@@ -670,11 +760,12 @@ function regressionReasons(regressions: readonly string[], unfinished: readonly 
 
 /**
  * Compares a PIT report with the baseline for one class. A kill counts only when the baseline status was
- * SURVIVED or NO_COVERAGE, the new status is exactly KILLED and a killing test belongs to the new test class.
+ * SURVIVED or NO_COVERAGE, the new status is exactly KILLED and a killing test is a method added in this round.
  * A formerly KILLED mutation that is no longer KILLED, or any key mismatch, fails the whole evaluation.
  */
 export function evaluatePit(input: PitExpectation): PitEvaluation {
   const { cluster, testClass } = input;
+  const newMethods = new Set(input.newMethods);
   const baseline = new Map(input.baseline.filter((m) => m.mutatedClass === cluster.className).map((m) => [m.key, m] as const));
   const report = new Map(input.report.map((m) => [m.key, m] as const));
   const reasons: string[] = [];
@@ -692,7 +783,7 @@ export function evaluatePit(input: PitExpectation): PitEvaluation {
     if (after === undefined) {
       continue;
     }
-    const killedByNew = isNewKill(before, after, testClass);
+    const killedByNew = isNewKill(before, after, testClass, newMethods);
     if (killedByNew) {
       newlyKilled.push(key);
     }
@@ -709,19 +800,24 @@ export function evaluatePit(input: PitExpectation): PitEvaluation {
   reasons.push(...regressionReasons(regressions, unfinished));
   const clusterKilled = newlyKilled.filter((k) => clusterKeys.has(k));
   if (clusterKilled.length === 0) {
-    reasons.push(...unkilledClusterReasons(cluster, report, testClass));
+    reasons.push(...unkilledClusterReasons(cluster, report, testClass, newMethods));
   }
   return { reasons, outcomes, newlyKilled, clusterKilled };
 }
 
-function unkilledClusterReasons(cluster: Cluster, report: ReadonlyMap<string, PitMutation>, testClass: string): string[] {
+function unkilledClusterReasons(
+  cluster: Cluster,
+  report: ReadonlyMap<string, PitMutation>,
+  testClass: string,
+  newMethods: ReadonlySet<string>,
+): string[] {
   const lines = cluster.mutations.map((m) => {
     const after = report.get(m.key);
     if (after === undefined) {
       return `${shortId(m.key)}: not in the report`;
     }
-    const oldOnly = after.status === "KILLED" && !after.killingTests.some((t) => isNewTestName(t, testClass));
-    const note = oldOnly ? " (killed only by existing tests, not by the new test)" : "";
+    const oldOnly = after.status === "KILLED" && !after.killingTests.some((t) => isNewMethodKill(t, testClass, newMethods));
+    const note = oldOnly ? " (killed only by existing tests, not by a test method added in this round)" : "";
     return `${shortId(m.key)} (line ${m.line}): ${after.status}${note}`;
   });
   return [`the new test kills none of the cluster's mutations: ${lines.join("; ")}`];
@@ -814,7 +910,7 @@ function addArtifact(ctx: Context, path: string, data: Uint8Array): void {
   ctx.artifacts.push({ name: path, path, sha256: createHash("sha256").update(data).digest("hex") });
 }
 
-const ARTIFACT_PATH = /^(?:status\.json|logs\/[^/]+|pit\/mutations\.xml|original-\d\/TEST-[^/]+\.xml)$/;
+const ARTIFACT_PATH = /^(?:status\.json|logs\/[^/]+|pit\/mutations\.xml|(?:original|single)-\d+\/TEST-[^/]+\.xml)$/;
 
 function addPhaseArtifacts(ctx: Context, phase: PhaseName, result: PhaseCompleted): void {
   for (const file of result.files) {
@@ -957,9 +1053,10 @@ async function runStagePhase(
   stage: Exclude<VerifyStage, "policy" | "complete">,
   args: readonly string[],
   tar: Uint8Array,
+  extraMs = 0,
 ): Promise<PhaseCompleted> {
   const key = STAGE_KEYS[stage];
-  const timeoutMs = ctx.timeouts[key];
+  const timeoutMs = ctx.timeouts[key] + extraMs;
   const result = await timed(ctx, key, () =>
     ctx.deps.runPhase({
       phase: stage,
@@ -971,17 +1068,34 @@ async function runStagePhase(
     }),
   );
   if (result.kind === "infrastructure") {
-    throw new InfrastructureError(stage, result.reason, result.message);
+    throw failureOfPhase(stage, result.reason, result.message, timeoutMs);
   }
   addPhaseArtifacts(ctx, stage, result);
   return result;
 }
 
+const CANDIDATE_CAUSED: Readonly<Partial<Record<InfrastructureReason, (timeoutMs: number) => string>>> = {
+  timeout: (timeoutMs) => `did not finish within ${Math.round(timeoutMs / 60_000)} minutes and was killed (an endless loop, a deadlock or far too much work)`,
+  "out-of-memory": () => "was killed because it ran out of memory (exit 137): a test must not build huge inputs or keep growing data",
+  "output-too-large": () => "produced far more output than allowed: a test must not print in a loop",
+};
+
+/** A rejection for the Writer when the candidate hung, exhausted memory or flooded the output; otherwise an infrastructure error. */
+function failureOfPhase(stage: VerifyStage, reason: InfrastructureReason, message: string, timeoutMs: number): Error {
+  const describe = CANDIDATE_CAUSED[reason];
+  if (describe === undefined) {
+    return new InfrastructureError(stage, reason, message);
+  }
+  return new PhaseRejection(stage, `the ${stage} phase with this test ${describe(timeoutMs)}; the same phase passes on the baseline without it, so remove or fix the test that causes this`);
+}
+
 async function originalStage(ctx: Context, tar: Uint8Array, report: PolicyReport): Promise<VerdictResult | null> {
   const testClass = report.testClass ?? "";
-  const result = await runStagePhase(ctx, "original", [ctx.input.candidate.testClassName], tar);
+  const singleMethods = singleRunMethods(report.newTestMethods);
+  const args = [ctx.input.candidate.testClassName, singleMethods.map((m) => m.name).join(",")].filter((a) => a !== "");
+  const result = await runStagePhase(ctx, "original", args, tar, singleMethods.length * SINGLE_RUN_ALLOWANCE_MS);
   const evaluation = guardOutput("original", () =>
-    evaluateOriginal(result, { testClass, newMethods: report.newTestMethods }),
+    evaluateOriginal(result, { testClass, newMethods: report.newTestMethods, singleMethods }),
   );
   ctx.runs = evaluation.runs;
   return evaluation.reasons.length > 0 ? reject(ctx, "original", evaluation.reasons) : null;
@@ -1039,6 +1153,7 @@ async function pitStage(ctx: Context, tar: Uint8Array, report: PolicyReport): Pr
     evaluatePit({
       cluster,
       testClass: report.testClass ?? "",
+      newMethods: report.newTestMethods.map((m) => m.name),
       baseline: ctx.input.baseline.mutations,
       report: parseMutationsXml(file.data.toString("utf8")).mutations,
     }),
@@ -1082,6 +1197,9 @@ export async function verifyCandidate(deps: VerifierDeps, input: VerifyInput): P
   try {
     return await runStages(ctx);
   } catch (error) {
+    if (error instanceof PhaseRejection) {
+      return reject(ctx, error.stage, [error.message]);
+    }
     if (error instanceof InfrastructureError) {
       return {
         kind: "infrastructure",

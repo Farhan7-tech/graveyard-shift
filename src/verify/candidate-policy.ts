@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Candidate, PolicyFinding } from "../contracts.js";
+import { literalLooksSecret, MIN_SECRET_LITERAL_LENGTH, tokenPrefixHits } from "./candidate-secrets.js";
 
 // ---------------------------------------------------------------------------------------------
 // Tokenizer
@@ -726,6 +727,22 @@ function finding(rule: string, message: string, line: number | null): PolicyFind
   return { rule, message, line };
 }
 
+function secretFinding(what: string, line: number | null): PolicyFinding {
+  return finding("secret", `the file holds something shaped like ${what}; a test must never contain a key or a token`, line);
+}
+
+/** Known credential prefixes anywhere in the raw text, so even a file that cannot be parsed is checked. */
+function tokenPrefixFindings(content: string): PolicyFinding[] {
+  return tokenPrefixHits(content).map((hit) => secretFinding(hit.what, hit.line));
+}
+
+/** Long random-looking words inside string literals. */
+function literalSecretFindings(parsed: ParsedJava): PolicyFinding[] {
+  return parsed.tokens
+    .filter((token) => token.kind === "string" && literalLooksSecret(token.text))
+    .map((token) => secretFinding(`a long random value (over ${MIN_SECRET_LITERAL_LENGTH} characters)`, token.line));
+}
+
 interface Banned {
   readonly rule: string;
   readonly message: string;
@@ -1054,7 +1071,53 @@ function formatRule(parsed: ParsedJava, index: number): PolicyFinding | null {
   return null;
 }
 
+/** An identity hash code differs from run to run, and so does the order of a hash-based collection built on it. */
+function identityHashRule(parsed: ParsedJava, index: number): PolicyFinding | null {
+  return finding("identity-hash", "identityHashCode differs from run to run", lineAt(parsed, index));
+}
+
+/** Index of the `(` that opens the parenthesised group closing at `close`, or -1. */
+function groupOpening(parsed: ParsedJava, close: number): number {
+  const open = textAt(parsed, close) === ")" ? (parsed.pair[close] ?? -1) : -1;
+  return open >= 0 && open < close ? open : -1;
+}
+
+/** `new Object().hashCode()` and `((Object) x).hashCode()`: the receiver is a plain Object, so the hash is its identity. */
+function receiverIsPlainObject(parsed: ParsedJava, receiverEnd: number): boolean {
+  const open = groupOpening(parsed, receiverEnd);
+  if (open < 0) {
+    return false;
+  }
+  const constructed = textAt(parsed, open - 1) === "Object" && textAt(parsed, open - 2) === "new";
+  const cast = textAt(parsed, open + 1) === "(" && textAt(parsed, open + 2) === "Object" && textAt(parsed, open + 3) === ")";
+  return constructed || cast;
+}
+
+function hashCodeRule(parsed: ParsedJava, index: number): PolicyFinding | null {
+  const call = textAt(parsed, index - 1) === "." && textAt(parsed, index + 1) === "(";
+  if (call && receiverIsPlainObject(parsed, index - 2)) {
+    return finding("identity-hash", "Object.hashCode is the identity hash, which differs from run to run", lineAt(parsed, index));
+  }
+  return null;
+}
+
+const PARALLEL_MESSAGE = "parallel streams make the order and the threads of a test unrepeatable";
+
+function parallelStreamRule(parsed: ParsedJava, index: number): PolicyFinding | null {
+  return finding("parallel", PARALLEL_MESSAGE, lineAt(parsed, index));
+}
+
+/** `stream.parallel()`; a plain variable that happens to be called parallel is left alone. */
+function parallelCallRule(parsed: ParsedJava, index: number): PolicyFinding | null {
+  const call = textAt(parsed, index - 1) === "." && textAt(parsed, index + 1) === "(";
+  return call ? finding("parallel", PARALLEL_MESSAGE, lineAt(parsed, index)) : null;
+}
+
 const SPECIAL_RULES: ReadonlyMap<string, SpecialRule> = new Map<string, SpecialRule>([
+  ["identityHashCode", identityHashRule],
+  ["hashCode", hashCodeRule],
+  ["parallelStream", parallelStreamRule],
+  ["parallel", parallelCallRule],
   ["System", systemRule],
   ["Thread", threadRule],
   ["sleep", sleepRule],
@@ -1068,6 +1131,18 @@ const SPECIAL_RULES: ReadonlyMap<string, SpecialRule> = new Map<string, SpecialR
   ["format", formatRule],
 ]);
 
+/**
+ * True when the identifier at `index` is the name of an annotation, written simply (`@Disabled`) or in full
+ * (`@org.junit.jupiter.api.condition.EnabledOnOs`): the dotted name is followed back to the `@` that opens it.
+ */
+function isAnnotationName(parsed: ParsedJava, index: number): boolean {
+  let start = index;
+  while (textAt(parsed, start - 1) === "." && parsed.tokens[start - 2]?.kind === "ident") {
+    start -= 2;
+  }
+  return textAt(parsed, start - 1) === "@";
+}
+
 function identifierFindings(parsed: ParsedJava, index: number): PolicyFinding[] {
   const token = parsed.tokens[index];
   if (token?.kind !== "ident") {
@@ -1078,7 +1153,7 @@ function identifierFindings(parsed: ParsedJava, index: number): PolicyFinding[] 
   if (banned !== undefined) {
     out.push(finding(banned.rule, `${banned.message}: ${token.text}`, token.line));
   }
-  if (textAt(parsed, index - 1) === "@" && /^(Disabled|Enabled)/.test(token.text)) {
+  if (isAnnotationName(parsed, index) && /^(Disabled|Enabled)/.test(token.text)) {
     out.push(finding("disabled", `@${token.text} can skip a test`, token.line));
   }
   const special = SPECIAL_RULES.get(token.text)?.(parsed, index);
@@ -1166,87 +1241,142 @@ function qualifiedNameFindings(parsed: ParsedJava): PolicyFinding[] {
 // Static state
 // ---------------------------------------------------------------------------------------------
 
-const ASSIGNMENT_OPERATORS = new Set(["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", ">>>="]);
-const MUTATING_METHODS = new Set([
-  "add",
-  "addAll",
-  "addFirst",
-  "addLast",
-  "put",
-  "putAll",
-  "putIfAbsent",
-  "remove",
-  "removeAll",
-  "removeIf",
-  "retainAll",
-  "clear",
-  "set",
-  "sort",
-  "replace",
-  "replaceAll",
-  "compute",
-  "computeIfAbsent",
-  "computeIfPresent",
-  "merge",
-  "push",
-  "pop",
-  "poll",
-  "offer",
-  "append",
-  "insert",
-  "delete",
-  "reverse",
-  "setLength",
-  "increment",
-  "decrement",
+/**
+ * The rule for static state is a whitelist, not a list of ways to modify a field: a static field must be final AND of a
+ * kind that cannot change (a primitive, a String, a boxed primitive or an enum declared in the file, never an array).
+ * Collections, builders, arrays and any other object are refused outright, so no aliasing (`var s = FIELD`), helper
+ * (`Collections.addAll(FIELD, ...)`, `SB.setCharAt`) or call this checker has not heard of can carry state from one
+ * test to the next.
+ */
+const IMMUTABLE_STATIC_TYPES: ReadonlySet<string> = new Set([
+  "boolean",
+  "byte",
+  "short",
+  "int",
+  "long",
+  "char",
+  "float",
+  "double",
+  "String",
+  "Boolean",
+  "Byte",
+  "Short",
+  "Integer",
+  "Long",
+  "Character",
+  "Float",
+  "Double",
 ]);
-const MUTATING_STATIC_CALLS = new Set(["fill", "sort", "setAll", "parallelSort", "parallelSetAll", "shuffle", "reverse", "swap", "rotate", "copy"]);
 
-function isAssignmentLike(word: string): boolean {
-  return ASSIGNMENT_OPERATORS.has(word) || word === "++" || word === "--";
-}
+const IMMUTABLE_STATIC_TEXT = "a primitive, a String, a boxed primitive or an enum of this file";
 
-/** True when the identifier at `index` is being assigned, incremented, or handed to a mutating call. */
-function mutatesAt(parsed: ParsedJava, index: number): boolean {
-  const next = textAt(parsed, index + 1);
-  const previous = textAt(parsed, index - 1);
-  if (isAssignmentLike(next) || previous === "++" || previous === "--") {
-    return true;
-  }
-  if (next === "[") {
-    return isAssignmentLike(textAt(parsed, (parsed.pair[index + 1] ?? index) + 1));
-  }
-  if (next === ".") {
-    return MUTATING_METHODS.has(textAt(parsed, index + 2)) && textAt(parsed, index + 3) === "(";
-  }
-  return previous === "(" && MUTATING_STATIC_CALLS.has(textAt(parsed, index - 2));
-}
-
-function staticMutationFindings(parsed: ParsedJava, field: Member): PolicyFinding[] {
-  const out: PolicyFinding[] = [];
-  for (let index = parsed.bodyStart; index < parsed.tokens.length; index += 1) {
-    const token = parsed.tokens[index];
-    const inDeclaration = index >= field.headStart && index <= field.last;
-    const named = token?.kind === "ident" && field.names.includes(token.text);
-    if (token !== undefined && named && !inDeclaration && textAt(parsed, index - 1) !== "." && mutatesAt(parsed, index)) {
-      out.push(finding("static-state", `static field ${token.text} is modified`, token.line));
+/** Index of the first token after the annotations and modifiers that start a member. */
+function afterLeading(parsed: ParsedJava, from: number): number {
+  let index = from;
+  for (;;) {
+    if (textAt(parsed, index) === "@" && textAt(parsed, index + 1) !== "interface") {
+      index += 2;
+      while (textAt(parsed, index) === "." && parsed.tokens[index + 1]?.kind === "ident") {
+        index += 2;
+      }
+      index = textAt(parsed, index) === "(" ? (parsed.pair[index] ?? index) + 1 : index;
+    } else if (MODIFIERS.has(textAt(parsed, index)) && textAt(parsed, index + 1) !== "(") {
+      index += 1;
+    } else {
+      return index;
     }
   }
-  return out;
+}
+
+/** Index of the `=`, `,` or `;` that ends a declarator, looking through brackets and braces. */
+function declaratorEnd(parsed: ParsedJava, from: number, last: number): number {
+  let index = from;
+  while (index < last) {
+    const word = textAt(parsed, index);
+    if (word === "=" || word === ",") {
+      return index;
+    }
+    index = word === "(" || word === "{" || word === "[" ? (parsed.pair[index] ?? index) + 1 : index + 1;
+  }
+  return last;
+}
+
+/** True when some declarator of the field puts array brackets after its name (`int x[]`) before its initializer. */
+function hasArrayDeclarator(parsed: ParsedJava, from: number, last: number): boolean {
+  let index = from;
+  let inInitializer = false;
+  while (index < last) {
+    const word = textAt(parsed, index);
+    if (word === "[" && !inInitializer) {
+      return true;
+    }
+    if (word === "=") {
+      inInitializer = true;
+    } else if (word === ",") {
+      inInitializer = false;
+    }
+    index = word === "(" || word === "{" || word === "[" ? (parsed.pair[index] ?? index) + 1 : index + 1;
+  }
+  return false;
+}
+
+/** The declared type of a field as text (`int`, `String`, `List<String>`, `int[]`), or "" when it cannot be read. */
+function fieldTypeText(parsed: ParsedJava, field: Member): { type: string; arrayDeclarator: boolean } {
+  const start = afterLeading(parsed, field.headStart);
+  const end = declaratorEnd(parsed, start, field.last);
+  let nameAt = end - 1;
+  while (textAt(parsed, nameAt) === "]") {
+    nameAt = (parsed.pair[nameAt] ?? nameAt) - 1;
+  }
+  const type = parsed.tokens
+    .slice(start, Math.max(start, nameAt))
+    .map((token) => token.text)
+    .join("");
+  return { type, arrayDeclarator: hasArrayDeclarator(parsed, nameAt + 1, field.last) };
+}
+
+function declaredEnums(parsed: ParsedJava): Set<string> {
+  return new Set(parsed.members.filter((m) => m.kind === "type" && m.typeKeyword === "enum").flatMap((m) => m.names));
+}
+
+/** Whether a field member sits directly in an interface, where every field is implicitly static and final. */
+function inInterface(parsed: ParsedJava, field: Member): boolean {
+  const index = parsed.members.indexOf(field);
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const candidate = parsed.members[i];
+    if (candidate?.kind === "type" && candidate.depth === field.depth - 1) {
+      return candidate.typeKeyword === "interface" || candidate.typeKeyword === "@interface";
+    }
+  }
+  return false;
+}
+
+function staticFieldFindings(parsed: ParsedJava, field: Member, enums: ReadonlySet<string>): PolicyFinding[] {
+  const line = lineAt(parsed, field.headStart);
+  const names = field.names.join(", ");
+  const implicit = inInterface(parsed, field);
+  if (!field.modifiers.includes("static") && !implicit) {
+    return [];
+  }
+  if (!field.modifiers.includes("final") && !implicit) {
+    return [finding("static-state", `static field ${names} is not final`, line)];
+  }
+  const { type, arrayDeclarator } = fieldTypeText(parsed, field);
+  if (arrayDeclarator || !(IMMUTABLE_STATIC_TYPES.has(type) || enums.has(type))) {
+    const shown = arrayDeclarator ? `${type}[]` : type;
+    return [finding("static-state", `static field ${names} has the type ${shown}; a static field may only hold ${IMMUTABLE_STATIC_TEXT}, because anything else keeps its state from one test to the next`, line)];
+  }
+  return [];
 }
 
 function staticStateFindings(parsed: ParsedJava): PolicyFinding[] {
   const out: PolicyFinding[] = [];
+  const enums = declaredEnums(parsed);
   for (const member of parsed.members) {
-    const line = lineAt(parsed, member.headStart);
     if (member.kind === "init" && member.modifiers.includes("static")) {
-      out.push(finding("static-state", "static initializer blocks are not allowed", line));
-    } else if (member.kind === "field" && member.modifiers.includes("static")) {
-      if (member.modifiers.includes("final")) {
-        out.push(...staticMutationFindings(parsed, member));
-      } else {
-        out.push(finding("static-state", `static field ${member.names.join(", ")} is not final`, line));
-      }
+      out.push(finding("static-state", "static initializer blocks are not allowed", lineAt(parsed, member.headStart)));
+    } else if (member.kind === "field") {
+      out.push(...staticFieldFindings(parsed, member, enums));
     }
   }
   return out;
@@ -1598,6 +1728,9 @@ function structureFindings(parsed: ParsedJava, info: PathInfo): PolicyFinding[] 
   return out;
 }
 
+/** The verifier runs each new method by name (`-Dtest=Class#method`), so the name must be plain. */
+const TEST_METHOD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 function testFindings(parsed: ParsedJava, methods: readonly TestMethodInfo[]): PolicyFinding[] {
   const out: PolicyFinding[] = [];
   for (const member of parsed.members) {
@@ -1611,6 +1744,9 @@ function testFindings(parsed: ParsedJava, methods: readonly TestMethodInfo[]): P
   for (const method of methods) {
     if (method.assertionCount === 0) {
       out.push(finding("no-assertion", `test method ${method.name} has no assertion`, method.line));
+    }
+    if (!TEST_METHOD_NAME.test(method.name)) {
+      out.push(finding("test-method-name", `test method ${JSON.stringify(method.name)} must be named with ASCII letters, digits and underscores only`, method.line));
     }
   }
   return out;
@@ -1664,6 +1800,7 @@ function codeFindings(parsed: ParsedJava): PolicyFinding[] {
     ...importFindings(parsed),
     ...qualifiedNameFindings(parsed),
     ...bannedIdentifierFindings(parsed),
+    ...literalSecretFindings(parsed),
     ...staticStateFindings(parsed),
     ...trivialAssertionFindings(parsed),
   ];
@@ -1687,7 +1824,7 @@ function uniqueFindings(findings: readonly PolicyFinding[]): PolicyFinding[] {
  */
 export function checkCandidate(candidate: Candidate, base: BaseTreeView): PolicyReport {
   const info = parseTestPath(candidate.testPath);
-  const metadata = metadataFindings(candidate, info);
+  const metadata = [...metadataFindings(candidate, info), ...tokenPrefixFindings(candidate.content)];
   if (info === null) {
     return rejected(metadata, null);
   }

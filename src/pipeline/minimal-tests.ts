@@ -5,24 +5,10 @@
 import type { Candidate, VerifyVerdict } from "../contracts.js";
 import { compareCodeUnits } from "../compare.js";
 import { listTestMethods } from "../verify/candidate-policy.js";
+import { killingMethodName } from "../verify/killing-test.js";
 import { isNewTestName } from "../verify/verifier.js";
 
-const JUNIT_METHOD = /\[method:([A-Za-z_$][\w$]*)/;
-
-function escapeRegExp(text: string): string {
-  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-}
-
-/**
- * The method a PIT killing-test name points at inside `testClass`, or null when the name does not show one. PIT writes
- * `pkg.Class.method(pkg.Class)`, `pkg.Class.method()` and the JUnit 5 form `[engine:..]/[class:pkg.Class]/[method:m()]`.
- */
-export function killingMethodName(testName: string, testClass: string): string | null {
-  const junit = JUNIT_METHOD.exec(testName)?.[1];
-  if (junit !== undefined) return junit;
-  const plain = new RegExp(String.raw`${escapeRegExp(testClass)}(?:\$[\w$]+)*\.([A-Za-z_$][\w$]*)`).exec(testName)?.[1];
-  return plain ?? null;
-}
+export { killingMethodName };
 
 /** Names of the test methods the candidate adds to the file it was built on (all of them for a new file). */
 export function newTestMethodNames(candidate: Pick<Candidate, "content" | "previousContent">): string[] {

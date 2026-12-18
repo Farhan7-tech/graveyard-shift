@@ -4,7 +4,10 @@
 #
 #   job.sh <phase> [argument]
 #
-#   original <TestClassSimpleName>   compile, then run only that test class three separate times with surefire
+#   original <TestClassSimpleName> [method,method,...]
+#                                    compile, then run only that test class three separate times with surefire;
+#                                    when the three runs are clean, run each listed method on its own once more
+#                                    (surefire -Dtest=Class#method, steps single-1, single-2, ...)
 #   suite                            mvn verify plus the rat, checkstyle, pmd and spotbugs checks
 #   pit <class,class,...>            PIT with the baseline settings for the given target classes
 #   baseline                         PIT with the baseline settings for every configured class
@@ -92,8 +95,29 @@ valid_class_patterns() {
   [[ ${candidate} =~ ${pattern} ]]
 }
 
+valid_method_list() {
+  local candidate=$1
+  local pattern='^[A-Za-z_][A-Za-z0-9_]*(,[A-Za-z_][A-Za-z0-9_]*)*$'
+  [[ ${candidate} =~ ${pattern} ]]
+}
+
+# Each listed method runs alone, in the same container: a test that only passes after another one (shared state,
+# an order dependence) fails here. Skipped when a normal run already failed, because that is a rejection anyway.
+run_single_methods() {
+  local class_name=$1 methods=$2 method
+  local index=0
+  local method_list=()
+  IFS=',' read -r -a method_list <<<"${methods}"
+  for method in "${method_list[@]}"; do
+    index=$((index + 1))
+    rm -rf "${SRC}/target/surefire-reports"
+    run_step "single-${index}" "${OUT}/logs/single-${index}.log" "${MVN[@]}" test "-Dtest=${class_name}#${method}"
+    collect_reports "${OUT}/single-${index}"
+  done
+}
+
 phase_original() {
-  local class_name=$1 i
+  local class_name=$1 methods=${2:-} i failed=0
   run_step compile "${OUT}/logs/compile.log" "${MVN[@]}" test-compile
   if [[ "${LAST_CODE}" -ne 0 ]]; then
     return 0
@@ -101,8 +125,14 @@ phase_original() {
   for i in 1 2 3; do
     rm -rf "${SRC}/target/surefire-reports"
     run_step "surefire-${i}" "${OUT}/logs/surefire-${i}.log" "${MVN[@]}" test "-Dtest=${class_name}"
+    if [[ "${LAST_CODE}" -ne 0 ]]; then
+      failed=1
+    fi
     collect_reports "${OUT}/original-${i}"
   done
+  if [[ -n "${methods}" && "${failed}" -eq 0 ]]; then
+    run_single_methods "${class_name}" "${methods}"
+  fi
 }
 
 phase_suite() {
@@ -144,7 +174,7 @@ phase_pit() {
 }
 
 usage() {
-  say "usage: job.sh original <TestClassSimpleName> | suite | pit <class,class,...> | baseline"
+  say "usage: job.sh original <TestClassSimpleName> [method,method,...] | suite | pit <class,class,...> | baseline"
   exit 64
 }
 
@@ -156,7 +186,7 @@ shift
 
 # Check the arguments before anything is extracted or run.
 case "${PHASE}" in
-  original) [[ $# -eq 1 ]] && valid_class_name "$1" || usage ;;
+  original) [[ $# -ge 1 && $# -le 2 ]] && valid_class_name "$1" && { [[ $# -eq 1 ]] || valid_method_list "$2"; } || usage ;;
   pit) [[ $# -eq 1 ]] && valid_class_patterns "$1" || usage ;;
   suite | baseline) [[ $# -eq 0 ]] || usage ;;
   *) usage ;;
@@ -180,7 +210,7 @@ fi
 cd "${SRC}" || exit 70
 
 case "${PHASE}" in
-  original) phase_original "$1" ;;
+  original) phase_original "$@" ;;
   suite) phase_suite ;;
   pit) phase_pit "$1" ;;
   baseline) phase_pit "${TARGET_CLASSES}" ;;

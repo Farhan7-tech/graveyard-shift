@@ -11,7 +11,6 @@
  *  3. otherwise the outcome is unknown: the reservation stays charged as an unknown cost and one new attempt follows
  *     ("writer.outcome_unknown").
  */
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -20,15 +19,16 @@ import { redactSecrets } from "../env.js";
 import { servedModels } from "../evidence/tirion-session.js";
 import { writeJsonAtomic } from "../fs/atomic.js";
 import { isRecord, type JsonObject } from "../json.js";
+import { canonicalJson } from "../store/ids.js";
 import { runStep, type ItemContext, type RecoveryInfo } from "../workflow/step-runner.js";
+import { processStartStamp, sameProcess, terminateProcessTree } from "../writer/process-control.js";
 import {
   DEFAULT_MAX_MODEL_REQUESTS,
+  runTirionProcess,
   testClassNameFor,
   testPathFor,
   writeTest,
   type TirionRunner,
-  type TirionRunOutcome,
-  type TirionRunSpec,
   type WriteTestInput,
   type WriteTestResult,
 } from "../writer/tirion-writer.js";
@@ -51,6 +51,8 @@ export interface WriterRoundParams {
 }
 
 export interface WriterRoundOutput {
+  /** What this round was written from (see roundInputsKey); a stored round is reused only for the same key. */
+  readonly inputsKey: string;
   readonly ok: boolean;
   /** The failure is not the candidate's fault (no checkout, no settings): it is not a rejected round. */
   readonly infrastructure: boolean;
@@ -69,65 +71,49 @@ interface Reservation {
   readonly startedAt: string;
   readonly testPath: string;
   readonly timeoutSeconds: number;
+  /** See roundInputsKey; a round of another key is never adopted. */
+  readonly inputsKey: string;
+  /** The Tirion child and its start-time stamp, written once it exists; recovery kills it only if the stamp still matches. */
+  readonly childPid: number | null;
+  readonly childStartStamp: string | null;
+}
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+/**
+ * What a Writer round is written from: the class's test file as it stood at the class head the round was written for
+ * (hash of the previous content, or none for a new class), the brief, the cluster, the round and the base commit. A
+ * stored round with another key was written for an older head or another brief and is not reused.
+ */
+export function roundInputsKey(deps: CrewDeps, params: WriterRoundParams): string {
+  return sha256(
+    canonicalJson({
+      version: 1,
+      round: params.round,
+      clusterId: params.cluster.id,
+      className: params.cluster.className,
+      baseCommit: deps.settings.target.baseCommit,
+      previousContentSha256: params.previousContent === null ? null : sha256(params.previousContent),
+      brief: params.brief,
+    }),
+  );
 }
 
 export function writerStepName(round: number): string {
   return `writer-r${round}`;
 }
 
-function killTree(pid: number | undefined, kill: () => void): void {
-  if (pid !== undefined && process.platform === "win32") {
-    const taskkill = join(process.env["SystemRoot"] ?? String.raw`C:\Windows`, "System32", "taskkill.exe");
-    spawn(taskkill, ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on("error", kill);
-    return;
-  }
-  kill();
-}
-
-/** Like the Writer's own runner, but it reports the child's process id as soon as the child exists. */
+/** Like the Writer's own runner (same process-group kill path), but it reports the child's process id once it exists. */
 export function trackedTirionRunner(onSpawn: (pid: number) => void): TirionRunner {
-  return (spec: TirionRunSpec) =>
-    new Promise<TirionRunOutcome>((resolve) => {
-      let child;
-      try {
-        child = spawn(spec.command, [...spec.args], { cwd: spec.cwd, env: spec.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, shell: false });
-      } catch (error) {
-        resolve({ exitCode: null, timedOut: false, stderr: "", spawnError: error instanceof Error ? error.message : String(error) });
-        return;
-      }
-      if (child.pid !== undefined) onSpawn(child.pid);
-      let pending = "";
-      let stderr = "";
-      let timedOut = false;
-      let settled = false;
-      const finish = (outcome: TirionRunOutcome): void => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        if (pending !== "") spec.onStdoutLine(pending);
-        resolve(outcome);
-      };
-      const timer = setTimeout(() => {
-        timedOut = true;
-        killTree(child.pid, () => child.kill());
-      }, spec.timeoutMs);
-      child.stdout.on("data", (chunk: Buffer) => {
-        pending += chunk.toString("utf8");
-        const lines = pending.split("\n");
-        pending = lines.pop() ?? "";
-        lines.filter((l) => l.trim() !== "").forEach((l) => spec.onStdoutLine(l));
-      });
-      child.stderr.on("data", (chunk: Buffer) => {
-        stderr = (stderr + chunk.toString("utf8")).slice(-64 * 1024);
-      });
-      child.on("error", (error) => finish({ exitCode: null, timedOut, stderr, spawnError: error.message }));
-      child.on("close", (exitCode) => finish({ exitCode, timedOut, stderr, spawnError: null }));
-    });
+  return (spec) => runTirionProcess(spec, onSpawn);
 }
 
-function toOutput(result: WriteTestResult, round: number, cost: CostRecord | null, adopted: boolean): WriterRoundOutput {
+function toOutput(result: WriteTestResult, round: number, cost: CostRecord | null, adopted: boolean, inputsKey: string): WriterRoundOutput {
   if (result.ok) {
     return {
+      inputsKey,
       ok: true,
       infrastructure: false,
       kind: null,
@@ -140,6 +126,7 @@ function toOutput(result: WriteTestResult, round: number, cost: CostRecord | nul
     };
   }
   return {
+    inputsKey,
     ok: false,
     infrastructure: NEVER_STARTED.has(result.kind),
     kind: result.kind,
@@ -215,13 +202,15 @@ export async function runWriterRound(
   params: WriterRoundParams,
 ): Promise<{ output: WriterRoundOutput; reused: boolean }> {
   const name = writerStepName(params.round);
+  const inputsKey = roundInputsKey(deps, params);
   const result = await runStep(
     ctx,
     {
       name,
       holdAs: "writer",
-      reusable: (o) => o["infrastructure"] !== true,
-      recover: (info) => recoverRound(ctx, deps, params, info),
+      // A round is reused only for the inputs it was written from: not for an older class head or another brief.
+      reusable: (o) => o["infrastructure"] !== true && o["inputsKey"] === inputsKey,
+      recover: (info) => recoverRound(ctx, deps, params, info, inputsKey),
     },
     async (env) => {
       const callId = `writer:${ctx.item.id}:r${params.round}:a${env.attempt}`;
@@ -233,17 +222,25 @@ export async function runWriterRound(
         startedAt: deps.now().toISOString(),
         testPath,
         timeoutSeconds: deps.settings.writerTimeoutSeconds,
+        inputsKey,
+        childPid: null,
+        childStartStamp: null,
       };
-      writeJsonAtomic(join(env.dir, "reservation.json"), reservation);
+      const reservationFile = join(env.dir, "reservation.json");
+      writeJsonAtomic(reservationFile, reservation);
       ctx.log.append("writer.started", { round: params.round, call_id: callId, feedback: params.feedback.length }, ctx.item.id);
       const runner =
         deps.tirionRunner ??
-        trackedTirionRunner((pid) => ctx.ledger.setAttemptChildPid(ctx.fence, ctx.item.id, name, env.attempt, pid));
+        trackedTirionRunner((pid) => {
+          ctx.ledger.setAttemptChildPid(ctx.fence, ctx.item.id, name, env.attempt, pid);
+          // The start time identifies this very process; a pid alone could be reused after it dies.
+          writeJsonAtomic(reservationFile, { ...reservation, childPid: pid, childStartStamp: processStartStamp(pid) });
+        });
       const written = await writeTest(writerInput(ctx, deps, params, env.dir, runner));
       // Tirion has finished; our ledger does not know yet. A kill here is what recovery adopts.
       await env.hold("after-effect");
       const cost = settleRound(deps, ctx, written, callId);
-      return asJson(toOutput(written, params.round, cost, false));
+      return asJson(toOutput(written, params.round, cost, false, inputsKey));
     },
   );
   const output = result.output as unknown as WriterRoundOutput;
@@ -286,6 +283,9 @@ function readReservation(dir: string): Reservation | undefined {
       startedAt: typeof parsed["startedAt"] === "string" ? parsed["startedAt"] : new Date(0).toISOString(),
       testPath: parsed["testPath"],
       timeoutSeconds: Number(parsed["timeoutSeconds"]),
+      inputsKey: typeof parsed["inputsKey"] === "string" ? parsed["inputsKey"] : "",
+      childPid: typeof parsed["childPid"] === "number" ? parsed["childPid"] : null,
+      childStartStamp: typeof parsed["childStartStamp"] === "string" ? parsed["childStartStamp"] : null,
     };
   } catch {
     return undefined;
@@ -307,29 +307,43 @@ function numberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-/** A result file counts only when it names a session and its outcome is "completed". */
-export function readCompleteResult(path: string): TirionResultFile | null {
+/** A result file that names a session, with the outcome status it reports. */
+function parseResultFile(path: string): { file: TirionResultFile; status: string } | null {
   if (!existsSync(path)) return null;
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
     if (!isRecord(parsed) || typeof parsed["session_id"] !== "string" || parsed["session_id"] === "") return null;
     const outcome = isRecord(parsed["outcome"]) ? parsed["outcome"] : {};
-    if (outcome["status"] !== "completed") return null;
     const usage = isRecord(parsed["usage"]) ? parsed["usage"] : {};
     const session = isRecord(usage["session"]) ? usage["session"] : {};
     return {
-      sessionId: parsed["session_id"],
-      configuredModel: typeof parsed["configured_model"] === "string" ? parsed["configured_model"] : null,
-      servedModels: servedModels(session["provider_requests"]),
-      costMicros: numberOrNull(session["estimated_usd_micros"]),
-      inputTokens: numberOrNull(session["input_tokens"]),
-      outputTokens: numberOrNull(session["output_tokens"]),
-      cacheReadTokens: numberOrNull(session["cached_input_tokens"]),
-      cacheWriteTokens: numberOrNull(session["cache_write_input_tokens"]),
+      status: typeof outcome["status"] === "string" ? outcome["status"] : "unknown",
+      file: {
+        sessionId: parsed["session_id"],
+        configuredModel: typeof parsed["configured_model"] === "string" ? parsed["configured_model"] : null,
+        servedModels: servedModels(session["provider_requests"]),
+        costMicros: numberOrNull(session["estimated_usd_micros"]),
+        inputTokens: numberOrNull(session["input_tokens"]),
+        outputTokens: numberOrNull(session["output_tokens"]),
+        cacheReadTokens: numberOrNull(session["cached_input_tokens"]),
+        cacheWriteTokens: numberOrNull(session["cache_write_input_tokens"]),
+      },
     };
   } catch {
     return null;
   }
+}
+
+/** A result file counts as finished work only when it names a session and its outcome is "completed". */
+export function readCompleteResult(path: string): TirionResultFile | null {
+  const parsed = parseResultFile(path);
+  return parsed !== null && parsed.status === "completed" ? parsed.file : null;
+}
+
+/** A result file of any outcome that names a session and states a cost: money was spent, whatever became of the round. */
+export function readSpentResult(path: string): TirionResultFile | null {
+  const parsed = parseResultFile(path);
+  return parsed !== null && parsed.file.costMicros !== null ? parsed.file : null;
 }
 
 function readUtf8File(path: string): string | null {
@@ -355,7 +369,14 @@ async function finishedTest(deps: CrewDeps, dir: string, testPath: string): Prom
   return readUtf8File(join(checkout, ...testPath.split("/")));
 }
 
-function costFromResult(result: TirionResultFile, callId: string, startedAt: string, finishedAt: string, itemId: string): CostRecord {
+function costFromResult(
+  result: TirionResultFile,
+  callId: string,
+  startedAt: string,
+  finishedAt: string,
+  itemId: string,
+  outcome: CostRecord["outcome"] = "ok",
+): CostRecord {
   const costUsd = result.costMicros === null ? null : result.costMicros / 1_000_000;
   return {
     callId,
@@ -373,17 +394,41 @@ function costFromResult(result: TirionResultFile, callId: string, startedAt: str
     costSource: costUsd === null ? "unknown" : "local_estimate",
     startedAt,
     finishedAt,
-    outcome: "ok",
+    outcome,
   };
 }
 
-async function waitForChild(deps: CrewDeps, pid: number, reservation: Reservation | undefined, ctx: ItemContext): Promise<void> {
+/** When the recorded child must be done: its start plus its own timeout and the kill grace, else that long from now. */
+function childDeadline(deps: CrewDeps, reservation: Reservation | undefined): { deadline: number; limitMs: number } {
   const limitMs = ((reservation?.timeoutSeconds ?? deps.settings.writerTimeoutSeconds) * 1000) + KILL_GRACE_MS;
-  const deadline = deps.now().getTime() + limitMs;
+  const started = Date.parse(reservation?.startedAt ?? "");
+  return { deadline: Number.isNaN(started) ? deps.now().getTime() + limitMs : started + limitMs, limitMs };
+}
+
+/**
+ * A Tirion child a dead run left behind. A pid alone proves nothing (it may have been handed to another program), so the
+ * start-time stamp recorded at spawn decides: a process with another start time is not ours and is treated as gone; one
+ * that is ours is waited for until its deadline and then stopped (SIGTERM to its group, SIGKILL after 10 seconds). A child
+ * without a recorded stamp is waited for but never killed.
+ */
+async function settleChild(deps: CrewDeps, pid: number, reservation: Reservation | undefined, ctx: ItemContext): Promise<void> {
+  const identity = sameProcess(pid, reservation?.childStartStamp);
+  if (identity === "different") {
+    ctx.log.append("writer.child_not_ours", { child_pid: pid, note: "the pid belongs to another process now; treated as gone" }, ctx.item.id);
+    return;
+  }
+  const { deadline, limitMs } = childDeadline(deps, reservation);
   ctx.log.append("writer.waiting", { child_pid: pid, max_seconds: Math.round(limitMs / 1000) }, ctx.item.id);
   while (deps.isProcessAlive(pid) && deps.now().getTime() < deadline) {
     await deps.sleep(POLL_MS);
   }
+  if (!deps.isProcessAlive(pid)) return;
+  if (identity === "unknown") {
+    ctx.log.append("writer.child_left", { child_pid: pid, note: "past its deadline but its identity was not recorded; not killed" }, ctx.item.id);
+    return;
+  }
+  ctx.log.append("writer.child_killed", { child_pid: pid, note: "outlived its deadline" }, ctx.item.id);
+  await terminateProcessTree(pid, deps.isProcessAlive, deps.sleep);
 }
 
 async function adopt(
@@ -392,7 +437,10 @@ async function adopt(
   params: WriterRoundParams,
   dir: string,
   reservation: Reservation,
+  inputsKey: string,
 ): Promise<WriterRoundOutput | undefined> {
+  // A round written for an older class head or another brief is not adopted either.
+  if (reservation.inputsKey !== inputsKey) return undefined;
   const result = readCompleteResult(join(dir, "tirion-result.json"));
   if (result === null) return undefined;
   const content = await finishedTest(deps, dir, reservation.testPath);
@@ -412,7 +460,7 @@ async function adopt(
     tirionSessionId: result.sessionId,
   };
   deps.costs.settle(cost);
-  return { ok: true, infrastructure: false, kind: null, reason: null, candidate, cost, changedFiles: [reservation.testPath], round: params.round, adopted: true };
+  return { inputsKey, ok: true, infrastructure: false, kind: null, reason: null, candidate, cost, changedFiles: [reservation.testPath], round: params.round, adopted: true };
 }
 
 async function dropCheckout(deps: CrewDeps, dir: string): Promise<void> {
@@ -423,18 +471,25 @@ async function dropCheckout(deps: CrewDeps, dir: string): Promise<void> {
   }
 }
 
-async function recoverRound(ctx: ItemContext, deps: CrewDeps, params: WriterRoundParams, info: RecoveryInfo): Promise<JsonObject | undefined> {
+async function recoverRound(
+  ctx: ItemContext,
+  deps: CrewDeps,
+  params: WriterRoundParams,
+  info: RecoveryInfo,
+  inputsKey: string,
+): Promise<JsonObject | undefined> {
   const unfinished = [...info.unfinished];
   const newest = unfinished.pop();
   for (const attempt of unfinished) settleLeftover(ctx, deps, info.dirOf(attempt.attempt), params.round);
   if (newest === undefined) return undefined;
   const dir = info.dirOf(newest.attempt);
   const reservation = readReservation(dir);
-  if (newest.childPid !== undefined && deps.isProcessAlive(newest.childPid)) {
-    await waitForChild(deps, newest.childPid, reservation, ctx);
+  const childPid = newest.childPid ?? reservation?.childPid ?? undefined;
+  if (childPid !== undefined && deps.isProcessAlive(childPid)) {
+    await settleChild(deps, childPid, reservation, ctx);
   }
   if (reservation !== undefined) {
-    const adopted = await adopt(ctx, deps, params, dir, reservation);
+    const adopted = await adopt(ctx, deps, params, dir, reservation, inputsKey);
     if (adopted !== undefined) {
       await dropCheckout(deps, dir);
       sweepOpenReservations(ctx, deps, params.round, reservation.callId);
@@ -469,10 +524,25 @@ function sweepOpenReservations(ctx: ItemContext, deps: CrewDeps, round: number, 
   }
 }
 
-/** An unfinished attempt that cannot be adopted: its reservation stays charged as an unknown cost. */
+/**
+ * An unfinished attempt that cannot be adopted. When its result file states what the run cost, the reservation is
+ * settled with that cost (the money is spent whatever became of the round); otherwise it stays charged as an unknown cost.
+ */
 function settleLeftover(ctx: ItemContext, deps: CrewDeps, dir: string, round: number): void {
   const reservation = readReservation(dir);
   if (reservation === undefined || !deps.costs.isOpen(reservation.callId)) return;
+  const spent = readSpentResult(join(dir, "tirion-result.json"));
+  if (spent !== null) {
+    const finishedAt = new Date(statSync(join(dir, "tirion-result.json")).mtimeMs).toISOString();
+    const cost = costFromResult(spent, reservation.callId, reservation.startedAt, finishedAt, ctx.item.id, "error");
+    deps.costs.settle(cost);
+    ctx.log.append(
+      "writer.settled_from_result",
+      { round, call_id: reservation.callId, cost_usd: cost.costUsd, session: spent.sessionId, note: "the round was not adopted; its cost was read from its result file" },
+      ctx.item.id,
+    );
+    return;
+  }
   deps.costs.settleUnknown(reservation.callId, { agent: "writer", item: ctx.item.id, model: "unknown", startedAt: reservation.startedAt });
   ctx.log.append(
     "writer.outcome_unknown",

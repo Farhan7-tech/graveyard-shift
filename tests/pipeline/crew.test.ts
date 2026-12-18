@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { worstCaseItemUsd } from "../../src/pipeline/crew.js";
+import { DEFAULT_WRITER_ROUND_USD, worstCaseItemUsd } from "../../src/pipeline/crew.js";
 import { OutcomesStore } from "../../src/pipeline/outcomes.js";
 import { buildPlan } from "../../src/pipeline/plan.js";
 import { workItemId } from "../../src/store/ids.js";
@@ -300,9 +300,9 @@ describe("infrastructure errors are not rejections", () => {
 describe("the budget", () => {
   it("takes no new item when the remaining budget is below the worst case of one item", async () => {
     setup();
-    // Worst case of one item with the default caps and no Triager tools: (1 + 1 correction) * 0.25 + 0.75 + 3 * 0.75 = 3.5 USD.
-    expect(worstCaseItemUsd({ triageCallUsd: 0.25, auditCallUsd: 0.75, writerRoundUsd: 0.75, maxRounds: 3 })).toBe(3.5);
-    const run = await h.run({ limitUsd: 3.4 });
+    // Worst case of one item with the default caps and no Triager tools: (1 + 1 correction) * 0.25 + 0.75 + 3 * 0.5 = 2.75 USD.
+    expect(worstCaseItemUsd({ triageCallUsd: 0.25, auditCallUsd: 0.75, writerRoundUsd: DEFAULT_WRITER_ROUND_USD, maxRounds: 3 })).toBe(2.75);
+    const run = await h.run({ limitUsd: 2.7 });
     expect(run.summary.outcomes).toHaveLength(0);
     expect(eventNames()).toContain("campaign.stopped");
     expect(h.calls).toMatchObject({ triager: 0, writer: 0, auditor: 0 });
@@ -310,9 +310,9 @@ describe("the budget", () => {
   });
 
   it("stops after the item that used the budget down", async () => {
-    // Worst case of one item is 5 USD; the item costs 0.32 USD, which leaves less than that.
+    // Worst case of one item is 2.75 USD; the item costs 0.32 USD, which leaves less than that.
     setup();
-    const run = await h.run({ limitUsd: 3.7 });
+    const run = await h.run({ limitUsd: 2.9 });
     expect(run.summary.outcomes).toHaveLength(1);
     expect(h.events().filter((e) => e.event === "campaign.stopped")).toHaveLength(1);
     expect(run.report.cost.totalChargedUsd).toBeGreaterThan(0);

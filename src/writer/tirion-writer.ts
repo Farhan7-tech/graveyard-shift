@@ -30,6 +30,7 @@ import { redactSecrets, tirionChildEnv } from "../env.js";
 import { servedModels } from "../evidence/tirion-session.js";
 import { isRecord } from "../json.js";
 import { gitExecutable } from "../tools/executables.js";
+import { KILL_SETTLE_MS, signalProcessTree, TERM_GRACE_MS } from "./process-control.js";
 
 // ---------------------------------------------------------------------------------------------
 // Public types
@@ -122,10 +123,30 @@ export type WriteTestResult =
 // ---------------------------------------------------------------------------------------------
 
 export const DEFAULT_TIMEOUT_SECONDS = 600;
-export const DEFAULT_MAX_MODEL_REQUESTS = 40;
+/**
+ * Tirion has no dollar cap, only a request cap and a timeout, so a round is bounded by both: at most this many model
+ * requests (--max-model-requests) and DEFAULT_TIMEOUT_SECONDS.
+ */
+export const DEFAULT_MAX_MODEL_REQUESTS = 12;
+/** What one Writer round reserves in the budget before it starts (configurable with --writer-round-usd). */
+export const WRITER_ROUND_RESERVE_USD = 0.5;
 /** Tools Tirion may call: reading and writing files, no shell. */
 export const ALLOWED_TOOLS = ["read_slice", "grep", "glob", "write_file", "apply_patch"] as const;
 export const DENIED_PERMISSIONS = ["Bash(*)", "Edit(src/main/**)", "Edit(pom.xml)", "Net(*)", "WebFetch(*)"] as const;
+/**
+ * Places that hold credentials, denied to the Read tool as a second line behind the allowlisted environment: Tirion
+ * supports `Read(...)` deny rules (path patterns, `~` is the home directory).
+ */
+export const SENSITIVE_READS = [
+  "~/.ssh/**",
+  "~/.aws/**",
+  "~/.gnupg/**",
+  "~/.docker/**",
+  "~/.config/**",
+  "~/.netrc",
+  "~/.npmrc",
+  "~/.git-credentials",
+] as const;
 
 const KILL_GRACE_MS = 60_000;
 const MAX_TEST_BYTES = 256 * 1024;
@@ -304,23 +325,40 @@ function tomlString(value: string): string {
   return JSON.stringify(value);
 }
 
-/** The permission set that lets Tirion edit exactly `testPath`. */
-export function permissionsToml(testPath: string): string {
+/** A path that can be written as one `Read(...)` rule without any pattern character of its own. */
+const SAFE_RULE_PATH = /^[\w ~./:+@-]+$/;
+
+/**
+ * `Read(...)` deny rules for the sensitive home locations and for `extraPaths` (absolute files or directories outside
+ * the checkout, such as Tirion's own configuration). Backslashes become slashes; a directory (trailing slash) covers
+ * everything below it. A path that cannot be written as a plain rule is left out rather than written loosely.
+ */
+export function readDenyRules(extraPaths: readonly string[] = []): string[] {
+  const extra = extraPaths
+    .map((path) => path.replaceAll("\\", "/"))
+    .filter((path) => path.replace(/\/$/, "") !== "" && SAFE_RULE_PATH.test(path))
+    .map((path) => (path.endsWith("/") ? `${path}**` : path));
+  return [...SENSITIVE_READS, ...extra].map((path) => `Read(${path})`);
+}
+
+/** The permission set that lets Tirion edit exactly `testPath`, and denies shell, production edits and secret reads. */
+export function permissionsToml(testPath: string, denyReadPaths: readonly string[] = []): string {
   if (!/^\w[\w./-]*$/.test(testPath) || testPath.split("/").includes("..")) {
     throw new SettingsError(`Test path ${JSON.stringify(testPath)} is not a plain repository-relative path.`);
   }
   const editPermission = `Edit(${testPath})`;
+  const deny = [...DENIED_PERMISSIONS, ...readDenyRules(denyReadPaths)];
   return [
     "[permissions]",
     'access = "manual"',
     `allow = [${tomlString(editPermission)}]`,
-    `deny = [${DENIED_PERMISSIONS.map(tomlString).join(", ")}]`,
+    `deny = [${deny.map(tomlString).join(", ")}]`,
   ].join("\n");
 }
 
 /** The complete per-run settings file. */
-export function buildSettingsToml(userToml: string, testPath: string): string {
-  return `${extractSettingsSections(userToml)}\n\n${permissionsToml(testPath)}\n`;
+export function buildSettingsToml(userToml: string, testPath: string, denyReadPaths: readonly string[] = []): string {
+  return `${extractSettingsSections(userToml)}\n\n${permissionsToml(testPath, denyReadPaths)}\n`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -643,18 +681,26 @@ export function tirionArgs(promptFile: string, resultFile: string, timeoutSecond
   ];
 }
 
-function killTree(pid: number | undefined, kill: () => void): void {
-  if (pid !== undefined && process.platform === "win32") {
-    const taskkill = join(process.env["SystemRoot"] ?? String.raw`C:\Windows`, "System32", "taskkill.exe");
-    spawn(taskkill, ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on("error", kill);
-    return;
-  }
-  kill();
+/** What the kill timers of one run need: both delays can be shortened by tests. */
+export interface KillTimings {
+  readonly termGraceMs: number;
+  readonly settleMs: number;
 }
 
-/** The real runner: argv array, no shell, standard input closed, output split into lines. */
-export const spawnTirion: TirionRunner = (spec) =>
-  new Promise((resolve) => {
+const DEFAULT_KILL_TIMINGS: KillTimings = { termGraceMs: TERM_GRACE_MS, settleMs: KILL_SETTLE_MS };
+
+/**
+ * Runs Tirion: argv array, no shell, standard input closed, output split into lines. The child leads its own process
+ * group. When the time is up the group gets SIGTERM, then SIGKILL after 10 seconds; the promise settles even if the
+ * child's pipes never close (a grandchild may hold them), a few seconds after the last signal. `onSpawn` is told the
+ * pid as soon as the child exists.
+ */
+export function runTirionProcess(
+  spec: TirionRunSpec,
+  onSpawn?: (pid: number) => void,
+  timings: KillTimings = DEFAULT_KILL_TIMINGS,
+): Promise<TirionRunOutcome> {
+  return new Promise((resolve) => {
     let child;
     try {
       child = spawn(spec.command, [...spec.args], {
@@ -663,26 +709,41 @@ export const spawnTirion: TirionRunner = (spec) =>
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
         shell: false,
+        detached: process.platform !== "win32",
       });
     } catch (error) {
       resolve({ exitCode: null, timedOut: false, stderr: "", spawnError: error instanceof Error ? error.message : String(error) });
       return;
     }
+    if (child.pid !== undefined) onSpawn?.(child.pid);
     let pending = "";
     let stderr = "";
     let timedOut = false;
     let settled = false;
+    const timers: NodeJS.Timeout[] = [];
     const finish = (outcome: TirionRunOutcome): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      timers.forEach(clearTimeout);
       if (pending !== "") spec.onStdoutLine(pending);
       resolve(outcome);
     };
-    const timer = setTimeout(() => {
+    const stop = (): void => {
       timedOut = true;
-      killTree(child.pid, () => child.kill());
-    }, spec.timeoutMs);
+      const pid = child.pid;
+      if (pid === undefined) {
+        child.kill();
+        return;
+      }
+      signalProcessTree(pid, false);
+      timers.push(
+        setTimeout(() => {
+          signalProcessTree(pid, true);
+          timers.push(setTimeout(() => finish({ exitCode: null, timedOut, stderr, spawnError: null }), timings.settleMs));
+        }, timings.termGraceMs),
+      );
+    };
+    timers.push(setTimeout(stop, spec.timeoutMs));
     child.stdout.on("data", (chunk: Buffer) => {
       pending += chunk.toString("utf8");
       const lines = pending.split("\n");
@@ -694,7 +755,17 @@ export const spawnTirion: TirionRunner = (spec) =>
     });
     child.on("error", (error) => finish({ exitCode: null, timedOut, stderr, spawnError: error.message }));
     child.on("close", (exitCode) => finish({ exitCode, timedOut, stderr, spawnError: null }));
+    // The process is gone but a surviving grandchild still holds the pipes: do not wait for them for ever.
+    child.on("exit", (exitCode) => {
+      if (!settled) {
+        timers.push(setTimeout(() => finish({ exitCode, timedOut, stderr, spawnError: null }), timings.settleMs));
+      }
+    });
   });
+}
+
+/** The real runner. */
+export const spawnTirion: TirionRunner = (spec) => runTirionProcess(spec);
 
 function firstString(source: Record<string, unknown>, keys: readonly string[]): string | null {
   for (const key of keys) {
@@ -881,7 +952,9 @@ async function prepare(
       writeFileAtomic(full, input.previousContent);
     }
     const settingsPath = input.userSettingsPath ?? userSettingsPath({ env: input.env ?? process.env });
-    writeFileAtomic(layout.settings, buildSettingsToml(readFileSync(settingsPath, "utf8"), testPath));
+    // Outside the checkout, Tirion's own configuration and this run's settings file are off limits to its Read tool.
+    const denyReads = [`${dirname(settingsPath)}/`, layout.settings];
+    writeFileAtomic(layout.settings, buildSettingsToml(readFileSync(settingsPath, "utf8"), testPath, denyReads));
     writeFileAtomic(
       layout.prompt,
       buildPrompt({

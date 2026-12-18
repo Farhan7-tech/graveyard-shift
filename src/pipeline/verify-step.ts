@@ -10,8 +10,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Candidate, Cluster, VerifyVerdict } from "../contracts.js";
-import { writeFileAtomic } from "../fs/atomic.js";
-import type { JsonObject } from "../json.js";
+import { writeFileAtomic, writeJsonAtomic } from "../fs/atomic.js";
+import { isRecord, type JsonObject } from "../json.js";
 import type { PhaseCompleted, PhaseFile, PhaseResult, RunPhaseInput } from "../verify/docker.js";
 import { DEFAULT_TIMEOUTS, verifyCandidate, type VerifyResult } from "../verify/verifier.js";
 import { attemptRelDir, runStep, type ItemContext } from "../workflow/step-runner.js";
@@ -52,11 +52,30 @@ function readStoredFiles(dir: string, files: readonly StoredFile[]): PhaseFile[]
   return out;
 }
 
-function serialize(result: PhaseResult): JsonObject {
+/**
+ * What a stored phase result was made from. A result is reused only for the same image, the same arguments and the
+ * same source tar (the base tree plus the candidate file), so a changed image or candidate runs the phase again.
+ */
+function inputsOf(input: RunPhaseInput): JsonObject {
+  return { imageId: input.imageId, args: [...input.args], sourceTarSha256: sha256(input.sourceTar) };
+}
+
+function madeFrom(output: JsonObject, input: RunPhaseInput): boolean {
+  const wanted = inputsOf(input);
+  return (
+    output["phase"] === input.phase &&
+    output["imageId"] === wanted["imageId"] &&
+    output["sourceTarSha256"] === wanted["sourceTarSha256"] &&
+    JSON.stringify(output["args"]) === JSON.stringify(wanted["args"])
+  );
+}
+
+function serialize(result: PhaseResult, input: RunPhaseInput): JsonObject {
   if (result.kind === "infrastructure") {
     return structuredClone(result) as unknown as JsonObject;
   }
   return {
+    ...inputsOf(input),
     kind: "completed",
     phase: result.phase,
     containerName: result.containerName,
@@ -82,7 +101,7 @@ function describeResult(result: PhaseResult): string {
 export async function runDurablePhase(ctx: ItemContext, deps: CrewDeps, round: number, input: RunPhaseInput): Promise<PhaseResult> {
   const name = phaseStepName(round, input.phase);
   const intact = (output: JsonObject): boolean => {
-    if (output["kind"] !== "completed") return false;
+    if (output["kind"] !== "completed" || !madeFrom(output, input)) return false;
     const attempt = ctx.ledger.latestCompletedAttempt(ctx.item.id, name);
     return attempt !== undefined && readStoredFiles(filesDir(ctx, name, attempt.attempt), storedFilesOf(output)) !== null;
   };
@@ -97,7 +116,7 @@ export async function runDurablePhase(ctx: ItemContext, deps: CrewDeps, round: n
     }
     // The container has finished and its files are on disk; our ledger does not know yet.
     await env.hold("after-effect");
-    return serialize(phase);
+    return serialize(phase, input);
   });
   const fresh = made.result;
   if (fresh !== undefined) {
@@ -132,8 +151,56 @@ export interface VerifyRoundInput {
   readonly cluster: Cluster;
 }
 
+/** An item whose verification fails for infrastructure reasons this many times is parked, not retried again. */
+export const MAX_INFRASTRUCTURE_ATTEMPTS = 2;
+
+function infrastructureLog(ctx: ItemContext): string {
+  return join(ctx.stateDir, "artifacts", ctx.item.id, "verify-infrastructure.json");
+}
+
+function recordedInfrastructureFailures(path: string): unknown[] {
+  if (!existsSync(path)) return [];
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return isRecord(parsed) && Array.isArray(parsed["failures"]) ? parsed["failures"] : [];
+  } catch {
+    // An unreadable log is treated as one failure already seen, so a damaged file cannot grant endless retries.
+    return [{ unreadable: true }];
+  }
+}
+
+/** Writes the failure down (durably) and returns how many infrastructure failures this item has had in this campaign. */
+function recordInfrastructureFailure(ctx: ItemContext, deps: CrewDeps, round: number, result: Extract<VerifyResult, { kind: "infrastructure" }>): number {
+  const path = infrastructureLog(ctx);
+  const failures = [
+    ...recordedInfrastructureFailures(path),
+    { round, stage: result.stage, reason: result.reason, message: result.message.slice(0, 500), at: deps.now().toISOString() },
+  ];
+  writeJsonAtomic(path, { failures });
+  return failures.length;
+}
+
+/**
+ * Counts an infrastructure result against the item. From the second one on, the item is parked with the reason on
+ * record: the coordinator skips a parked item, so nothing retries it forever.
+ */
+function limitInfrastructureRetries(ctx: ItemContext, deps: CrewDeps, round: number, result: VerifyResult): VerifyResult {
+  if (result.kind !== "infrastructure") return result;
+  const count = recordInfrastructureFailure(ctx, deps, round, result);
+  if (count < MAX_INFRASTRUCTURE_ATTEMPTS) return result;
+  ctx.ledger.setItemStatus(ctx.fence, ctx.item.id, "parked");
+  const message = `${result.message} (infrastructure failure ${count} of ${MAX_INFRASTRUCTURE_ATTEMPTS} allowed: the item is parked and is not retried)`;
+  ctx.log.append("verify.parked", { round, stage: result.stage, reason: result.reason, failures: count }, ctx.item.id);
+  return { ...result, message };
+}
+
 /** Verifies a candidate; every container phase is a durable step. */
 export async function verifyRound(ctx: ItemContext, deps: CrewDeps, input: VerifyRoundInput): Promise<VerifyResult> {
+  const result = await verifyAndJudge(ctx, deps, input);
+  return limitInfrastructureRetries(ctx, deps, input.round, result);
+}
+
+async function verifyAndJudge(ctx: ItemContext, deps: CrewDeps, input: VerifyRoundInput): Promise<VerifyResult> {
   const s = deps.settings;
   const outDir = join(ctx.stateDir, "artifacts", ctx.item.id, `verify-r${input.round}`);
   const result = await verifyCandidate(
