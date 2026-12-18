@@ -1,0 +1,83 @@
+{
+  "campaign": "day2-bench-2",
+  "definitions": [
+    "attempted: items with a recorded disposition other than already_killed",
+    "held: held_unsupported plus uncertain",
+    "deferred: the Triager read the evidence and found no documented contract or no distinguishable mutation; agent_failure: an agent itself failed (invalid output twice, provider error) and is counted apart",
+    "Writer cost is a local estimate made by Tirion; Triager and Auditor cost is reported by the provider; the two amounts are shown separately and are not a common measure",
+    "cost per attempted cluster, per accepted cluster and per verified mutation: total charged cost of the campaign (known costs plus the full reservation of each unknown call) divided by the count",
+    "undefined: the divisor is zero"
+  ],
+  "clusters": {
+    "attempted": 10,
+    "accepted": 6,
+    "held": 1,
+    "rejected": 1,
+    "deferred": 2,
+    "agentFailures": 0,
+    "suspectedBugs": 0,
+    "alreadyKilled": 0,
+    "infrastructureErrors": 0,
+    "remainingOpen": 22
+  },
+  "mutations": {
+    "distinctKilled": 14,
+    "suspectedEquivalent": 7,
+    "unresolved": 6,
+    "open": 30
+  },
+  "testsAccepted": 6,
+  "nonKillingTests": [],
+  "seconds": {
+    "mean": 138.2185,
+    "median": 159.8825
+  },
+  "cost": {
+    "totalChargedUsd": 2.8618222,
+    "totalKnownUsd": 2.8618222,
+    "unknownCostCalls": 0,
+    "perAttemptedCluster": 0.28618222000000004,
+    "perAcceptedCluster": 0.4769703666666667,
+    "perVerifiedMutation": 0.20441587142857146,
+    "perAgent": {
+      "auditor": {
+        "calls": 7,
+        "knownUsd": 1.2018020000000003,
+        "unknownCalls": 0,
+        "chargedUsd": 1.2018020000000003
+      },
+      "triager": {
+        "calls": 11,
+        "knownUsd": 1.0602122000000003,
+        "unknownCalls": 0,
+        "chargedUsd": 1.0602122000000003
+      },
+      "writer": {
+        "calls": 10,
+        "knownUsd": 0.599808,
+        "unknownCalls": 0,
+        "chargedUsd": 0.599808
+      }
+    },
+    "writerLocalEstimateUsd": 0.599808,
+    "agentsProviderReportedUsd": 2.2620142000000003
+  },
+  "stageTimeShares": {
+    "accept_audit": 0.00043542603037566703,
+    "accept_brief": 0.011262489566411148,
+    "audit": 0.07723097976643226,
+    "certify": 0.00809299311274641,
+    "input": 0.000010126186752922489,
+    "output": 0.00003037856025876747,
+    "record": 0.00023651879058611815,
+    "scout": 0.0005272850102057496,
+    "triage": 0.1397500567789757,
+    "write_verify": 0.7624237461972553
+  },
+  "budget": {
+    "limitUsd": 7,
+    "openingUsd": 0,
+    "spentUsd": 2.8618222,
+    "remainingUsd": 4.138177799999999
+  }
+}
