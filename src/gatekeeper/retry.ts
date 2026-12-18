@@ -131,7 +131,7 @@ export interface ReopenInput {
 const PUBLISH_STEPS: readonly StepName[] = ["publish_fix", "publish"];
 
 /** Renames the result file of every attempt of the steps from `from` on; returns how many it touched. */
-function supersedeFrom(ctx: ItemContext, from: StepName): number {
+export function supersedeFrom(ctx: ItemContext, from: StepName): number {
   const doomed = new Set<string>(STEP_ORDER.slice(STEP_ORDER.indexOf(from)));
   let touched = 0;
   for (const attempt of ctx.ledger.listAttempts(ctx.item.id)) {

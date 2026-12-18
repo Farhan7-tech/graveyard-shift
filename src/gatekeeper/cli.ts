@@ -18,7 +18,7 @@ export interface CliIo {
 const USAGE = `Usage:
   gatekeeper --state <name> --target <name> [--class <SimpleName>]... [--dry-run]
              [--baseline <name>] [--baseline-tests <n>] [--allow-missing-references] [--target-config <name>]
-             [--retry-class <ClassName>]
+             [--retry-class <ClassName>] [--revalidate-class <FullClassName>]...
   gatekeeper --check-access --target <name> [--target-config <name>]
 
 --state and --target are names inside the work root (GRAVEYARD_WORK_ROOT, or .work): the crew's state directory and
@@ -30,6 +30,9 @@ with the token; it prints "push access: ok" (exit 0) or Git's redacted error (ex
 A publication that fails for a retryable reason (HTTP 401/403, a network error, a timeout, HTTP 5xx) is retried by the next run, up to 3 times.
 --retry-class <ClassName> takes a full class name (a simple name only when exactly one recorded class has it) and re-opens one class that was concluded with such a retryable publication blocker, provided no branch or pull request
 exists for it on the fork; it refuses any other blocker. The recheck and the certificates are reused.
+--revalidate-class <FullClassName> (repeatable) rechecks again a class whose blocker was raised at recheck or reissue, reissues its certificates and prints a
+fork-only publication plan; it publishes nothing and makes no SonarQube, correction or model call. It works only in a copy of a finished
+state made by scripts/postrun-copy.ts (--state names that copy), refuses --retry-class, --dry-run and --class, and runs only the classes it names.
 --baseline names the crew's baseline mutations.xml when the state directory holds no fresh baseline of its own.
 GRAVEYARD_SONAR_TIMEOUT_S (default 1200) is how long to wait for SonarQube to analyse a head.`;
 
@@ -70,6 +73,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
         class: { type: "string", multiple: true },
         "dry-run": { type: "boolean" },
         "retry-class": { type: "string" },
+        "revalidate-class": { type: "string", multiple: true },
         "check-access": { type: "boolean" },
         baseline: { type: "string" },
         "baseline-tests": { type: "string" },
@@ -92,6 +96,7 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
       classes: values.class ?? [],
       dryRun: values["dry-run"] === true,
       retryClass: values["retry-class"],
+      revalidateClasses: values["revalidate-class"] ?? [],
       baseline: values.baseline,
       baselineTests: positiveInteger(values["baseline-tests"], "--baseline-tests"),
       allowMissingReferences: values["allow-missing-references"] === true,
@@ -101,6 +106,12 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
     const run = await runGatekeeper(options);
     if (run.summary === null) return 0;
     io.out(`${JSON.stringify(run.summary, null, 2)}\n`);
+    if (run.publicationPlan !== undefined && run.publicationPlan !== null) {
+      // Other classes of the copy keep their recorded blockers; only the revalidated ones decide the exit code.
+      const named = new Set(run.publicationPlan.map((p) => p.className));
+      const unfinished = run.campaign?.outcomes.some((o) => o.outcome === "failed" || o.outcome === "parked") ?? false;
+      return unfinished || run.summary.classes.some((c) => named.has(c.className) && c.blocker !== null) ? 1 : 0;
+    }
     const failed = run.campaign?.outcomes.some((o) => o.outcome === "failed" || o.outcome === "parked") ?? false;
     return failed || run.summary.classes.some((c) => c.blocker !== null) ? 1 : 0;
   } catch (error) {

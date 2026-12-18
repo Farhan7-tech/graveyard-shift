@@ -69,6 +69,14 @@ export interface ClassState {
   readonly correctionRounds: number;
   readonly blocker: string | null;
   readonly certificates: readonly ClassCertificate[];
+  /** Set by `gatekeeper --revalidate-class` in a post-run copy: the class was rechecked and its certificates reissued, nothing published. */
+  readonly revalidated?: Revalidated;
+}
+
+/** What a post-run revalidation records on the class state. */
+export interface Revalidated {
+  readonly at: string;
+  readonly publication: "not performed";
 }
 
 export interface GatekeeperSummaryClass {

@@ -23,6 +23,11 @@ export interface GatekeeperDeps extends CrewDeps {
   readonly publisher: GitPublisher;
   readonly sonarTimeoutMs: number;
   readonly sonarPollMs: number;
+  /**
+   * Post-run revalidation (`--revalidate-class`): the classes in this set stop after the reissue step with publication
+   * not performed. Filled in when the run starts; absent for a normal run.
+   */
+  readonly revalidate?: { readonly classes: ReadonlySet<string> };
 }
 
 /** The steps of the class workflow, in the order they can run. */

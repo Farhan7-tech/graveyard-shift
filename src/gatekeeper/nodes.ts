@@ -10,6 +10,7 @@ import { loadStepOutput, runStep, type ItemContext } from "../workflow/step-runn
 import { planClasses } from "./plan.js";
 import { recheckContent } from "./recheck.js";
 import { reissueCertificates, type StageEvidence } from "./reissue.js";
+import { logRevalidationPhases } from "./revalidate.js";
 import { classNameOf, classStep, clip, loadItemEvidence, persist, type GatekeeperDeps } from "./state.js";
 import { GatekeeperError, type ClassState } from "./types.js";
 import type { VerifyVerdict } from "../contracts.js";
@@ -76,6 +77,16 @@ async function evidenceFor(ctx: ItemContext, deps: GatekeeperDeps, prev: ClassSt
 export function reissueNode(ctx: ItemContext, deps: GatekeeperDeps, stage: 1 | 2): Promise<JsonObject> {
   return classStep(ctx, deps, stage === 1 ? "reissue" : "reissue_fix", async (prev) => {
     const certificates = await reissueCertificates(ctx, deps, prev, await evidenceFor(ctx, deps, prev, stage));
+    if (stage === 1 && deps.revalidate?.classes.has(prev.className) === true) {
+      // Publication is disabled: the class ends here with the reissued (provisional) certificates and no blocker.
+      logRevalidationPhases(ctx);
+      ctx.log.append(
+        "gatekeeper.revalidated",
+        { class: prev.className, head: prev.head, certificates: certificates.filter((c) => c.final).map((c) => c.id), publication: "not performed" },
+        ctx.item.id,
+      );
+      return { next: "conclude", state: { ...prev, certificates, blocker: null, revalidated: { at: deps.now().toISOString(), publication: "not performed" } } };
+    }
     return { next: stage === 1 ? "publish" : "publish_fix", state: { ...prev, certificates } };
   });
 }

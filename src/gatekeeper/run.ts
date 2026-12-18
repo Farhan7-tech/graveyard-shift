@@ -32,10 +32,12 @@ import { gatekeeperConfig, sonarTimeoutMs, SONAR_POLL_MS, TOKEN_VARIABLE } from 
 import { assertSafeFork, createGithubClient, type GithubClient } from "./github.js";
 import { planClasses, type ClassPlan } from "./plan.js";
 import { createGitPublisher, type GitPublisher, type RunGitFn } from "./publisher.js";
+import { POST_RUN_COPY_FILE, readPostRunMarker } from "./postrun-copy.js";
 import { reopenClass } from "./retry.js";
+import { publicationPlan, readOnlyGithub, refusingProviders, refusingPublisher, refusingSonar, reopenForRevalidation, type PublicationPlanClass } from "./revalidate.js";
 import { createSonarClient, type SonarClient } from "./sonar.js";
 import type { GatekeeperDeps } from "./state.js";
-import { gatekeeperDir, writeSummary } from "./summary.js";
+import { gatekeeperDir, readClassStates, writeSummary } from "./summary.js";
 import { GatekeeperError, type GatekeeperSummary } from "./types.js";
 import { gatekeeperRuntime } from "./workflow.js";
 
@@ -54,6 +56,12 @@ export interface GatekeeperOptions {
    * no branch or pull request exists for it on the fork yet; refused otherwise. The run then continues as usual.
    */
   readonly retryClass?: string | undefined;
+  /**
+   * Post-run revalidation of these classes (full class names; a simple name only when unambiguous) in a state directory
+   * made by scripts/postrun-copy.ts: a class whose blocker was raised at recheck or reissue is rechecked again and its
+   * certificates reissued, with publication, SonarQube, correction and every model call disabled. Only these classes run.
+   */
+  readonly revalidateClasses?: readonly string[] | undefined;
   /** A PIT mutations.xml name in the work root; by default the crew's fresh baseline in the state directory. */
   readonly baseline?: string | undefined;
   readonly baselineTests?: number | undefined;
@@ -99,6 +107,8 @@ export interface GatekeeperRun {
   readonly summary: GatekeeperSummary | null;
   readonly campaign: CampaignSummary | null;
   readonly dryRun: readonly DryRunClass[] | null;
+  /** After a revalidation: what publishing the revalidated classes to the fork would do (read-only against GitHub). */
+  readonly publicationPlan?: readonly PublicationPlanClass[] | null;
 }
 
 interface CrewConfig {
@@ -246,6 +256,16 @@ function targetConfigName(options: GatekeeperOptions, crew: CrewConfig): string 
 /** Runs (or resumes) the Gatekeeper over the campaign of a state directory. */
 export async function runGatekeeper(options: GatekeeperOptions): Promise<GatekeeperRun> {
   const env = options.env ?? process.env;
+  const revalidateNames = options.revalidateClasses ?? [];
+  const revalidating = revalidateNames.length > 0;
+  if (revalidating) {
+    if (options.retryClass !== undefined) throw new GatekeeperError("--revalidate-class cannot be combined with --retry-class.");
+    if (options.dryRun === true) throw new GatekeeperError("--revalidate-class changes the state of a class; it cannot be combined with --dry-run.");
+    if ((options.classes ?? []).length > 0) throw new GatekeeperError("--revalidate-class runs only the classes it names; it cannot be combined with --class.");
+    if (readPostRunMarker(options.stateDir) === undefined) {
+      throw new GatekeeperError(`--revalidate-class is refused: the state directory has no ${POST_RUN_COPY_FILE}. Make a post-run copy with scripts/postrun-copy.ts and revalidate in the copy; the campaign's own state is evidence and is never changed.`);
+    }
+  }
   const crew = readCrewConfig(options.stateDir);
   const fixed = options.fixed ?? loadFixedInputs(undefined, targetConfigName(options, crew));
   checkTargetConfigPin(crew.targetConfig, fixed.targetConfig, true);
@@ -254,7 +274,7 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
     return dryRun(options, fixed, crew, env);
   }
   const config = gatekeeperConfig(fixed.target);
-  const { github, token } = githubOf(options, fixed, env, options.publisher === undefined);
+  const { github, token } = githubOf(options, fixed, env, options.publisher === undefined && !revalidating);
   const settings = settingsOf(options, fixed, crew, env);
   const baselineMutations: readonly PitMutation[] = parseMutationsXml(baselineText(options, crew.campaign)).mutations;
   const store = OutcomesStore.open(join(options.stateDir, LEDGER_FILE));
@@ -266,17 +286,22 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
     const costLedger = (opened = CostLedger.open(join(options.stateDir, COST_FILE), { limitUsd: crew.limitUsd }));
     const costs = new CostRecorder(costLedger, store, logFn);
     const now = options.now ?? (() => new Date());
-    const publisher =
-      options.publisher ??
-      createGitPublisher({
-        repo: options.targetRepo,
-        hooksDir: settings.hooksDir,
-        askpassDir: join(gatekeeperDir(options.stateDir), "askpass"),
-        config,
-        token,
-        ...(options.remoteOverride === undefined ? {} : { remoteOverride: options.remoteOverride }),
-        ...(options.gitRun === undefined ? {} : { run: options.gitRun }),
-      });
+    const publisher = revalidating
+      ? refusingPublisher()
+      : (options.publisher ??
+        createGitPublisher({
+          repo: options.targetRepo,
+          hooksDir: settings.hooksDir,
+          askpassDir: join(gatekeeperDir(options.stateDir), "askpass"),
+          config,
+          token,
+          ...(options.remoteOverride === undefined ? {} : { remoteOverride: options.remoteOverride }),
+          ...(options.gitRun === undefined ? {} : { run: options.gitRun }),
+        }));
+    // A revalidation reads the fork and nothing else: no write, no SonarQube, no model.
+    const revalidated = new Set<string>();
+    const revalidatedItems = new Set<string>();
+    const guarded = revalidating ? readOnlyGithub(github) : github;
     const providerEnv = (itemId: string): ProviderEnv => ({ store, costs, log: (e, f) => logFn(e, f, itemId), settings });
     const deps: GatekeeperDeps = {
       settings,
@@ -290,24 +315,28 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
       tirionPath: options.tirionPath,
       userSettingsPath: options.userSettingsPath,
       env: options.env,
-      providers: (itemId) => (options.providers === undefined ? auditorProvider(itemId, providerEnv(itemId), options.env) : options.providers(itemId, providerEnv(itemId))),
+      providers: (itemId) => {
+        if (revalidating) return refusingProviders(settings.auditorModel);
+        return options.providers === undefined ? auditorProvider(itemId, providerEnv(itemId), options.env) : options.providers(itemId, providerEnv(itemId));
+      },
       now,
       isProcessAlive: options.isProcessAlive ?? isAlive,
       sleep: options.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms))),
       campaign: crew.campaign,
       config,
-      github,
-      sonar: options.sonar ?? createSonarClient(),
+      github: guarded,
+      sonar: revalidating ? refusingSonar() : (options.sonar ?? createSonarClient()),
       publisher,
       sonarTimeoutMs: options.sonarTimeoutMs ?? sonarTimeoutMs(env),
       sonarPollMs: options.sonarPollMs ?? SONAR_POLL_MS,
+      ...(revalidating ? { revalidate: { classes: revalidated } } : {}),
     };
     const reopened = new Set<string>();
     const campaign = await runCampaign({
       campaignId: crew.campaign,
       items: [],
       stateDir: options.stateDir,
-      runtime: gatekeeperRuntime(deps, reopened),
+      runtime: gatekeeperRuntime(deps, reopened, revalidatedItems),
       onlyListed: true,
       // A class that fails (a stale SonarQube analysis, a lost connection) keeps its failed status so the next run resumes
       // it at that step; an immediate second attempt would only wait again and then park the class for good.
@@ -318,7 +347,27 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
         holder.log = (event, fields, item) => campaignEnv.log.append(event, fields, item);
         reconcileModelCalls(store, costs, (e, f) => logFn(e, f));
         // Safety first: nothing else happens unless the target is the configured fork.
-        assertSafeFork(await github.getRepo(), config);
+        assertSafeFork(await guarded.getRepo(), config);
+        if (revalidating) {
+          const reopenedForRevalidation = reopenForRevalidation({
+            ledger: campaignEnv.ledger,
+            fence: campaignEnv.fence,
+            log: campaignEnv.log,
+            hold: campaignEnv.hold,
+            stateDir: options.stateDir,
+            campaign: crew.campaign,
+            names: revalidateNames,
+          });
+          for (const r of reopenedForRevalidation) {
+            revalidated.add(r.className);
+            revalidatedItems.add(r.itemId);
+          }
+          const plans = wantedClasses(
+            await planClasses({ store, campaign: crew.campaign, repo: options.targetRepo, hooksDir: settings.hooksDir, base: settings.target.baseCommit }),
+            [...revalidated],
+          );
+          return plans.map<CampaignItem>((p) => ({ key: `gatekeeper:${p.className}:${p.head.slice(0, 12)}`, payload: { kind: "gatekeeper", className: p.className } }));
+        }
         const retry = options.retryClass;
         if (retry !== undefined) {
           reopened.add(await reopenClass({ ledger: campaignEnv.ledger, fence: campaignEnv.fence, log: campaignEnv.log, hold: campaignEnv.hold, stateDir: options.stateDir, campaign: crew.campaign, github, name: retry }));
@@ -332,7 +381,16 @@ export async function runGatekeeper(options: GatekeeperOptions): Promise<Gatekee
       },
     });
     const summary = writeSummary(options.stateDir, crew.campaign, now());
-    return { summary, campaign, dryRun: null };
+    if (!revalidating) return { summary, campaign, dryRun: null };
+    const rows = await publicationPlan({
+      states: readClassStates(options.stateDir).filter((s) => revalidated.has(s.className)),
+      github: guarded,
+      config,
+      repo: options.targetRepo,
+      hooksDir: settings.hooksDir,
+    });
+    (options.out ?? (() => undefined))(JSON.stringify({ dryRun: true, revalidated: true, repository: config.fullName, classes: rows }, null, 2));
+    return { summary, campaign, dryRun: null, publicationPlan: rows };
   } finally {
     holder.log = undefined;
     try {
