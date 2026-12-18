@@ -221,7 +221,7 @@ export function tirionExecutable(lookup: TirionLookup = {}): string {
   return found;
 }
 
-/** The user's Tirion settings file: LOCALAPPDATA on Windows, $TIRION_HOME/config or the platform default elsewhere. */
+/** The user's Tirion settings file: LOCALAPPDATA on Windows, $TIRION_HOME/config elsewhere, defaulting to ~/.tirion/config (Linux) or the macOS application support directory. */
 export function userSettingsPath(lookup: TirionLookup = {}): string {
   const env = lookup.env ?? process.env;
   const platform = lookup.platform ?? process.platform;
@@ -238,8 +238,8 @@ export function userSettingsPath(lookup: TirionLookup = {}): string {
   if (platform === "darwin") {
     return join(home, "Library", "Application Support", "Tirion", "config", file);
   }
-  const xdg = env["XDG_CONFIG_HOME"];
-  return join(xdg === undefined || xdg === "" ? join(home, ".config") : xdg, "tirion", file);
+  // Linux (verified with Tirion 0.5.0.983 on Ubuntu): TIRION_HOME defaults to ~/.tirion; XDG_CONFIG_HOME is never read.
+  return join(home, ".tirion", "config", file);
 }
 
 // ---------------------------------------------------------------------------------------------

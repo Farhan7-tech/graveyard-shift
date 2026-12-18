@@ -21,14 +21,20 @@ export class TransientBlockerError extends Error {
 
 export interface SummaryCertificate {
   readonly id: string;
-  /** True for the certificate whose final candidate commit is the class head. */
-  readonly final: boolean;
+  /**
+   * True for the item's current certificate (the one whose final candidate commit is the class head), false once it
+   * is superseded. It does not say whether the certificate is final or provisional: only certificate.json's
+   * `provisional` does. Summaries written before this field was renamed say `final`.
+   */
+  readonly current: boolean;
   /** The certificate this one replaces, when it was reissued at a newer head. */
   readonly supersedes: string | null;
 }
 
 /** A certificate as the Gatekeeper tracks it: the summary fields plus where it lives. */
-export interface ClassCertificate extends SummaryCertificate {
+export interface ClassCertificate extends Omit<SummaryCertificate, "current"> {
+  /** Persisted in the class state files: true for the current certificate, not a statement about `provisional`. */
+  readonly final: boolean;
   readonly itemId: string;
   /** Directory relative to the state directory. */
   readonly dir: string;

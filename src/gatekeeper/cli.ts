@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { redactSecrets } from "../env.js";
 import { resolveInWorkspace, workRoot } from "../fs/workspace.js";
 import { LeaseHeldError } from "../workflow/coordinator.js";
+import { checkAccess } from "./access.js";
 import { runGatekeeper, type GatekeeperOptions } from "./run.js";
 
 export interface CliIo {
@@ -17,11 +18,14 @@ export interface CliIo {
 const USAGE = `Usage:
   gatekeeper --state <name> --target <name> [--class <SimpleName>]... [--dry-run]
              [--baseline <name>] [--baseline-tests <n>] [--allow-missing-references] [--target-config <name>]
+  gatekeeper --check-access --target <name> [--target-config <name>]
 
 --state and --target are names inside the work root (GRAVEYARD_WORK_ROOT, or .work): the crew's state directory and
 the local clone of the target. GITHUB_TOKEN (a fine-grained token limited to the fork) comes from the environment only.
 --target-config is a file name inside config/ and must be the one pinned to the campaign by "crew run" (default: the pinned one).
 --dry-run reads the fork and prints what would be published; it pushes and opens nothing.
+--check-access verifies the fork rules, then runs git push --dry-run of the base commit to refs/heads/graveyard/access-check
+with the token; it prints "push access: ok" (exit 0) or Git's redacted error (exit 1) and never writes a ref. It needs no --state.
 --baseline names the crew's baseline mutations.xml when the state directory holds no fresh baseline of its own.
 GRAVEYARD_SONAR_TIMEOUT_S (default 1200) is how long to wait for SonarQube to analyse a head.`;
 
@@ -30,6 +34,24 @@ function positiveInteger(value: string | undefined, name: string): number | unde
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) throw new Error(`${name} must be a positive integer`);
   return n;
+}
+
+/** `--check-access`: 0 when the token can push to the fork, 1 with the redacted error otherwise, 2 for a usage error. */
+async function accessCheck(target: string | undefined, targetConfig: string | undefined, io: CliIo, env: NodeJS.ProcessEnv): Promise<number> {
+  if (target === undefined) {
+    io.err(`gatekeeper --check-access needs --target.\n${USAGE}\n`);
+    return 2;
+  }
+  const root = workRoot(env);
+  mkdirSync(root, { recursive: true });
+  try {
+    await checkAccess({ workRoot: root, targetRepo: resolveInWorkspace(root, target), targetConfig, env });
+    io.out("push access: ok\n");
+    return 0;
+  } catch (error) {
+    io.err(`${redactSecrets(error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
 }
 
 /** Runs the CLI and returns the exit code: 0 ready or planned, 1 blockers or failures, 2 usage, 3 campaign busy. */
@@ -43,12 +65,14 @@ export async function main(argv: readonly string[], io: CliIo, env: NodeJS.Proce
         "target-config": { type: "string" },
         class: { type: "string", multiple: true },
         "dry-run": { type: "boolean" },
+        "check-access": { type: "boolean" },
         baseline: { type: "string" },
         "baseline-tests": { type: "string" },
         "allow-missing-references": { type: "boolean" },
       },
       strict: true,
     });
+    if (values["check-access"] === true) return await accessCheck(values.target, values["target-config"], io, env);
     if (values.state === undefined || values.target === undefined) {
       io.err(`gatekeeper needs --state and --target.\n${USAGE}\n`);
       return 2;

@@ -180,18 +180,21 @@ export function summarySection(ctx: BuildContext): Section {
 // Gate and pull requests
 // ---------------------------------------------------------------------------------------------
 
-function finalState(final: boolean | null): string {
-  if (final === null) return "";
-  return final ? ", final" : ", provisional";
+/** Final or provisional comes only from the certificate's own certificate.json; the summary only says whether it is current. */
+function finalState(ctx: BuildContext, id: string): string {
+  const found = ctx.data.certificates.certificates.find((s) => s.file.certificate_id === id);
+  if (found === undefined) return ", final/provisional unknown (no certificate.json for it in this state)";
+  return found.file.provisional ? ", provisional" : ", final";
 }
 
-function certificatesCell(c: GatekeeperClass): Cell {
+function certificatesCell(ctx: BuildContext, c: GatekeeperClass): Cell {
   if (c.certificates.length === 0) return "none";
   return joinCells(
     c.certificates.map((x) => {
-      const state = finalState(x.final);
+      const state = finalState(ctx, x.id);
+      const superseded = x.current === false ? ", superseded" : "";
       const replaces = x.supersedes === null ? "" : `, supersedes ${x.supersedes.slice(0, 12)}`;
-      return [code(x.id.slice(0, 12)), `${state}${replaces}`];
+      return [code(x.id.slice(0, 12)), `${state}${superseded}${replaces}`];
     }),
     "; ",
   );
@@ -210,7 +213,7 @@ function prCell(c: GatekeeperClass): Cell {
   return maybeLink(c.pr.number === null ? "pull request" : `#${c.pr.number}`, c.pr.url);
 }
 
-function gateRow(c: GatekeeperClass): Cell[] {
+function gateRow(ctx: BuildContext, c: GatekeeperClass): Cell[] {
   return [
     c.className,
     c.branch ?? "n/a",
@@ -219,7 +222,7 @@ function gateRow(c: GatekeeperClass): Cell[] {
     sonarCell(c),
     c.correctionRounds === null ? "n/a" : String(c.correctionRounds),
     c.blocker ?? "none",
-    certificatesCell(c),
+    certificatesCell(ctx, c),
   ];
 }
 
@@ -237,7 +240,7 @@ export function gateSection(ctx: BuildContext): Section {
     title: "Gate and pull requests",
     blocks: [
       paragraph(`${gateText(ctx.data)}. Summary generated ${stamp(gk.summary.generatedAt)}.`),
-      table("Gatekeeper result per class", head, gk.summary.classes.map(gateRow)),
+      table("Gatekeeper result per class", head, gk.summary.classes.map((c) => gateRow(ctx, c))),
     ],
   };
 }

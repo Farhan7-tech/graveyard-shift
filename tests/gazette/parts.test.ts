@@ -51,12 +51,14 @@ describe("gatekeeper summary", () => {
     const parsed = parseGatekeeperSummary({
       campaign: "c",
       generatedAt: "2026-05-01T00:00:00Z",
-      classes: [{ class: "a.B", branch: "b", head: "h", pr: null, sonar: { status: "ERROR", analysisDate: null, url: null }, correctionRounds: 2, blocker: "needs a person", certificates: [{ id: "x", final: true, supersedes: "y" }] }],
+      classes: [{ class: "a.B", branch: "b", head: "h", pr: null, sonar: { status: "ERROR", analysisDate: null, url: null }, correctionRounds: 2, blocker: "needs a person", certificates: [{ id: "x", current: true, supersedes: "y" }, { id: "z", final: false, supersedes: null }] }],
     });
     expect(parsed.state).toBe("present");
     if (parsed.state === "present") {
       expect(parsed.summary.classes[0]?.blocker).toBe("needs a person");
-      expect(parsed.summary.classes[0]?.certificates[0]).toEqual({ id: "x", final: true, supersedes: "y" });
+      expect(parsed.summary.classes[0]?.certificates[0]).toEqual({ id: "x", current: true, supersedes: "y" });
+      // An old summary's `final` is read as `current`.
+      expect(parsed.summary.classes[0]?.certificates[1]).toEqual({ id: "z", current: false, supersedes: null });
     }
   });
 

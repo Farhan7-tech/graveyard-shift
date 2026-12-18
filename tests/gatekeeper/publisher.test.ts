@@ -129,6 +129,44 @@ describe("push", () => {
   });
 }, 30000);
 
+describe("access check", () => {
+  it("runs a dry-run push to refs/heads/graveyard/access-check through the askpass variable and writes no ref", async () => {
+    const head = git(repo, ["rev-parse", "HEAD"]);
+    await publisher().checkAccess(head);
+    const push = remote.pushes[0];
+    expect(push?.args).toContain("--dry-run");
+    expect(push?.args.at(-1)).toBe(`${head}:refs/heads/graveyard/access-check`);
+    for (const call of remote.calls) expect(call.args.join(" ")).not.toContain(TOKEN);
+    expect(Object.entries(push?.env ?? {}).filter(([, v]) => v === TOKEN).map(([k]) => k)).toEqual([ASKPASS_TOKEN_VARIABLE]);
+    expect(remote.branchSha("graveyard/access-check")).toBeUndefined();
+  });
+
+  it("fails with Git's error, redacted, when the remote refuses", async () => {
+    const refuse: RunGitFn = () => Promise.resolve({ code: 128, stdout: "", stderr: `remote: Permission denied to ${TOKEN}\nfatal: unable to access` });
+    const failure = publisher({ run: refuse }).checkAccess(git(repo, ["rev-parse", "HEAD"]));
+    await expect(failure).rejects.toThrow(GatekeeperError);
+    await expect(failure).rejects.toThrow(/Permission denied/);
+    await expect(failure).rejects.not.toThrow(new RegExp(TOKEN));
+  });
+
+  it("refuses something that is not a full SHA", async () => {
+    await expect(publisher().checkAccess("HEAD")).rejects.toThrow(GatekeeperError);
+    expect(remote.pushes).toHaveLength(0);
+  });
+
+  it("with the real git, succeeds and leaves the remote without any ref (skipped where Git's local transport is forbidden)", async (ctx) => {
+    const real = join(root, "real-access.git");
+    execFileSync(gitExecutable(), ["init", "--bare", "--quiet", real], { windowsHide: true });
+    if (!localTransportWorks(repo, real)) ctx.skip();
+    const p = createGitPublisher({ repo, hooksDir: hooks, askpassDir: join(root, "askpass3"), config: config(), token: TOKEN, run: runGit, remoteOverride: real });
+    await p.checkAccess(git(repo, ["rev-parse", "HEAD"]));
+    expect(execFileSync(gitExecutable(), ["-C", real, "for-each-ref"], { encoding: "utf8", windowsHide: true })).toBe("");
+    // A remote that does not exist is an error, not a pass.
+    const missing = createGitPublisher({ repo, hooksDir: hooks, askpassDir: join(root, "askpass4"), config: config(), token: TOKEN, run: runGit, remoteOverride: join(root, "nope.git") });
+    await expect(missing.checkAccess(git(repo, ["rev-parse", "HEAD"]))).rejects.toThrow(GatekeeperError);
+  });
+}, 30000);
+
 describe("push through Git's own transport", () => {
   it("creates a branch and refuses a non-fast-forward, with the real git (skipped where Git's local transport is forbidden)", async (ctx) => {
     execFileSync(gitExecutable(), ["init", "--bare", "--quiet", join(root, "real.git")], { windowsHide: true });

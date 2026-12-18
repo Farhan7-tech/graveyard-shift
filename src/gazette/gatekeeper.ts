@@ -13,8 +13,8 @@ export const GATEKEEPER_FILE = "summary.json";
 
 export interface GatekeeperCertificate {
   readonly id: string;
-  /** True for a final certificate, false for a provisional one, null when the summary does not say. */
-  readonly final: boolean | null;
+  /** True when the certificate is the current one of its item (not superseded), null when the summary does not say. Not final/provisional: that is certificate.json's `provisional`. */
+  readonly current: boolean | null;
   readonly supersedes: string | null;
 }
 
@@ -60,7 +60,9 @@ function certificateOf(value: unknown): GatekeeperCertificate | null {
   if (!isRecord(value)) return null;
   const id = str(value["id"]);
   if (id === null) return null;
-  return { id, final: typeof value["final"] === "boolean" ? value["final"] : null, supersedes: supersedesOf(value["supersedes"]) };
+  // Summaries written before the rename say `final` for the same thing.
+  const flag = typeof value["current"] === "boolean" ? value["current"] : value["final"];
+  return { id, current: typeof flag === "boolean" ? flag : null, supersedes: supersedesOf(value["supersedes"]) };
 }
 
 function prOf(value: unknown): GatekeeperClass["pr"] {

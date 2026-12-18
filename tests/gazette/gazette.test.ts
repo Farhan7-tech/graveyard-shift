@@ -122,6 +122,34 @@ describe("the Gazette from a populated state", () => {
   });
 });
 
+describe("final or provisional", () => {
+  it("comes from certificate.json, never from the gatekeeper summary's current/final flag", () => {
+    const b = new StateBuilder(stateDir);
+    let certificateId: string;
+    try {
+      certificateId = populate(b).certificateId;
+      b.writeGatekeeper({
+        ...GATEKEEPER_SUMMARY,
+        classes: [{ ...GATEKEEPER_SUMMARY.classes[0], certificates: [{ id: certificateId, current: true, final: true, supersedes: null }] }],
+      });
+    } finally {
+      b.close();
+    }
+    const file = JSON.parse(readFileSync(join(stateDir, "certificates", "wi_accepted", "certificate.json"), "utf8")) as { provisional: boolean };
+    expect(file.provisional).toBe(true);
+    const { markdown } = render();
+    expect(markdown).toContain(`\`${certificateId.slice(0, 12)}\`, provisional`);
+    expect(markdown).not.toContain(`\`${certificateId.slice(0, 12)}\`, final`);
+  });
+
+  it("does not guess when the certificate is not in the state", () => {
+    fullState();
+    const { markdown } = render();
+    expect(markdown).toContain("`ffffffffffff`, final/provisional unknown");
+    expect(markdown).toContain("superseded");
+  });
+});
+
 describe("escaping", () => {
   it("escapes every value that comes from the data, in both files", () => {
     const b = new StateBuilder(stateDir);

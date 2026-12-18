@@ -499,6 +499,9 @@ describe("pure helpers", () => {
     expect(() => tirionExecutable({ env: { GRAVEYARD_TIRION: "tirion" }, platform: "linux", exists: () => true })).toThrow();
     expect(userSettingsPath({ env: { LOCALAPPDATA: "C:\\L" }, platform: "win32" })).toMatch(/Tirion[\\/]config[\\/]user-settings\.toml$/);
     expect(userSettingsPath({ env: { TIRION_HOME: "/t" }, platform: "linux", home: "/h" })).toMatch(/[\\/]t[\\/]config[\\/]user-settings\.toml$/);
+    // Linux default: ~/.tirion/config; XDG_CONFIG_HOME is not consulted.
+    expect(userSettingsPath({ env: {}, platform: "linux", home: "/h" })).toBe(join("/h", ".tirion", "config", "user-settings.toml"));
+    expect(userSettingsPath({ env: { XDG_CONFIG_HOME: "/x" }, platform: "linux", home: "/h" })).toBe(join("/h", ".tirion", "config", "user-settings.toml"));
   });
 
   it("extracts events from nested stream lines only for allowed tools", () => {

@@ -225,7 +225,7 @@ export const GATEKEEPER_SUMMARY = {
       sonar: { status: "OK", analysisDate: "2026-05-01T12:20:00.000Z", url: "https://sonar.example/dashboard?id=calc&pullRequest=7" },
       correctionRounds: 1,
       blocker: null,
-      certificates: [{ id: "f".repeat(64), final: false, supersedes: null }],
+      certificates: [{ id: "f".repeat(64), current: false, supersedes: null }],
     },
   ],
 };

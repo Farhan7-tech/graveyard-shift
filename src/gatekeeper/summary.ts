@@ -44,7 +44,7 @@ export function readClassStates(stateDir: string): ClassState[] {
 }
 
 function summaryCertificates(state: ClassState): SummaryCertificate[] {
-  return state.certificates.map((c) => ({ id: c.id, final: c.final, supersedes: c.supersedes }));
+  return state.certificates.map((c) => ({ id: c.id, current: c.final, supersedes: c.supersedes }));
 }
 
 function summaryClass(state: ClassState): GatekeeperSummaryClass {

@@ -21,7 +21,16 @@ export interface GitPublisher {
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** Creates the branch at `commit` or fast-forwards it; never forces. */
   push(branch: string, commit: string): Promise<void>;
+  /**
+   * Preflight: `git push --dry-run` of `commit` to refs/heads/graveyard/access-check. A dry run still asks the remote for
+   * its receive-pack service, which GitHub grants only to a token with write access, and it writes no ref anywhere.
+   * Throws a GatekeeperError carrying Git's redacted error when the remote refuses.
+   */
+  checkAccess(commit: string): Promise<void>;
 }
+
+/** The ref the access preflight names. It is never written: the push is a dry run. */
+export const ACCESS_CHECK_REF = "refs/heads/graveyard/access-check";
 
 export type RunGitFn = (repo: string, hooksDir: string, args: readonly string[], options?: GitRun) => Promise<GitOutput>;
 
@@ -96,6 +105,16 @@ export function createGitPublisher(options: PublisherOptions): GitPublisher {
         { env: pushEnv },
       );
       if (result.code !== 0) throw new GatekeeperError(redactSecrets(`git push of ${branch} failed (exit ${result.code}): ${result.stderr.trim()}`));
+    },
+    checkAccess: async (commit) => {
+      if (!/^[0-9a-f]{40}$/.test(commit)) throw new GatekeeperError("Refusing to test access with something that is not a full commit SHA.");
+      const result = await run(
+        options.repo,
+        options.hooksDir,
+        ["-c", "credential.helper=", "push", "--dry-run", "--no-verify", remote, `${commit}:${ACCESS_CHECK_REF}`],
+        { env: pushEnv },
+      );
+      if (result.code !== 0) throw new GatekeeperError(redactSecrets(`git push --dry-run failed (exit ${result.code}): ${result.stderr.trim()}`));
     },
   };
 }

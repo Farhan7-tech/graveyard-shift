@@ -61,6 +61,8 @@ export class FakeRemote {
     this.calls.push({ args: [...args], env: options?.env });
     if (!args.includes("push")) return runGit(repo, hooks, args, options);
     this.pushes.push({ args: [...args], env: options?.env });
+    // A dry run contacts the remote but writes no ref.
+    if (args.includes("--dry-run")) return { code: 0, stdout: "", stderr: "" };
     const spec = args.at(-1) ?? "";
     const [sha = "", ref = ""] = spec.split(":");
     const current = this.branchSha(ref.replace(/^refs\/heads\//, ""));

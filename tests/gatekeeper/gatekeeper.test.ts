@@ -165,11 +165,11 @@ describe("the accept path", () => {
     // The first item's certificate was reissued at the head; the old one stays and is linked as superseded.
     const byItem = entry.certificates;
     expect(byItem).toHaveLength(3);
-    const finals = byItem.filter((c) => c.final);
+    const finals = byItem.filter((c) => c.current);
     expect(finals).toHaveLength(2);
     const reissued = need(finals.find((c) => c.supersedes !== null), "reissued certificate");
     const old = need(byItem.find((c) => c.id === reissued.supersedes), "superseded certificate");
-    expect(old.final).toBe(false);
+    expect(old.current).toBe(false);
     expect(certificateDirs()).toHaveLength(3);
 
     for (const c of finals) {
@@ -193,7 +193,7 @@ describe("the accept path", () => {
     expect(file.campaign).toBe("camp1");
     expect(Object.keys(file).sort()).toEqual(["campaign", "classes", "generatedAt", "schema"]);
     expect(Object.keys(need(file.classes[0], "entry")).sort()).toEqual(["blocker", "branch", "certificates", "class", "correctionRounds", "head", "pr", "sonar"]);
-    expect(Object.keys(need(need(file.classes[0], "entry").certificates[0], "certificate")).sort()).toEqual(["final", "id", "supersedes"]);
+    expect(Object.keys(need(need(file.classes[0], "entry").certificates[0], "certificate")).sort()).toEqual(["current", "id", "supersedes"]);
     expect(file.generatedAt).toBe(new Date(file.generatedAt).toISOString());
   });
 
@@ -424,7 +424,7 @@ describe("the one correction round", () => {
     expect(github.created).toBe(1);
     expect(sonar.heads).toEqual([oldHead, entry.head]);
     // Certificates: every item's latest one states the new head and carries the external block; the chain is linked.
-    const finals = entry.certificates.filter((c) => c.final);
+    const finals = entry.certificates.filter((c) => c.current);
     expect(finals).toHaveLength(2);
     expect(entry.certificates).toHaveLength(5);
     for (const c of finals) {
@@ -433,7 +433,7 @@ describe("the one correction round", () => {
       expect(doc.body.target.finalCandidateCommit).toBe(entry.head);
       expect(doc.external).toMatchObject({ state: "recorded", head: entry.head, status: "OK" });
       expect(doc.provisional).toBe(false);
-      expect(entry.certificates.some((o) => o.id === c.supersedes && !o.final)).toBe(true);
+      expect(entry.certificates.some((o) => o.id === c.supersedes && !o.current)).toBe(true);
     }
   });
 
