@@ -19,5 +19,10 @@
     "org.apache.commons.validator.routines.CodeValidator",
     "org.apache.commons.validator.routines.CreditCardValidator",
     "org.apache.commons.validator.routines.InetAddressValidator"
-  ]
+  ],
+  "gatekeeper": {
+    "defaultBranch": "master",
+    "sonarProject": "Farhan7-tech_commons-validator",
+    "sonarOrganization": "farhan7-tech"
+  }
 }

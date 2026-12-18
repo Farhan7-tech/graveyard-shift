@@ -11,6 +11,16 @@ export interface TargetConfig {
   readonly mutators: string;
   readonly targetTests: string;
   readonly targetClasses: readonly string[];
+  /** Where the Gatekeeper publishes class draft PRs and reads SonarQube. Optional: only the Gatekeeper needs it. */
+  readonly gatekeeper?: GatekeeperTarget;
+}
+
+export interface GatekeeperTarget {
+  /** Default branch of the fork; every draft PR targets it. */
+  readonly defaultBranch: string;
+  /** SonarQube Cloud project key. */
+  readonly sonarProject: string;
+  readonly sonarOrganization: string;
 }
 
 export class TargetConfigError extends Error {
@@ -33,7 +43,10 @@ const KEYS = [
   "mutators",
   "targetTests",
   "targetClasses",
+  "gatekeeper",
 ] as const;
+
+const GATEKEEPER_KEYS = ["defaultBranch", "sonarProject", "sonarOrganization"] as const;
 
 function text(raw: Record<string, unknown>, key: string): string {
   const value = raw[key];
@@ -65,6 +78,31 @@ function pattern(value: unknown, label: string): string {
     throw new TargetConfigError(`${label} must be a package/class glob without commas or spaces`);
   }
   return value;
+}
+
+function gatekeeperText(raw: Record<string, unknown>, key: string): string {
+  const value = text(raw, key);
+  if (!/^[A-Za-z0-9._:/-]+$/.test(value)) {
+    throw new TargetConfigError(`gatekeeper.${key} holds characters that are not allowed`);
+  }
+  return value;
+}
+
+function parseGatekeeper(raw: unknown): GatekeeperTarget {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new TargetConfigError("gatekeeper must be a JSON object");
+  }
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (!(GATEKEEPER_KEYS as readonly string[]).includes(key)) {
+      throw new TargetConfigError(`unknown key gatekeeper.${key}`);
+    }
+  }
+  return {
+    defaultBranch: gatekeeperText(obj, "defaultBranch"),
+    sonarProject: gatekeeperText(obj, "sonarProject"),
+    sonarOrganization: gatekeeperText(obj, "sonarOrganization"),
+  };
 }
 
 /** Strictly validate config/target.json. Unknown keys are errors. */
@@ -111,5 +149,6 @@ export function parseTargetConfig(raw: unknown): TargetConfig {
     mutators: pattern(text(obj, "mutators"), "mutators"),
     targetTests: pattern(obj["targetTests"], "targetTests"),
     targetClasses,
+    ...(obj["gatekeeper"] === undefined ? {} : { gatekeeper: parseGatekeeper(obj["gatekeeper"]) }),
   };
 }
