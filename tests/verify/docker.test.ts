@@ -4,11 +4,14 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseTargetConfig } from "../../src/pit/target.js";
 import {
+  BASELINE_OUTPUT_TAR_LIMITS,
   defaultDockerDeps,
   dockerExecutable,
   DOCKER_VARIABLE,
   dockerRunArgv,
+  fileOf,
   isolationFlags,
+  OUTPUT_TAR_LIMITS,
   parseBaseImage,
   parseStatusJson,
   runPhase,
@@ -28,6 +31,7 @@ import {
   type RawRun,
   type RawRunRequest,
   type RunPhaseInput,
+  type TarLimits,
 } from "../../src/verify/docker.js";
 import { makeTempDir, removeDir } from "../helpers/fixture.js";
 
@@ -262,6 +266,57 @@ describe("runPhase", () => {
     expect(calls[0]?.executable).toBe("/fake/docker");
     expect(calls[0]?.argv[0]).toBe("run");
     expect(calls[0]?.stdin?.length).toBe(6);
+  });
+
+  describe("baseline output limits", () => {
+    const MIB = 1024 * 1024;
+    const small: TarLimits = { maxEntries: 100, maxFileBytes: 2000, maxTotalBytes: 4000, strictNames: true };
+    const large: TarLimits = { maxEntries: 100, maxFileBytes: 20_000, maxTotalBytes: 40_000, strictNames: true };
+
+    it("gives the baseline phase larger bounds than the phases that run candidate code", () => {
+      expect(OUTPUT_TAR_LIMITS.maxFileBytes).toBe(64 * MIB);
+      expect(OUTPUT_TAR_LIMITS.maxTotalBytes).toBe(256 * MIB);
+      expect(BASELINE_OUTPUT_TAR_LIMITS).toEqual({
+        maxEntries: OUTPUT_TAR_LIMITS.maxEntries,
+        maxFileBytes: 768 * MIB,
+        maxTotalBytes: 1024 * MIB,
+        strictNames: true,
+      });
+      const deps = defaultDockerDeps();
+      expect(deps.limits).toBe(OUTPUT_TAR_LIMITS);
+      expect(deps.baselineLimits).toBe(BASELINE_OUTPUT_TAR_LIMITS);
+      expect(deps.maxStdoutBytes).toBe(256 * MIB);
+      expect(deps.baselineMaxStdoutBytes).toBeGreaterThanOrEqual(1024 * MIB);
+    });
+
+    it("accepts an archive above the normal limit only for the baseline phase", async () => {
+      const report = "x".repeat(5000);
+      const withLimits = (respond: () => RawRun): { deps: DockerDeps; calls: RawRunRequest[] } => {
+        const { deps, calls } = fakeDeps(respond);
+        return { deps: { ...deps, limits: small, baselineLimits: large, maxStdoutBytes: 7000, baselineMaxStdoutBytes: 70_000 }, calls };
+      };
+
+      const baseline = withLimits(() => raw({ stdout: outputTar("baseline", { "pit/mutations.xml": report }) }));
+      const accepted = await runPhase(input("baseline", tempOut()), baseline.deps);
+      expect(accepted.kind).toBe("completed");
+      if (accepted.kind === "completed") {
+        expect(fileOf(accepted, "pit/mutations.xml")?.data.toString("utf8")).toBe(report);
+      }
+      expect(baseline.calls[0]?.maxStdoutBytes).toBe(70_000);
+
+      for (const phase of ["original", "suite", "pit"] as const) {
+        const candidate = withLimits(() => raw({ stdout: outputTar(phase, { "pit/mutations.xml": report }) }));
+        const rejected = await runPhase(input(phase, tempOut(), { args: { original: ["B"], suite: [] as string[], pit: ["a.B"] }[phase] }), candidate.deps);
+        expect(rejected).toMatchObject({ kind: "infrastructure", reason: "malformed-archive" });
+        expect(candidate.calls[0]?.maxStdoutBytes).toBe(7000);
+      }
+    });
+
+    it("still rejects a baseline archive above the baseline limit", async () => {
+      const { deps } = fakeDeps(() => raw({ stdout: outputTar("baseline", { "pit/mutations.xml": "x".repeat(25_000) }) }));
+      const result = await runPhase(input("baseline", tempOut()), { ...deps, baselineLimits: large });
+      expect(result).toMatchObject({ kind: "infrastructure", reason: "malformed-archive" });
+    });
   });
 
   it("reports a timeout as infrastructure and removes the container by name", async () => {

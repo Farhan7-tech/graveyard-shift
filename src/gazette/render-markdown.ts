@@ -36,12 +36,16 @@ function cellMarkdown(cell: Cell): string {
   return spansOf(cell).map(spanMarkdown).join("");
 }
 
+function escapePipes(text: string): string {
+  return text.replaceAll("|", String.raw`\|`);
+}
+
 function tableCell(cell: Cell): string {
-  return cellMarkdown(cell).replaceAll("|", String.raw`\|`);
+  return escapePipes(cellMarkdown(cell));
 }
 
 function tableMarkdown(block: Extract<Block, { kind: "table" }>): string {
-  const head = `| ${block.head.map((h) => escapeMarkdown(h).replaceAll("|", String.raw`\|`)).join(" | ")} |`;
+  const head = `| ${block.head.map((h) => escapePipes(escapeMarkdown(h))).join(" | ")} |`;
   const rule = `| ${block.head.map(() => "---").join(" | ")} |`;
   const rows = block.rows.map((row) => `| ${row.map(tableCell).join(" | ")} |`);
   return [`**${escapeMarkdown(block.caption)}**`, "", head, rule, ...rows].join("\n");
