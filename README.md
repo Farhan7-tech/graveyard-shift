@@ -1,31 +1,35 @@
 # Graveyard Shift
 
-> Your tests passed. The bugs survived.
+Graveyard Shift is a crew that improves Java tests overnight, on a fork of Apache Commons Validator. PIT finds code changes (mutants) that the existing tests do not detect. For each cluster of such mutants Tirion writes a JUnit test, a Docker verifier checks it in isolation, an independent Auditor model checks its expected values against the documentation, and a replayable certificate records the evidence. Production code is never modified: a result is a tests-only diff.
 
-Graveyard Shift is a crew that improves Java tests overnight on a fork of Apache Commons Validator. It finds code changes (mutants) that PIT shows the existing tests miss, has Tirion write a JUnit test for each, verifies it in isolation, has an independent Auditor model check the expected values, and issues a replayable certificate. Production code is never modified.
+`Graveyard_Shift_Master_Plan_v3.md` is the authoritative brief.
 
-## Status
+## Pipeline and status
 
-**Day 1 (17 Dec 2026): foundation only.** There are no benchmark, run or campaign results yet. Nothing below marked "planned" exists.
+| Stage | What it does | Status in this checkout |
+|---|---|---|
+| Scout (PIT baseline) | Runs the target's tests and PIT in the verifier image; `src/pit/`, `scripts/pit-baseline.ts` | implemented |
+| Clusterer | Groups surviving and uncovered mutants by method (`src/pit/baseline.ts`, `src/pipeline/plan.ts`) | implemented |
+| Omega Triager | Reads the evidence and decides whether a documented contract supports a test (`src/agents/triager.ts`) | implemented |
+| Tirion Writer | Writes the test through the Tirion CLI (`src/writer/tirion-writer.ts`) | implemented |
+| Docker Verifier | Runs the new test, the suite and PIT in a locked-down container (`src/verify/`) | implemented |
+| Independent Auditor | A different model checks each assertion against quoted sources (`src/agents/auditor.ts`) | implemented |
+| Gatekeeper | Draft PRs on our fork and SonarQube results | not in this checkout; the Gazette reads its summary (`gatekeeper/summary.json`) when it exists and otherwise says "not run" |
+| Certifier | Builds and replays Proof-of-Kill certificates (`src/certificate/`) | implemented |
+| Gazette | Morning report as one HTML page plus Markdown (`src/gazette/`, `scripts/gazette.ts`) | implemented |
 
-| Stage | Status |
-|---|---|
-| Scout and Mutator (PIT baseline) | planned |
-| Clusterer | planned |
-| Triager (Omega) | planned |
-| Writer (Tirion) | planned |
-| Verifier (Docker) | planned |
-| Auditor (Omega) | planned |
-| Gatekeeper (draft PRs, Sonar) | planned |
-| Certifier and Reporter | planned |
-| Environment helpers and secret redaction (`src/env.ts`) | implemented |
-| Tirion session evidence recorder (incl. configured and served models) | implemented |
-| Durable Omega foundation: SQLite ledger, JSONL log, per-item workflow (select, verify, publish, report), coordinator, CLI | implemented, tested with a local fixture; not yet connected to the real crew |
-| Recovery drill (`npm run drill`, three SIGKILL points) | implemented; one Windows run recorded in `evidence/recovery/`; Linux run not yet done |
+Around the pipeline: a durable coordinator (SQLite ledger, JSONL run log, lease, checkpoints), a cost ledger with reservations, secret redaction (`src/env.ts`), and a Tirion session recorder.
+
+## Results
+
+Measured results are not restated here, so they cannot go stale. See `EXPERIMENTS.md` and the files under `evidence/` (`evidence/benchmarks/`, `evidence/pit/`, `evidence/recovery/`, `evidence/tirion-sessions.jsonl`, `evidence/verifier-image.json`). Run logs of campaigns are kept with their state folders; the Gazette summarises one campaign from its own ledgers.
 
 ## Requirements
 
-Node.js >=22.18.0 and npm. Planned: Docker, JDK 21, Maven.
+- Node.js 22.18 or newer and npm.
+- Docker. JDK 21 and Maven are used only inside the verifier image.
+- The Tirion CLI (the Writer) and the Claude CLI (the Triager and the Auditor, unless `GRAVEYARD_MODEL_PROVIDER=anthropic-api` is set).
+- An Anthropic API key and a spending limit for real campaigns. Replaying a certificate needs neither a model nor a key.
 
 ## Setup and commands
 
@@ -33,69 +37,78 @@ Node.js >=22.18.0 and npm. Planned: Docker, JDK 21, Maven.
 npm install
 npm run typecheck
 npm test
-npm run test:coverage
+npm run check          # typecheck and tests
 npm run build
-npm run check
 ```
 
-Run and inspect a campaign (restart with the same command):
+Names (`--state`, `--target`, `--baseline`, ...) are names inside one work root, never free paths: the environment variable `GRAVEYARD_WORK_ROOT`, or `.work/` under the current directory (git-ignored). Each segment must match `[A-Za-z0-9][A-Za-z0-9._-]*`, segments are separated by `/`, and `..`, absolute paths, drive letters and links that leave the root are refused. Git is found through `GRAVEYARD_GIT` or a fixed install location, never through `PATH`.
+
+Prepare the inputs (see `docs/operations.md` for the full VPS procedure):
 
 ```
-npm run cli -- run --campaign <id> --items <name.json> --state <name>
-npm run cli -- status --state <name>
+npx tsx scripts/fetch-sources.ts                          # pin the public reference texts (network)
+npx tsx scripts/build-verifier-image.ts --target <name>   # build the verifier image from the target clone
+npx tsx scripts/pit-baseline.ts --target <name> --work <name> --runs 2
 ```
 
-`--items` and `--state` are names inside one fixed work root, never free paths: the environment variable `GRAVEYARD_WORK_ROOT`, or `.work/` under the current directory (git-ignored). Each segment of a name must match `[A-Za-z0-9][A-Za-z0-9._-]*`, segments are separated by `/`, and `..`, absolute paths, drive letters and links that leave the root are refused. `scripts/pit-baseline.ts` takes `--target` and `--work` the same way. Git is found through `GRAVEYARD_GIT` (absolute path) or a fixed install location (`C:\Program Files\Git\cmd\git.exe`, `/usr/bin/git`, `/usr/local/bin/git`, `/opt/homebrew/bin/git`), never through `PATH`.
-
-Items file: a JSON array of `{ "key": string, "payload": { "verify": { "argv": [...], "timeoutMs": n }, "publish": { "repoPath": string, "commit": string } } }`. State directory: `ledger.sqlite`, `run.jsonl`, `artifacts/`. Each item creates `refs/graveyard/<campaign>/<item id>` in the local repository named by its payload.
-
-Record a Tirion session:
+Run, inspect and report a campaign (starting again with the same arguments resumes it):
 
 ```
-npx tsx scripts/record-tirion-session.ts --task <label> --started <ISO UTC> --finished <ISO UTC> --files a,b < result.json
+npm run crew -- run --campaign <id> --state <name> --target <name> --baseline <name|fresh> --limit-usd <n>
+npm run crew -- status --state <name>
+npm run crew -- report --state <name>
+npm run gazette -- --state <name> [--feature <certificate id>] [--baseline <name>] [--out <name>]
 ```
 
-## Pull-the-plug test
+`crew run` spends real money. Its worst-case cost per item is reserved before each paid call and the campaign stops taking new items when the remaining budget cannot cover one. `npm run gazette` writes `gazette.html` and `gazette.md` into the state folder (or `--out`), from the state's ledgers, `run.jsonl`, certificates and optional Gatekeeper summary only, atomically and from scratch each time.
 
-Both drills start the real coordinator as its own OS process, wait for the real `drill.hold` record in `run.jsonl`, kill that process with SIGKILL, restart it with the same campaign and measure the result from `run.jsonl`, the SQLite ledgers, the cost ledger and Git. Each writes `evidence/recovery/<UTC timestamp>.json` and exits non-zero if any check fails.
-
-- **Coordinator drill** (`npm run drill`, also `scripts/pull-the-plug.sh`): three interruption points on a small fixture campaign without paid work.
-- **Crew drill** (`npm run drill:crew`): one real campaign with one real work item, killed three times so paid work happens once: at `baseline:after-effect` (baseline container finished), at `writer:after-effect` (Tirion finished, our ledger not yet updated) and at `certify:before-effect` (verification and audit done, no certificate yet); a fourth start must finish. It checks that the baseline phase ran once with an unchanged report hash, that no model request key was paid twice, that each writer round has one Tirion session (adopted, not repeated, after the kill), that completed verifier phases did not run again, that the charged cost equals the sum of the unique calls, that there is one certificate, one branch ref and one commit, that the target clone is clean, that a final disposition was reached and that no `gs-verify-` container is left running. If the item ends held or rejected, the recovery checks still apply and no certificate is expected. It writes `evidence/recovery/<UTC timestamp>-crew.json` and refuses a non-empty `--state`.
+Recovery drills (SIGKILL at fixed points, then restart and measure):
 
 ```
-npm run drill
-npm run drill:crew -- --state <name> --target <name> --limit-usd <n> [--class <SimpleName>]... [--cluster <id>]
+npm run drill                                  # coordinator drill, no paid work (also scripts/pull-the-plug.sh)
+npm run drill:crew -- --state <name> --target <name> --limit-usd <n>   # real crew, spends money
 ```
 
-`--state` and `--target` are names inside the work root (see above). The crew drill spends real money and needs Docker, the verifier image and Tirion.
+Each writes `evidence/recovery/<UTC timestamp>.json` and exits non-zero if a check fails.
 
-## Example certificate
+The foundation CLI runs a plain item file through the durable coordinator without the crew (`npm run cli -- run --campaign <id> --items <name.json> --state <name>`, `npm run cli -- status --state <name>`).
 
-One Proof-of-Kill certificate is committed under `certificates/`. `certificates/README.md` explains what it is and how to verify it from a fresh clone.
+## Verify the example certificate
+
+`certificates/` holds one Proof-of-Kill certificate. From a fresh clone:
+
+```
+npm install
+npx tsx scripts/verify-certificate.ts wi_fa0fea1429ca1d78 --integrity-only
+```
+
+This prints INTEGRITY (hashes and archived evidence). Without `--integrity-only` it also prints REPRODUCED (rebuild and rerun in Docker, needs the verifier image) and EXTERNAL (the recorded SonarQube result), each separately; a hash match alone never counts as reproduced. See `certificates/README.md`, including why it says PROVISIONAL.
 
 ## Security boundaries
 
 - Tirion child processes run without `ANTHROPIC_BASE_URL` (`tirionChildEnv`).
-- Logs and evidence pass through `redactSecrets`.
-- Planned: Writer, test runner and Gatekeeper are separate privilege boundaries; generated code never runs with credentials or Docker socket access.
+- Logs, the Gazette and evidence pass through `redactSecrets`; every value from model or source text is escaped in the Gazette.
+- Generated code runs only in the verifier container: no network, read-only root, dropped capabilities, resource limits, no Docker socket.
 - Draft PRs go only to our own fork; no upstream PRs, force pushes or auto-merges.
 
 ## Evidence locations
 
 - `evidence/tirion-sessions.jsonl`: Tirion development sessions
 - `evidence/recovery/`: recovery drill results
-- `runs/<campaign>/`: planned run logs
+- `evidence/benchmarks/`, `evidence/pit/`: measurements
+- `certificates/`: the example certificate
 - `CHECKLIST.md`, `DECISIONS.md`, `EXPERIMENTS.md`, `BLOCKERS.md`
+
+## AI tools disclosure
+
+- **Tirion** wrote the code, tests, configuration, scripts and documentation of this repository; its sessions are recorded in `evidence/tirion-sessions.jsonl`. Tirion is also the Writer agent at run time.
+- **Omega** (`@future-agi` packages) is the agent runtime: the crew's agents and durable workflow run on it.
+- **Claude Code** coordinated the work: architecture, planning, delegating to Tirion, review, independent verification and infrastructure operations.
+- The **Triager** and the **Auditor** use Claude models, and the Auditor must be a different model from the Writer. The Auditor's judgement is a model's opinion and is labelled so in every certificate.
 
 ## Credits
 
 [PIT](https://pitest.org/) mutation testing; [Meta ACH](https://engineering.fb.com/2025/02/05/security/revolutionizing-software-testing-llm-powered-bug-catchers-meta-ach/) for LLM-powered bug catchers; Apache Commons Validator as the target.
-
-## AI tools disclosure
-
-- **Tirion** is the primary coding tool and writes the application code, tests, configuration, scripts and documentation.
-- **Omega** is the agent runtime.
-- **Claude Code** is used for coordination: architecture, planning, delegating to Tirion, infrastructure setup, review and independent verification.
 
 ## License
 
