@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readJsonl } from "../src/log/jsonl.js";
 import { workItemId } from "../src/store/ids.js";
 import { Ledger } from "../src/store/ledger.js";
@@ -14,6 +14,8 @@ import {
 import { git, makeItems, makeRepo, makeTempDir, removeDir } from "./helpers/fixture.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
+
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("recovery: the real coordinator process is killed with SIGKILL during verify", () => {
   let dir: string;

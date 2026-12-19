@@ -21,4 +21,26 @@
 - **Path and git safety (2026-12-17):** command-line arguments name entries inside one fixed work root (`GRAVEYARD_WORK_ROOT`); free paths are rejected. git runs from a fixed trusted location, not from PATH.
 - **Sort order (2026-12-17):** ids, hashes and evidence are sorted by code-unit order, never locale order.
 - **First real experiment candidate (2026-12-17):** ISINValidator. Survivors include BooleanTrueReturnValsMutator in checkCode (line 451): no existing test notices when the country-code check always passes. The Javadoc of getInstance(boolean checkCountryCode) states the contract.
+- **Triager without tools on the CLI route (Day 2):** the Triager gets no tools; it receives one evidence packet with the sources, mutations labelled M1..Mn and one correction turn. Reason: a native tool_use inside `claude -p --tools ""` was answered "No such tool available" and the model deferred (see EXPERIMENTS.md).
+- **Auditor model (Day 2):** claude-opus-5-5, different from the Triager (claude-sonnet-5-5) and from the Writer's models (sonnet, haiku).
+- **Unsourced facts downgrade to UNCERTAIN (Day 2):** an assertion whose expected value no source states is UNCERTAIN, not SUPPORTED.
+- **Provisional certificate (Day 2):** a certificate is provisional until SonarQube has analysed the commit.
+- **Tree ids from git (Day 2):** git computes tree ids; our code contains no SHA-1.
+- **Example certificate (Day 2):** one example certificate is committed under `certificates/` (see `certificates/README.md`).
+- **Writer feedback (Day 2):** when the suite or compile phase fails, the feedback holds the Maven [ERROR] lines that name the candidate test class (the tail of the log if none), at most 20 lines and 4000 characters; each round after the first receives all earlier rejection reasons, labelled with round and stage.
+- **Fork new code definition (2026-12-18):** the SonarQube project of the target fork uses "Previous version" as its new code definition, because the fork's master does not change and the crew's commits stay local. Consequence: there is no new code, so the fork's quality gate status is NONE (no gate is computed). This is not a pass.
 - **Coverage caveat:** Automatic Analysis cannot import coverage, so a green gate does not prove coverage. Migrate later to GitHub Actions with LCOV.
+
+## Post-campaign decisions (2026-12-18 and 2026-12-19)
+- **Report corrections as a derivative, not an edit:** the original Gazette and Gatekeeper summary of `gs-official-20261218` are preserved. The corrected summary is derived by `scripts/reconstruct-gatekeeper-summary.ts` and the corrected Gazette is a separately labelled edition (`gazette --gatekeeper-summary`). Reason: the original listed 18 of 19 classes because two classes share the simple name `CreditCardValidator`.
+- **Full class names as Gatekeeper per-class keys** (commit `8106ddf`). Reason: the simple-name collision.
+- **The Gatekeeper's recheck keeps head outcomes of every original cluster member** (commit `c1a6eba`). Reason: the three blocked classes failed closed because an unchanged survivor had no outcome.
+- **Post-run revalidation stays separate and provisional:** `gatekeeper --revalidate-class` runs only in a marked isolated copy (`scripts/postrun-copy.ts`), with no key, no token and no publication. Its 5 reissued certificates are not part of the official campaign.
+- **Publication of the three revalidated classes is not done.** It needs an owner decision and a SonarQube OK at the exact heads.
+- **Generated commit dates stay deterministic** (the base commit's date, 2026-12-16). Real times are in the run log, PR records and SonarQube. Documented in the README.
+- **Official example certificate:** `certificates/official-20261218/wi_8a63dc648dc3f429` (ISINValidator#checkCode, fork PR #8) is the public example; the Day 2 example stays as historical. The other 38 certificate directories stay private, identified by `runs/gs-official-20261218/certificates.manifest.json`.
+- **Gazette header date (2026-12-19):** the header shows the campaign's own UTC date (the run log's first record) with "printed <generation date>" beside it. It falls back to the generation date only when there is no run log. Reason: re-rendering on 2026-12-19 showed the generation date as the campaign date.
+- **Tools disclosure:** Codex (OpenAI) acted as a read-only independent supervisor. It changed no code, state or services.
+- **Human non-intervention statement:** not written by us. It is marked [Owner to confirm]. **2026-12-19:** the owner confirmed it, and that no employer materials were used; the README states both in the owner's terms and discloses the read-only monitoring.
+- **Integration (2026-12-19):** PR #3 is integrated with a normal merge commit that keeps PR #2's commits (including the deployed revision `79e0383`); PR #2 is not merged separately. The merge waits for the owner's explicit approval.
+- **Final documentation corrections (2026-12-19):** made by Claude Code directly, at the owner's direction, during the development and budget freeze, without a Tirion session; disclosed in the README.

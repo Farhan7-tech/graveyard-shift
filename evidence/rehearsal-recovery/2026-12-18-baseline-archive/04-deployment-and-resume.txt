@@ -1,0 +1,5 @@
+2026-12-18T10:49:53+00:00 vps systemd[711]: Started graveyard-campaign.service - Graveyard Shift campaign (crew run, gatekeeper, gazette).
+2026-12-18T10:49:53+00:00 vps env[7067]: 2026-12-18T10:49:53Z run-campaign: campaign=rehearsal-isin-1 state=rehearsal-isin-1 target=cv-target target_config=target-campaign.json baseline=fresh limit_usd=4
+2026-12-18T10:49:56+00:00 vps env[7094]: 10:49:56.086Z  campaign.started
+deployed 3d949fd Give the baseline phase its own bounded archive limits
+baseline mutations.xml measured 97,478,300 bytes (2026-12-18T10:59Z) > previous 64 MiB per-file output cap

@@ -1,0 +1,150 @@
+{
+  "candidateSha256": "e117714c13115f3cdf1db85fc0b62eab4242a34e49b764a3c959faf33b7bf8b5",
+  "model": "claude-opus-5-5",
+  "assertions": [
+    {
+      "assertionId": "A1",
+      "line": 40,
+      "code": "assertTrue(VALIDATOR_FALSE.isValid(\"AB0000000005\"), \"check digit must be correct\")",
+      "expected": "Without country checking, AB0000000005 is accepted because it matches the ISIN format and its check digit is correct.",
+      "quotes": [
+        {
+          "sourceId": "javadoc-ISINValidator",
+          "quote": "ISIN Code Validator (no countryCode check)",
+          "location": "Javadoc of ISIN_VALIDATOR_FALSE",
+          "verified": true,
+          "sourceKind": "javadoc"
+        },
+        {
+          "sourceId": "javadoc-ISINValidator",
+          "quote": "ISINs consist of two alphabetic characters,",
+          "location": "class Javadoc",
+          "verified": true,
+          "sourceKind": "javadoc"
+        },
+        {
+          "sourceId": "reference-wiki-isin",
+          "quote": "The check digit is calculated using the Luhn algorithm.",
+          "location": "Examples - Apple, Inc.",
+          "verified": true,
+          "sourceKind": "specification"
+        }
+      ],
+      "explanation": "The independent check-digit facts say AB0000000005 satisfies the ISIN check. The string is 2 letters, then 9 alphanumeric characters, then a numeric check digit. The non-country-checking validator does not look at the prefix, so the string should be valid.",
+      "disposition": "SUPPORTED"
+    },
+    {
+      "assertionId": "A2",
+      "line": 41,
+      "code": "assertFalse(VALIDATOR_TRUE.isValid(\"AB0000000005\"))",
+      "expected": "With country checking, AB0000000005 is rejected because AB is not an ISO 3166-1 alpha-2 code.",
+      "quotes": [
+        {
+          "sourceId": "test-ISINValidatorTest",
+          "quote": "private final String[] invalidFormatTrue = { \"AB0000000006\", // Invalid country code",
+          "location": "ISINValidatorTest invalidFormatTrue",
+          "verified": true,
+          "sourceKind": "established-test"
+        },
+        {
+          "sourceId": "javadoc-ISINValidator",
+          "quote": "ISIN Code Validator (with countryCode check)",
+          "location": "Javadoc of ISIN_VALIDATOR_TRUE",
+          "verified": true,
+          "sourceKind": "javadoc"
+        },
+        {
+          "sourceId": "reference-wiki-iso-3166-1-alpha-2",
+          "quote": "The following alpha-2 codes can be user-assigned: AA, QM to QZ, XA to XZ, and ZZ.",
+          "location": "User-assigned code elements",
+          "verified": true,
+          "sourceKind": "specification"
+        }
+      ],
+      "explanation": "The existing test names AB as an invalid country code. However, its sample AB0000000006 has a wrong check digit (the facts show 5 is correct), so that test may only reject it for the check digit. This test uses a correct check digit, so the country check alone does the rejecting. AB is not among the user-assigned codes either. Because the check digit is valid, rejection must come from the country check, which the Javadoc and the established test comment support.",
+      "disposition": "SUPPORTED"
+    },
+    {
+      "assertionId": "A3",
+      "line": 49,
+      "code": "assertTrue(VALIDATOR_TRUE.isValid(\"AD0000000003\"))",
+      "expected": "With country checking, AD0000000003 (Andorra prefix, correct check digit) is accepted.",
+      "quotes": [
+        {
+          "sourceId": "javadoc-ISINValidator",
+          "quote": "which are the ISO 3166-1 alpha-2 code for the issuing country,",
+          "location": "class Javadoc",
+          "verified": true,
+          "sourceKind": "javadoc"
+        },
+        {
+          "sourceId": "javadoc-ISINValidator",
+          "quote": "All codes from ISO 3166-1 alpha-2 except unassigned code elements.",
+          "location": "Javadoc of SPECIALS",
+          "verified": true,
+          "sourceKind": "javadoc"
+        }
+      ],
+      "explanation": "The check-digit facts confirm AD0000000003 satisfies the ISIN check. AD is the officially assigned ISO 3166-1 alpha-2 code for Andorra. That is general knowledge: the reference text does not include the code table, so no source here quotes it. The Javadoc says the prefix is an ISO 3166-1 alpha-2 country code, so the string should be valid with the country check on.",
+      "disposition": "SUPPORTED"
+    },
+    {
+      "assertionId": "A4",
+      "line": 57,
+      "code": "assertTrue(VALIDATOR_FALSE.isValid(\"AA0000000006\"), \"check digit must be correct\")",
+      "expected": "Without country checking, AA0000000006 is accepted because its format and check digit are correct.",
+      "quotes": [
+        {
+          "sourceId": "javadoc-ISINValidator",
+          "quote": "ISIN Code Validator (no countryCode check)",
+          "location": "Javadoc of ISIN_VALIDATOR_FALSE",
+          "verified": true,
+          "sourceKind": "javadoc"
+        },
+        {
+          "sourceId": "reference-wiki-isin",
+          "quote": "The check digit is calculated using the Luhn algorithm.",
+          "location": "Examples - Apple, Inc.",
+          "verified": true,
+          "sourceKind": "specification"
+        }
+      ],
+      "explanation": "The check-digit facts say AA0000000006 satisfies the ISIN check, and its format is valid. The validator without country checking should therefore accept it.",
+      "disposition": "SUPPORTED"
+    },
+    {
+      "assertionId": "A5",
+      "line": 58,
+      "code": "assertTrue(VALIDATOR_TRUE.isValid(\"AA0000000006\"))",
+      "expected": "With country checking, AA0000000006 is accepted because AA is a user-assigned ISO 3166-1 alpha-2 code element.",
+      "quotes": [
+        {
+          "sourceId": "reference-wiki-iso-3166-1-alpha-2",
+          "quote": "The following alpha-2 codes can be user-assigned: AA, QM to QZ, XA to XZ, and ZZ.",
+          "location": "User-assigned code elements",
+          "verified": true,
+          "sourceKind": "specification"
+        },
+        {
+          "sourceId": "javadoc-ISINValidator",
+          "quote": "All codes from ISO 3166-1 alpha-2 except unassigned code elements.",
+          "location": "Javadoc of SPECIALS",
+          "verified": true,
+          "sourceKind": "javadoc"
+        },
+        {
+          "sourceId": "test-ISINValidatorTest",
+          "quote": "\"XB0000000008\",",
+          "location": "ISINValidatorTest validFormat (used in testIsValidTrue)",
+          "verified": true,
+          "sourceKind": "established-test"
+        }
+      ],
+      "explanation": "AA is a user-assigned code element, not an unassigned one, so it falls within the codes the Javadoc says are accepted. The established test already accepts other user-assigned prefixes (XA, XB, XC, QS, QT, QW, XS) with country checking on. The check-digit facts confirm the check digit is correct.",
+      "disposition": "SUPPORTED"
+    }
+  ],
+  "overall": "SUPPORTED",
+  "failClosedReason": null,
+  "label": "llm-judgement"
+}

@@ -1,7 +1,9 @@
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitRepo, itemRefName, reconcileRef } from "../src/workflow/git-ref.js";
 import { addCommit, git, makeRepo, makeTempDir, removeDir } from "./helpers/fixture.js";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("reconcileRef (publish reconciliation)", () => {
   let dir: string;

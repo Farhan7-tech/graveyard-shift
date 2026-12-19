@@ -1,0 +1,481 @@
+{
+  "certificate_id": "97b1fd9ffa329adf16af9b7f4a4fe7a741e2992273d3e9a43eaaee6e92024c4d",
+  "provisional": true,
+  "body": {
+    "schema": "gs.certificate.v1",
+    "campaign": "day2-isin",
+    "item": "wi_fa0fea1429ca1d78",
+    "cluster": {
+      "id": "wi-4c360fd403",
+      "className": "org.apache.commons.validator.routines.ISINValidator",
+      "method": "checkCode",
+      "descriptor": "(Ljava/lang/String;)Z"
+    },
+    "target": {
+      "repository": "https://github.com/Farhan7-tech/commons-validator",
+      "upstream": "https://github.com/apache/commons-validator",
+      "baseCommit": "75d197070fe8e640b02518065ca4d2ee997df575",
+      "finalCandidateCommit": "78f85ddc2d44c4cf63d39b4e5611ca318a8ef789",
+      "productionTreeHash": "2ae10537f359670918b2992f60251603db4e3de6"
+    },
+    "test": {
+      "path": "src/test/java/org/apache/commons/validator/routines/ISINValidatorGraveyardTest.java",
+      "className": "ISINValidatorGraveyardTest",
+      "sha256": "e117714c13115f3cdf1db85fc0b62eab4242a34e49b764a3c959faf33b7bf8b5",
+      "artifact": "artifacts/candidate-test.java"
+    },
+    "patch": {
+      "sha256": "578ae149e2757ae580aa7977e7f73f88590895ba0249fee68ecd4bf20a8f0678",
+      "artifact": "artifacts/candidate.patch"
+    },
+    "verifier": {
+      "imageId": "sha256:1266964b24bb88e1a6e6d95529694652de93bf16d28c7a2604320f53c96ff3f5",
+      "baseImageDigest": "sha256:193ed19a4806b4bbad65b2e8a2a9bbf901b6e216eb0d5761c70c2c4537cd53d7",
+      "dockerfileSha256": "7b87861e8c057993767153ab2bee5e975ba8de18e94ce40ecbd426b08c8dca6a",
+      "jobSha256": "ff8bc3e6d8ea35caf45cfa18b219b3b4822b31469b77c51495320cef95bf1368",
+      "jdk": "openjdk version \"21.0.7\" 2025-04-15 LTS",
+      "maven": "Apache Maven 3.9.10 (5f519b97e944483d878815739f519b2eade0a91d)",
+      "pit": "1.31.0",
+      "junitPlugin": "1.2.3",
+      "mutators": "DEFAULTS",
+      "commands": [
+        "run --name gs-verify-original --rm -i --entrypoint bash --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 2500m --cpus 4 --user 10001 --tmpfs /work:rw,exec,size=1500m,uid=10001,mode=0700 --tmpfs /tmp:rw,exec,size=64m -e HOME=/work/tmp sha256:1266964b24bb88e1a6e6d95529694652de93bf16d28c7a2604320f53c96ff3f5 /opt/verifier/job.sh original ISINValidatorGraveyardTest",
+        "run --name gs-verify-suite --rm -i --entrypoint bash --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 2500m --cpus 4 --user 10001 --tmpfs /work:rw,exec,size=1500m,uid=10001,mode=0700 --tmpfs /tmp:rw,exec,size=64m -e HOME=/work/tmp sha256:1266964b24bb88e1a6e6d95529694652de93bf16d28c7a2604320f53c96ff3f5 /opt/verifier/job.sh suite",
+        "run --name gs-verify-pit --rm -i --entrypoint bash --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --memory 2500m --cpus 4 --user 10001 --tmpfs /work:rw,exec,size=1500m,uid=10001,mode=0700 --tmpfs /tmp:rw,exec,size=64m -e HOME=/work/tmp sha256:1266964b24bb88e1a6e6d95529694652de93bf16d28c7a2604320f53c96ff3f5 /opt/verifier/job.sh pit org.apache.commons.validator.routines.ISINValidator"
+      ]
+    },
+    "claimed": [
+      {
+        "key": "0359024674373385a904ac5b1f944793ac958a5dadca0ed4d1a9653b0e888225",
+        "displayId": "0359024674",
+        "className": "org.apache.commons.validator.routines.ISINValidator",
+        "method": "checkCode",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+        "line": 451,
+        "description": "changed conditional boundary",
+        "before": "SURVIVED",
+        "after": "KILLED",
+        "killingTests": [
+          "org.apache.commons.validator.routines.ISINValidatorGraveyardTest.[engine:junit-jupiter]/[class:org.apache.commons.validator.routines.ISINValidatorGraveyardTest]/[method:testFirstSpecialCodeAaIsAccepted()]"
+        ]
+      },
+      {
+        "key": "b192f9ce02a5b3a5dab65c84934fb0e38b5dcc15f8e5feb0d4c4819ea007ef87",
+        "displayId": "b192f9ce02",
+        "className": "org.apache.commons.validator.routines.ISINValidator",
+        "method": "checkCode",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "mutator": "org.pitest.mutationtest.engine.gregor.mutators.RemoveConditionalMutator_ORDER_ELSE",
+        "line": 451,
+        "description": "removed conditional - replaced comparison check with false",
+        "before": "SURVIVED",
+        "after": "KILLED",
+        "killingTests": [
+          "org.apache.commons.validator.routines.ISINValidatorGraveyardTest.[engine:junit-jupiter]/[class:org.apache.commons.validator.routines.ISINValidatorGraveyardTest]/[method:testUnlistedCountryWithCorrectCheckDigitIsRejected()]"
+        ]
+      },
+      {
+        "key": "157be33454a83313eb4dc40eea03126822bbaf0fd46dad1be9544fbb4f7717e1",
+        "displayId": "157be33454",
+        "className": "org.apache.commons.validator.routines.ISINValidator",
+        "method": "checkCode",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "mutator": "org.pitest.mutationtest.engine.gregor.mutators.returns.BooleanTrueReturnValsMutator",
+        "line": 451,
+        "description": "replaced boolean return with true for org/apache/commons/validator/routines/ISINValidator::checkCode",
+        "before": "SURVIVED",
+        "after": "KILLED",
+        "killingTests": [
+          "org.apache.commons.validator.routines.ISINValidatorGraveyardTest.[engine:junit-jupiter]/[class:org.apache.commons.validator.routines.ISINValidatorGraveyardTest]/[method:testUnlistedCountryWithCorrectCheckDigitIsRejected()]"
+        ]
+      }
+    ],
+    "remaining": [
+      {
+        "key": "c664437c7433e04fc7f2f95d14de48cbabe5c08111326f89eafbf15b0d60e9c2",
+        "displayId": "c664437c74",
+        "className": "org.apache.commons.validator.routines.ISINValidator",
+        "method": "checkCode",
+        "descriptor": "(Ljava/lang/String;)Z",
+        "mutator": "org.pitest.mutationtest.engine.gregor.mutators.ConditionalsBoundaryMutator",
+        "line": 451,
+        "description": "changed conditional boundary",
+        "before": "SURVIVED",
+        "after": "SURVIVED",
+        "killingTests": []
+      }
+    ],
+    "runs": {
+      "original": [
+        {
+          "index": 1,
+          "testsRun": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "testNames": [
+            "testFirstAlphabeticalIsoCountryAdIsAccepted",
+            "testFirstSpecialCodeAaIsAccepted",
+            "testUnlistedCountryWithCorrectCheckDigitIsRejected"
+          ],
+          "durationMs": 8195
+        },
+        {
+          "index": 2,
+          "testsRun": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "testNames": [
+            "testFirstAlphabeticalIsoCountryAdIsAccepted",
+            "testFirstSpecialCodeAaIsAccepted",
+            "testUnlistedCountryWithCorrectCheckDigitIsRejected"
+          ],
+          "durationMs": 8141
+        },
+        {
+          "index": 3,
+          "testsRun": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "testNames": [
+            "testFirstAlphabeticalIsoCountryAdIsAccepted",
+            "testFirstSpecialCodeAaIsAccepted",
+            "testUnlistedCountryWithCorrectCheckDigitIsRejected"
+          ],
+          "durationMs": 7522
+        }
+      ],
+      "suite": {
+        "testsRun": 3302,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 3,
+        "checks": [
+          "verify",
+          "apache-rat:check",
+          "checkstyle:check",
+          "pmd:check",
+          "spotbugs:check"
+        ],
+        "exitCode": 0,
+        "durationMs": 72181
+      }
+    },
+    "audit": {
+      "model": "claude-opus-5-5",
+      "label": "llm-judgement",
+      "candidateSha256": "e117714c13115f3cdf1db85fc0b62eab4242a34e49b764a3c959faf33b7bf8b5",
+      "overall": "SUPPORTED",
+      "failClosedReason": null,
+      "assertions": [
+        {
+          "assertionId": "A1",
+          "line": 40,
+          "code": "assertTrue(VALIDATOR_FALSE.isValid(\"AB0000000005\"), \"check digit must be correct\")",
+          "expected": "Without country checking, AB0000000005 is accepted because it matches the ISIN format and its check digit is correct.",
+          "quotes": [
+            {
+              "sourceId": "javadoc-ISINValidator",
+              "sourceKind": "javadoc",
+              "sourceLocation": "src/main/java/org/apache/commons/validator/routines/ISINValidator.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83",
+              "sourceArtifact": "artifacts/sources/source-1.txt",
+              "quote": "ISIN Code Validator (no countryCode check)",
+              "location": "Javadoc of ISIN_VALIDATOR_FALSE",
+              "verified": true
+            },
+            {
+              "sourceId": "javadoc-ISINValidator",
+              "sourceKind": "javadoc",
+              "sourceLocation": "src/main/java/org/apache/commons/validator/routines/ISINValidator.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83",
+              "sourceArtifact": "artifacts/sources/source-1.txt",
+              "quote": "ISINs consist of two alphabetic characters,",
+              "location": "class Javadoc",
+              "verified": true
+            },
+            {
+              "sourceId": "reference-wiki-isin",
+              "sourceKind": "specification",
+              "sourceLocation": "https://en.wikipedia.org/w/index.php?title=International_Securities_Identification_Number&oldid=1361719201",
+              "revision": "1361719201",
+              "sourceSha256": "ec2a63da4b51fa12ea6226144fcd08994b07e449cedcf918c6ae737b9a07a5f0",
+              "sourceArtifact": "artifacts/sources/source-2.txt",
+              "quote": "The check digit is calculated using the Luhn algorithm.",
+              "location": "Examples - Apple, Inc.",
+              "verified": true
+            }
+          ],
+          "explanation": "The independent check-digit facts say AB0000000005 satisfies the ISIN check. The string is 2 letters, then 9 alphanumeric characters, then a numeric check digit. The non-country-checking validator does not look at the prefix, so the string should be valid.",
+          "disposition": "SUPPORTED"
+        },
+        {
+          "assertionId": "A2",
+          "line": 41,
+          "code": "assertFalse(VALIDATOR_TRUE.isValid(\"AB0000000005\"))",
+          "expected": "With country checking, AB0000000005 is rejected because AB is not an ISO 3166-1 alpha-2 code.",
+          "quotes": [
+            {
+              "sourceId": "test-ISINValidatorTest",
+              "sourceKind": "established-test",
+              "sourceLocation": "src/test/java/org/apache/commons/validator/routines/ISINValidatorTest.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "f6479c31a017de13d419f2f905edff431022102c64ca9990bff38f0c1727989f",
+              "sourceArtifact": "artifacts/sources/source-3.txt",
+              "quote": "private final String[] invalidFormatTrue = { \"AB0000000006\", // Invalid country code",
+              "location": "ISINValidatorTest invalidFormatTrue",
+              "verified": true
+            },
+            {
+              "sourceId": "javadoc-ISINValidator",
+              "sourceKind": "javadoc",
+              "sourceLocation": "src/main/java/org/apache/commons/validator/routines/ISINValidator.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83",
+              "sourceArtifact": "artifacts/sources/source-1.txt",
+              "quote": "ISIN Code Validator (with countryCode check)",
+              "location": "Javadoc of ISIN_VALIDATOR_TRUE",
+              "verified": true
+            },
+            {
+              "sourceId": "reference-wiki-iso-3166-1-alpha-2",
+              "sourceKind": "specification",
+              "sourceLocation": "https://en.wikipedia.org/w/index.php?title=ISO_3166-1_alpha-2&oldid=1389478937",
+              "revision": "1389478937",
+              "sourceSha256": "63b7955031d39684edec381b0a64e88f012f6a813706f28f7e8ab9ba2b7685df",
+              "sourceArtifact": "artifacts/sources/source-4.txt",
+              "quote": "The following alpha-2 codes can be user-assigned: AA, QM to QZ, XA to XZ, and ZZ.",
+              "location": "User-assigned code elements",
+              "verified": true
+            }
+          ],
+          "explanation": "The existing test names AB as an invalid country code. However, its sample AB0000000006 has a wrong check digit (the facts show 5 is correct), so that test may only reject it for the check digit. This test uses a correct check digit, so the country check alone does the rejecting. AB is not among the user-assigned codes either. Because the check digit is valid, rejection must come from the country check, which the Javadoc and the established test comment support.",
+          "disposition": "SUPPORTED"
+        },
+        {
+          "assertionId": "A3",
+          "line": 49,
+          "code": "assertTrue(VALIDATOR_TRUE.isValid(\"AD0000000003\"))",
+          "expected": "With country checking, AD0000000003 (Andorra prefix, correct check digit) is accepted.",
+          "quotes": [
+            {
+              "sourceId": "javadoc-ISINValidator",
+              "sourceKind": "javadoc",
+              "sourceLocation": "src/main/java/org/apache/commons/validator/routines/ISINValidator.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83",
+              "sourceArtifact": "artifacts/sources/source-1.txt",
+              "quote": "which are the ISO 3166-1 alpha-2 code for the issuing country,",
+              "location": "class Javadoc",
+              "verified": true
+            },
+            {
+              "sourceId": "javadoc-ISINValidator",
+              "sourceKind": "javadoc",
+              "sourceLocation": "src/main/java/org/apache/commons/validator/routines/ISINValidator.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83",
+              "sourceArtifact": "artifacts/sources/source-1.txt",
+              "quote": "All codes from ISO 3166-1 alpha-2 except unassigned code elements.",
+              "location": "Javadoc of SPECIALS",
+              "verified": true
+            }
+          ],
+          "explanation": "The check-digit facts confirm AD0000000003 satisfies the ISIN check. AD is the officially assigned ISO 3166-1 alpha-2 code for Andorra. That is general knowledge: the reference text does not include the code table, so no source here quotes it. The Javadoc says the prefix is an ISO 3166-1 alpha-2 country code, so the string should be valid with the country check on.",
+          "disposition": "SUPPORTED"
+        },
+        {
+          "assertionId": "A4",
+          "line": 57,
+          "code": "assertTrue(VALIDATOR_FALSE.isValid(\"AA0000000006\"), \"check digit must be correct\")",
+          "expected": "Without country checking, AA0000000006 is accepted because its format and check digit are correct.",
+          "quotes": [
+            {
+              "sourceId": "javadoc-ISINValidator",
+              "sourceKind": "javadoc",
+              "sourceLocation": "src/main/java/org/apache/commons/validator/routines/ISINValidator.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83",
+              "sourceArtifact": "artifacts/sources/source-1.txt",
+              "quote": "ISIN Code Validator (no countryCode check)",
+              "location": "Javadoc of ISIN_VALIDATOR_FALSE",
+              "verified": true
+            },
+            {
+              "sourceId": "reference-wiki-isin",
+              "sourceKind": "specification",
+              "sourceLocation": "https://en.wikipedia.org/w/index.php?title=International_Securities_Identification_Number&oldid=1361719201",
+              "revision": "1361719201",
+              "sourceSha256": "ec2a63da4b51fa12ea6226144fcd08994b07e449cedcf918c6ae737b9a07a5f0",
+              "sourceArtifact": "artifacts/sources/source-2.txt",
+              "quote": "The check digit is calculated using the Luhn algorithm.",
+              "location": "Examples - Apple, Inc.",
+              "verified": true
+            }
+          ],
+          "explanation": "The check-digit facts say AA0000000006 satisfies the ISIN check, and its format is valid. The validator without country checking should therefore accept it.",
+          "disposition": "SUPPORTED"
+        },
+        {
+          "assertionId": "A5",
+          "line": 58,
+          "code": "assertTrue(VALIDATOR_TRUE.isValid(\"AA0000000006\"))",
+          "expected": "With country checking, AA0000000006 is accepted because AA is a user-assigned ISO 3166-1 alpha-2 code element.",
+          "quotes": [
+            {
+              "sourceId": "reference-wiki-iso-3166-1-alpha-2",
+              "sourceKind": "specification",
+              "sourceLocation": "https://en.wikipedia.org/w/index.php?title=ISO_3166-1_alpha-2&oldid=1389478937",
+              "revision": "1389478937",
+              "sourceSha256": "63b7955031d39684edec381b0a64e88f012f6a813706f28f7e8ab9ba2b7685df",
+              "sourceArtifact": "artifacts/sources/source-4.txt",
+              "quote": "The following alpha-2 codes can be user-assigned: AA, QM to QZ, XA to XZ, and ZZ.",
+              "location": "User-assigned code elements",
+              "verified": true
+            },
+            {
+              "sourceId": "javadoc-ISINValidator",
+              "sourceKind": "javadoc",
+              "sourceLocation": "src/main/java/org/apache/commons/validator/routines/ISINValidator.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83",
+              "sourceArtifact": "artifacts/sources/source-1.txt",
+              "quote": "All codes from ISO 3166-1 alpha-2 except unassigned code elements.",
+              "location": "Javadoc of SPECIALS",
+              "verified": true
+            },
+            {
+              "sourceId": "test-ISINValidatorTest",
+              "sourceKind": "established-test",
+              "sourceLocation": "src/test/java/org/apache/commons/validator/routines/ISINValidatorTest.java",
+              "revision": "75d197070fe8e640b02518065ca4d2ee997df575",
+              "sourceSha256": "f6479c31a017de13d419f2f905edff431022102c64ca9990bff38f0c1727989f",
+              "sourceArtifact": "artifacts/sources/source-3.txt",
+              "quote": "\"XB0000000008\",",
+              "location": "ISINValidatorTest validFormat (used in testIsValidTrue)",
+              "verified": true
+            }
+          ],
+          "explanation": "AA is a user-assigned code element, not an unassigned one, so it falls within the codes the Javadoc says are accepted. The established test already accepts other user-assigned prefixes (XA, XB, XC, QS, QT, QW, XS) with country checking on. The check-digit facts confirm the check digit is correct.",
+          "disposition": "SUPPORTED"
+        }
+      ]
+    },
+    "tirion": {
+      "sessionId": "sess_d8a86e36070a8b7d",
+      "servedModels": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ]
+    },
+    "costs": [
+      {
+        "agent": "triager",
+        "calls": 6,
+        "unknownCalls": 0,
+        "knownUsd": 0.163997,
+        "totalUsd": 0.163997
+      },
+      {
+        "agent": "writer",
+        "calls": 1,
+        "unknownCalls": 0,
+        "knownUsd": 0.100775,
+        "totalUsd": 0.100775
+      },
+      {
+        "agent": "auditor",
+        "calls": 1,
+        "unknownCalls": 0,
+        "knownUsd": 0.155083,
+        "totalUsd": 0.155083
+      }
+    ],
+    "artifacts": [
+      {
+        "name": "dockerfile",
+        "path": "artifacts/Dockerfile",
+        "sha256": "7b87861e8c057993767153ab2bee5e975ba8de18e94ce40ecbd426b08c8dca6a"
+      },
+      {
+        "name": "audit",
+        "path": "artifacts/audit.json",
+        "sha256": "f216816a8601e76826a9cb34cdd9f85b551baf97a70ecc74db5b18b6b9a1b2fd"
+      },
+      {
+        "name": "baseline-class",
+        "path": "artifacts/baseline-class.json",
+        "sha256": "fa35bdeb998d5e19884dcca0e1d0102b5b2aaaa376845d68e522e32228e246b7"
+      },
+      {
+        "name": "candidate-test",
+        "path": "artifacts/candidate-test.java",
+        "sha256": "e117714c13115f3cdf1db85fc0b62eab4242a34e49b764a3c959faf33b7bf8b5"
+      },
+      {
+        "name": "patch",
+        "path": "artifacts/candidate.patch",
+        "sha256": "578ae149e2757ae580aa7977e7f73f88590895ba0249fee68ecd4bf20a8f0678"
+      },
+      {
+        "name": "job-script",
+        "path": "artifacts/job.sh",
+        "sha256": "ff8bc3e6d8ea35caf45cfa18b219b3b4822b31469b77c51495320cef95bf1368"
+      },
+      {
+        "name": "source:javadoc-ISINValidator",
+        "path": "artifacts/sources/source-1.txt",
+        "sha256": "d8ffcff912f74d64640fc607359482ed7150de646ce6e3b5e3c152d1a88a7d83"
+      },
+      {
+        "name": "source:reference-wiki-isin",
+        "path": "artifacts/sources/source-2.txt",
+        "sha256": "ec2a63da4b51fa12ea6226144fcd08994b07e449cedcf918c6ae737b9a07a5f0"
+      },
+      {
+        "name": "source:test-ISINValidatorTest",
+        "path": "artifacts/sources/source-3.txt",
+        "sha256": "f6479c31a017de13d419f2f905edff431022102c64ca9990bff38f0c1727989f"
+      },
+      {
+        "name": "source:reference-wiki-iso-3166-1-alpha-2",
+        "path": "artifacts/sources/source-4.txt",
+        "sha256": "63b7955031d39684edec381b0a64e88f012f6a813706f28f7e8ab9ba2b7685df"
+      },
+      {
+        "name": "surefire:original-1",
+        "path": "artifacts/surefire/original-1.txt",
+        "sha256": "d3db0b41255b80bf6c591b2f1afca1691185f8ef1897708b5ded5cb484e7c067"
+      },
+      {
+        "name": "surefire:original-2",
+        "path": "artifacts/surefire/original-2.txt",
+        "sha256": "d3db0b41255b80bf6c591b2f1afca1691185f8ef1897708b5ded5cb484e7c067"
+      },
+      {
+        "name": "surefire:original-3",
+        "path": "artifacts/surefire/original-3.txt",
+        "sha256": "d3db0b41255b80bf6c591b2f1afca1691185f8ef1897708b5ded5cb484e7c067"
+      },
+      {
+        "name": "surefire:suite",
+        "path": "artifacts/surefire/suite.txt",
+        "sha256": "808f0a459db46644d7da4caeac73f74dcff53f20f6d07747b053df26271a8756"
+      },
+      {
+        "name": "verification-pit-xml",
+        "path": "artifacts/verification-pit.xml",
+        "sha256": "29d96fc65481ffaffe851908c9cdf1b8da7c1605a5dcec16995b445327e6daf8"
+      }
+    ]
+  },
+  "external": {
+    "state": "unavailable",
+    "reason": "SonarQube has not analysed this commit yet; the certificate is provisional"
+  }
+}

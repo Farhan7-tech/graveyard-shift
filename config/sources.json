@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "userAgent": "graveyard-shift-source-fetcher/0.1",
+  "sources": [
+    {
+      "id": "wiki-isin",
+      "title": "International Securities Identification Number (Wikipedia)",
+      "type": "wikipedia",
+      "page": "International Securities Identification Number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ISINValidator", "ISINCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-iso-3166-1-alpha-2",
+      "title": "ISO 3166-1 alpha-2 (Wikipedia)",
+      "type": "wikipedia",
+      "page": "ISO 3166-1 alpha-2",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ISINValidator", "IBANValidator", "CodeValidator"]
+    },
+    {
+      "id": "wiki-iban",
+      "title": "International Bank Account Number (Wikipedia)",
+      "type": "wikipedia",
+      "page": "International Bank Account Number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["IBANValidator", "IBANCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wikitext-iso-3166-1-alpha-2",
+      "title": "ISO 3166-1 alpha-2 code tables: officially assigned, user-assigned, reserved and deleted codes (Wikipedia wikitext)",
+      "type": "wikipedia",
+      "format": "wikitext",
+      "page": "ISO 3166-1 alpha-2",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ISINValidator", "IBANValidator", "CodeValidator"]
+    },
+    {
+      "id": "wikitext-iban-formats",
+      "title": "International Bank Account Number: IBAN formats by country and adoption tables (Wikipedia wikitext)",
+      "type": "wikipedia",
+      "format": "wikitext",
+      "page": "International Bank Account Number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["IBANValidator", "IBANCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-issn",
+      "title": "ISSN (Wikipedia)",
+      "type": "wikipedia",
+      "page": "ISSN",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ISSNValidator", "ISSNCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-isbn",
+      "title": "ISBN (Wikipedia)",
+      "type": "wikipedia",
+      "page": "ISBN",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ISBNValidator", "ISBN10CheckDigit", "ISBNCheckDigit", "EAN13CheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-luhn",
+      "title": "Luhn algorithm (Wikipedia)",
+      "type": "wikipedia",
+      "page": "Luhn algorithm",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["LuhnCheckDigit", "CreditCardValidator", "ISINCheckDigit", "ModulusCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-sedol",
+      "title": "SEDOL (Wikipedia)",
+      "type": "wikipedia",
+      "page": "SEDOL",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["SedolCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-cusip",
+      "title": "CUSIP (Wikipedia)",
+      "type": "wikipedia",
+      "page": "CUSIP",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["CUSIPCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-cas-registry-number",
+      "title": "CAS Registry Number (Wikipedia)",
+      "type": "wikipedia",
+      "page": "CAS Registry Number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ModulusCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-european-community-number",
+      "title": "European Community number (Wikipedia)",
+      "type": "wikipedia",
+      "page": "European Community number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ECNCheckDigit", "ModulusCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-aba-routing-transit-number",
+      "title": "ABA routing transit number (Wikipedia)",
+      "type": "wikipedia",
+      "page": "ABA routing transit number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["ABANumberCheckDigit", "ModulusCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-payment-card-number",
+      "title": "Payment card number (Wikipedia)",
+      "type": "wikipedia",
+      "page": "Payment card number",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["CreditCardValidator", "LuhnCheckDigit", "CodeValidator"]
+    },
+    {
+      "id": "wiki-ipv6-address",
+      "title": "IPv6 address (Wikipedia)",
+      "type": "wikipedia",
+      "page": "IPv6 address",
+      "url": null,
+      "license": "CC BY-SA 4.0",
+      "appliesTo": ["InetAddressValidator"]
+    },
+    {
+      "id": "rfc-4291",
+      "title": "RFC 4291: IP Version 6 Addressing Architecture",
+      "type": "rfc",
+      "page": null,
+      "url": "https://www.rfc-editor.org/rfc/rfc4291.txt",
+      "license": "IETF Trust Legal Provisions: RFC text",
+      "appliesTo": ["InetAddressValidator"]
+    }
+  ]
+}

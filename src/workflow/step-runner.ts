@@ -19,10 +19,26 @@ export interface ItemContext {
   readonly hold: DrillHold;
 }
 
+/** What a step's `recover` callback is told about the attempts an earlier run left unfinished. */
+export interface RecoveryInfo {
+  /** Attempts of the step that are not completed, oldest first. */
+  readonly unfinished: readonly StepAttempt[];
+  /** Absolute directory of an attempt. */
+  readonly dirOf: (attempt: number) => string;
+}
+
 export interface StepSpec {
   readonly name: string;
   /** Whether an already completed result may be reused instead of running the step again. Default: always. */
   readonly reusable?: (output: JsonObject) => boolean;
+  /** Step name the recovery-drill hold points use; defaults to `name` (a step family can share one hold name). */
+  readonly holdAs?: string;
+  /**
+   * Called before unfinished attempts are discarded. Return the output of the newest unfinished attempt when its work
+   * can be proven complete (for example a child process finished and left a valid result); that attempt is then
+   * adopted with this output instead of being discarded and repeated.
+   */
+  readonly recover?: (info: RecoveryInfo) => Promise<JsonObject | undefined>;
 }
 
 export interface AttemptEnv {
@@ -135,6 +151,53 @@ function reuseEarlierAttempt(
   return undefined;
 }
 
+/** Writes result.json of an attempt and completes it in the ledger; returns the output hash. */
+function storeResult(ctx: ItemContext, step: string, attempt: number, output: JsonObject): string {
+  const relDir = attemptRelDir(ctx.item.id, step, attempt);
+  const outputHash = outputHashOf(output);
+  writeJsonAtomic(join(ctx.stateDir, relDir, RESULT_FILE), {
+    schema: 1,
+    complete: true,
+    item: ctx.item.id,
+    step,
+    attempt,
+    output,
+    output_sha256: outputHash,
+  });
+  ctx.ledger.completeAttempt(ctx.fence, ctx.item.id, step, attempt, {
+    evidencePath: `${relDir}/${RESULT_FILE}`,
+    outputHash,
+  });
+  return outputHash;
+}
+
+/** Lets a step prove that an attempt a dead run left unfinished did finish its work, and adopts it. */
+async function recoverUnfinished(
+  ctx: ItemContext,
+  spec: StepSpec,
+  prior: readonly StepAttempt[],
+): Promise<{ output: JsonObject; reused: true; attempt: number } | undefined> {
+  const unfinished = prior.filter((a) => a.status !== "completed");
+  const newest = unfinished.at(-1);
+  if (spec.recover === undefined || newest === undefined) {
+    return undefined;
+  }
+  const output = await spec.recover({
+    unfinished,
+    dirOf: (attempt) => join(ctx.stateDir, attemptRelDir(ctx.item.id, spec.name, attempt)),
+  });
+  if (output === undefined) {
+    return undefined;
+  }
+  const outputHash = storeResult(ctx, spec.name, newest.attempt, output);
+  ctx.log.append(
+    "attempt.recovered",
+    { step: spec.name, attempt: newest.attempt, previous_status: newest.status, output_sha256: outputHash },
+    ctx.item.id,
+  );
+  return { output, reused: true, attempt: newest.attempt };
+}
+
 /**
  * Runs one step of an item with attempt bookkeeping.
  *
@@ -157,6 +220,11 @@ export async function runStep(
     return earlier;
   }
 
+  const recovered = await recoverUnfinished(ctx, spec, prior);
+  if (recovered !== undefined) {
+    return recovered;
+  }
+
   for (const attempt of prior) {
     if (attempt.status !== "completed") {
       discardAttempt(ctx, attempt);
@@ -173,22 +241,9 @@ export async function runStep(
       attempt,
       dir,
       relDir,
-      hold: (point) => ctx.hold.at(spec.name, point, item.id, item.key),
+      hold: (point) => ctx.hold.at(spec.holdAs ?? spec.name, point, item.id, item.key),
     });
-    const outputHash = outputHashOf(output);
-    writeJsonAtomic(join(dir, RESULT_FILE), {
-      schema: 1,
-      complete: true,
-      item: item.id,
-      step: spec.name,
-      attempt,
-      output,
-      output_sha256: outputHash,
-    });
-    ledger.completeAttempt(fence, item.id, spec.name, attempt, {
-      evidencePath: `${relDir}/${RESULT_FILE}`,
-      outputHash,
-    });
+    const outputHash = storeResult(ctx, spec.name, attempt, output);
     log.append("step.completed", { step: spec.name, attempt, output_sha256: outputHash }, item.id);
     return { output, reused: false, attempt };
   } catch (error) {

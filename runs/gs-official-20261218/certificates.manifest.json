@@ -1,0 +1,930 @@
+[
+  {
+    "dir": "wi_04236248760c52c8",
+    "certificate_id": "94aa248ccb89ca305d4fc56c04dd79f69a1cea971c690d00249383cf85325d0a",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.routines.DomainValidator",
+    "clusterMethod": "isValid",
+    "finalCandidateCommit": "b31527e0bd40ce021e5cd071f764f166338bbe4e",
+    "claimedKillKeys": [
+      "f30d11e0b13d58729cbe13e184e94c18c982bd8133fe9c3f6e1678b14ff09ef8",
+      "a03dfa68a1cba7053ba733bff07978ae7d1df2126ba25f8469b22c218202a5f7"
+    ],
+    "additionalKillKeys": [
+      "fdc0723d78dc8112c864e9bf115078f5bb5ac2ccddb15dce8707aed27d5cfbca"
+    ],
+    "artifactCount": 14,
+    "artifactBytes": 1282661,
+    "certificateJsonSha256": "a1b8fccad20bcac7f59933a9749dacb820a39f477c3cc2623ccf0512d52c5323",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_04744c60d469c2c0",
+    "certificate_id": "7a61e255cddd5185877af17153d768e1c9903c367ec252a115ebfdbcfcef31bb",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.routines.IBANValidator",
+    "clusterMethod": "setValidator",
+    "finalCandidateCommit": "9fabf6746a3dcf03db8ca8e9d55098d6c72d9966",
+    "claimedKillKeys": [
+      "235d9f41a55197605c3b8fc6589cffa67b808a50ab18db9f368f715a8a9aac9b"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 2203588,
+    "certificateJsonSha256": "4bd91c77449f3d8e355e5b4079ab31b3bc253e971d4ea6d8e495a4bbf9d2a76e",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_04744c60d469c2c0-b9686684",
+    "certificate_id": "94cfa1a15b2f931ad8559bf575f90e5ce67b1eb981e8ed92fbef3976d6818474",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.IBANValidator",
+    "clusterMethod": "setValidator",
+    "finalCandidateCommit": "b9686684f831cfc87a282dd60d93a194f2e624a5",
+    "claimedKillKeys": [
+      "235d9f41a55197605c3b8fc6589cffa67b808a50ab18db9f368f715a8a9aac9b"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 2214377,
+    "certificateJsonSha256": "093808599fad76b62977bd3fc69276a737c5efc34aea07ab0ee3874dd62325a7",
+    "supersedes": "7a61e255cddd5185877af17153d768e1c9903c367ec252a115ebfdbcfcef31bb",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "b9686684f831cfc87a282dd60d93a194f2e624a5",
+      "pullRequest": 7
+    }
+  },
+  {
+    "dir": "wi_1407507a0ad427c1",
+    "certificate_id": "3fef43e263bc86e685c9fbd591ae086a999076c50dbec44b0a28eb473d025786",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.InetAddressValidator",
+    "clusterMethod": "isValidInet6Address",
+    "finalCandidateCommit": "45e547691d3f8b16d02d2c92f14e8d4044a9f757",
+    "claimedKillKeys": [
+      "9131ff46a935982ef339374d5516257a93a6b93dd1c5e6a1e395123531aa71f0",
+      "5bafaf6f34afdf224b8dfffdb7dc64850a8e95b88b3842eafe7d74b376ee6b8d",
+      "c58eca23b4b7a851b86b2a2ab94d6eb09e8dd2e942bf504578fc78d2dae9d5e3",
+      "75d174ab3756f62d5cfc38c5c52fd5ab2c0682bdda7d586f3158abca39a621a0"
+    ],
+    "additionalKillKeys": [
+      "cb5de35d2a45a5335db3023aaf41b1c0893597601d43409bf659bbce39f708ee",
+      "d0938b6e52ccf9330cc2852059fd87f9eb903683e5f429169ce74642dc1e5d08"
+    ],
+    "artifactCount": 14,
+    "artifactBytes": 866166,
+    "certificateJsonSha256": "42cebd41b0cc2e10f586c2ee8003de8c9169352f33a894a0821ad51ad69a0cd8",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "45e547691d3f8b16d02d2c92f14e8d4044a9f757",
+      "pullRequest": 10
+    }
+  },
+  {
+    "dir": "wi_1a628156e25d803c",
+    "certificate_id": "020050f360041578e251895823d367b0618db69315f7e66e48652631a5270a1e",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.CreditCardValidator",
+    "clusterMethod": "<init>",
+    "finalCandidateCommit": "deb84546ceab6ccc8c49468142b45483fda97102",
+    "claimedKillKeys": [
+      "fe1bc445b5770a941b52d85aceccd2109986f4b8f49aad02ac6f7589b35262c6"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 14,
+    "artifactBytes": 191338,
+    "certificateJsonSha256": "2e290e181de77f64b6ca31670b0da174891260669764c13d8bba1416272d76ff",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "deb84546ceab6ccc8c49468142b45483fda97102",
+      "pullRequest": 6
+    }
+  },
+  {
+    "dir": "wi_1c8943ee9c1b14cc",
+    "certificate_id": "2fac2bf6c1dee5cab3626d6560cfee7db15b03c40415b9e0a4e053ab0d0000f7",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.routines.DomainValidator",
+    "clusterMethod": "<init>",
+    "finalCandidateCommit": "ac93a1339b1fe380eb5103437f471acb17b93502",
+    "claimedKillKeys": [
+      "4d8e454d363f5b96a2257ee76587237d947f529715ad1dc043f5f3f8854d2947"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 1238636,
+    "certificateJsonSha256": "8ae253a79735afaac2bf2f74ee988eeecd2bf03e535364a87c07ad3793eadceb",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_1cb894d43c4d9c5d",
+    "certificate_id": "f61ea78c8846613e7f3b1eee8fa8043c614fe6780589d80592297a1dc639381c",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.routines.UrlValidator",
+    "clusterMethod": "<init>",
+    "finalCandidateCommit": "ff08a1ab94cc7780beeb27c1b8df5143e4a953fb",
+    "claimedKillKeys": [
+      "304ec65d3f2663e012fe1252fc1ab986c6bc7f0175e0b0aaaa4cd68af2526026"
+    ],
+    "additionalKillKeys": [
+      "16e83609555664486c00db84b3037c9c506884b11c2917a04b0bada0d8995181"
+    ],
+    "artifactCount": 13,
+    "artifactBytes": 1160984,
+    "certificateJsonSha256": "6ddda1a99b017d5cee1b24343d10d0dd053c0520d29c5fc4be7a9192903eb203",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_1cb894d43c4d9c5d-85816d1c",
+    "certificate_id": "87eb9f30470da1cbb38d70f298edfaf543be9a3896c8fa6f0ed704b416327d76",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.UrlValidator",
+    "clusterMethod": "<init>",
+    "finalCandidateCommit": "85816d1c6709d999d71ddc0fcfcd29f6b9e8fca1",
+    "claimedKillKeys": [
+      "304ec65d3f2663e012fe1252fc1ab986c6bc7f0175e0b0aaaa4cd68af2526026"
+    ],
+    "additionalKillKeys": [
+      "16e83609555664486c00db84b3037c9c506884b11c2917a04b0bada0d8995181"
+    ],
+    "artifactCount": 13,
+    "artifactBytes": 1169179,
+    "certificateJsonSha256": "78d88db8736582be3ce87d0be333d9166d34730059421f5b3e522da06335093c",
+    "supersedes": "f61ea78c8846613e7f3b1eee8fa8043c614fe6780589d80592297a1dc639381c",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "85816d1c6709d999d71ddc0fcfcd29f6b9e8fca1",
+      "pullRequest": 13
+    }
+  },
+  {
+    "dir": "wi_26a9fb1a45328bbc",
+    "certificate_id": "c9b5dfd70c9b1200b306ba02295ce9c4bfd66e40e3ce2bf0f92c5bda72814f24",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "maxValue",
+    "finalCandidateCommit": "b780f933303651392af99c35fb470ae8c6ac486b",
+    "claimedKillKeys": [
+      "e0640fb2fc756b462c3a0491ccf2e4246080559604fdf8410d52297b88d19208",
+      "e8dc7879a0c7a66ec3de5fdd35576272eca9ac7fdfd18d7a29cb754f5c58854f",
+      "1989a5b9989eca207a87e90fca7ac75081ecda3bd7260a1a57d68369c8a31d6a"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4913180,
+    "certificateJsonSha256": "1131188683dea0d54f69e58c0d7ab2735b85098f689bdb4c518a4f051d59146e",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_26a9fb1a45328bbc-0ff4b3f5",
+    "certificate_id": "2fbf7a460c2ea6c3f490540a37cb99d17f0c79f9727eff168128e68fa7c24ab5",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "maxValue",
+    "finalCandidateCommit": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+    "claimedKillKeys": [
+      "e0640fb2fc756b462c3a0491ccf2e4246080559604fdf8410d52297b88d19208",
+      "e8dc7879a0c7a66ec3de5fdd35576272eca9ac7fdfd18d7a29cb754f5c58854f",
+      "1989a5b9989eca207a87e90fca7ac75081ecda3bd7260a1a57d68369c8a31d6a"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4925664,
+    "certificateJsonSha256": "29537571c58828844dc4dda4609a90e565f355d9c937bfd0bfb3706f18a749b4",
+    "supersedes": "c9b5dfd70c9b1200b306ba02295ce9c4bfd66e40e3ce2bf0f92c5bda72814f24",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+      "pullRequest": 3
+    }
+  },
+  {
+    "dir": "wi_2813c8f94020f36e",
+    "certificate_id": "dd8fd69e3b3147f9f8cf8417fb8dcdbcac63c1f76e2b76196c86dcacf096d40b",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.ValidatorResources",
+    "clusterMethod": "getConstants",
+    "finalCandidateCommit": "9b83331bd64b2a299ed36afb77a5f9cbcc2a0893",
+    "claimedKillKeys": [
+      "a3e736f8865e9dd605168a271a9458ff0d0a78c96a7aae38cd6b2299dc0ac2e9"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 2055274,
+    "certificateJsonSha256": "ee2e1184055e857c257d72e4527457d1dc1e9b19996747f4b32f9786a83f3ba0",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_57b445f41b7d14e4",
+    "certificate_id": "5b0f7c77b5d34741248d6709e5a08f001883f8b30aecdcc9f49379c23904c86e",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.checkdigit.IBANCheckDigit",
+    "clusterMethod": "calculateModulus",
+    "finalCandidateCommit": "f5419aec645a07e5f01e4e7bf012170b8a906dc0",
+    "claimedKillKeys": [
+      "dfaa31050347e8cae284b98818e4dbc2b960661588914b86dc1875c1cd4be932"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 14,
+    "artifactBytes": 3213931,
+    "certificateJsonSha256": "1f50a105eba6274adc04fa09407bfc87c8d41e97ff8b643a9f998454dc47ac16",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "f5419aec645a07e5f01e4e7bf012170b8a906dc0",
+      "pullRequest": 16
+    }
+  },
+  {
+    "dir": "wi_5840cde412468afb",
+    "certificate_id": "0633a4d9ec8d330c15d82f660c83d8b4958587247c5a001d3f42afdfc7da73a6",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.IBANValidator",
+    "clusterMethod": "setValidator",
+    "finalCandidateCommit": "b9686684f831cfc87a282dd60d93a194f2e624a5",
+    "claimedKillKeys": [
+      "c2d79d56cffa47897d1cc416ca73f0fb0ba4421215971c26a3abd92a9d84b446",
+      "23c012b0728075542950bec82cc175ea3c74cd8d809666b814551c7d1a3fa880"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 2214377,
+    "certificateJsonSha256": "d938b2ad2b90c73e2d78deae3e0802f6e223d38f9becdae7b8f149a44b384839",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "b9686684f831cfc87a282dd60d93a194f2e624a5",
+      "pullRequest": 7
+    }
+  },
+  {
+    "dir": "wi_58f104104262a18e",
+    "certificate_id": "8a5c554e606701fb22d3d30aa2de865c0c4ceed8390bfa8633fa9bf946b31d6a",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.PercentValidator",
+    "clusterMethod": "parse",
+    "finalCandidateCommit": "3a80f225fa91d3d034eb8754e82f980daccdd7b9",
+    "claimedKillKeys": [
+      "6d41ab4431c6044bc47c3af0c903e2a036efa4151a73437980297f2318e6fe72"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 4658282,
+    "certificateJsonSha256": "7e3148b1f35ae200eaafdfbe089e3fe4cdca5bbc6f3eccda13b1fa50d683d479",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "3a80f225fa91d3d034eb8754e82f980daccdd7b9",
+      "pullRequest": 11
+    }
+  },
+  {
+    "dir": "wi_5c021ec3f559159a",
+    "certificate_id": "a68c9967a5468ab191dce8b255d4eb13ad2e074d9606dd0401d87499cd6a08ba",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.GenericTypeValidator",
+    "clusterMethod": "formatShort",
+    "finalCandidateCommit": "5bdb36ea9f04d54d2f4b482efc737ae9046cf942",
+    "claimedKillKeys": [
+      "4d9f0b66b473df694907135a63b2937b9e2982dc33e9c5904564f6d5f2663aa4"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 218614,
+    "certificateJsonSha256": "1882fe18d768d69a1d1fab3f4641d88edc9b721218630b5ab9468c1e944ed7b1",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_5ebdcae35a26863a",
+    "certificate_id": "3b29eb67748587efb8118a08425dbf9129180adee006fbe9ae5664ec506b4cdc",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.routines.DomainValidator",
+    "clusterMethod": "updateTLDOverride",
+    "finalCandidateCommit": "19fa73219f76e9aa4e3bb1db5ca09cfde7922d2a",
+    "claimedKillKeys": [
+      "944848ec56202376a6acfad7a9a51189781d5e622ba940f60fca3c7b8bf2dbb9"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 14,
+    "artifactBytes": 1251402,
+    "certificateJsonSha256": "89438c9ef94da9cc7f1d0ce4679027b2e972f2ff1593f8f4f74ea0154ddbee18",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_6204d6f301eefe58",
+    "certificate_id": "fdb915f0f7b1f89c1677fc64a17dcbcff4226fb228a6d8b83cc7c922b865e037",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.RegexValidator",
+    "clusterMethod": "toCompileFlags",
+    "finalCandidateCommit": "1c6430f0c2ad5f214ee603f356a382507cad39db",
+    "claimedKillKeys": [
+      "cedb00df9e3cc6e962280c038fc72d82dd49c9fa62024cefa5776f4c8e868c83"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 1000470,
+    "certificateJsonSha256": "1c0d30f68648e7951a573dee4ed910c81c4af8f9b2923c5aa0c5a7c283898b11",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "1c6430f0c2ad5f214ee603f356a382507cad39db",
+      "pullRequest": 12
+    }
+  },
+  {
+    "dir": "wi_720d77b87ac3aef5",
+    "certificate_id": "4846ef85d318d6228df3859c0f117f1319c1c5ec8314a93174e01a184aaca453",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.BigDecimalValidator",
+    "clusterMethod": "minValue",
+    "finalCandidateCommit": "911b4641ea7401f7187e18661624129e76bfd542",
+    "claimedKillKeys": [
+      "8eacd38d045dadfeab2126633cc2561378812dcbe713b1193c80cec0e39ac50e",
+      "9a767daf47a8debb0ff550f9394c31853852a7d5876f065584f64e0367e82d78"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 21798880,
+    "certificateJsonSha256": "1cf35eb6e5832570dfbbeb3debf25e8e353365a568be60d4ba6516c66eac14ae",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "911b4641ea7401f7187e18661624129e76bfd542",
+      "pullRequest": 4
+    }
+  },
+  {
+    "dir": "wi_785925f35150040a",
+    "certificate_id": "d6d03fc844b1eee2b6f6ee528e389bb5dce4d5f95479e24c0b3cc620cd14707d",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "minValue",
+    "finalCandidateCommit": "8ea455992e39c6673c349e8709b3be29db7d046c",
+    "claimedKillKeys": [
+      "e4309a5973a72b1257b063442a461332b7abc35d2ce5ae071fa0331f3d787516",
+      "a5224d4de838ed87a88d3257a9ce5c4d35d28a16fc402e403d88be429fb9a6fd",
+      "a039de5883084fe607380be0697c79e3af33f052cca8bce11c9a54671b3f0856"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4920615,
+    "certificateJsonSha256": "5b723bf6c8959cfcd7e31eecdc35514cc755ae7f6ee20f455a103859be9bcc6d",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_785925f35150040a-0ff4b3f5",
+    "certificate_id": "9aa1562df3d695d90d07ee61cac199fda6899c31d88b4afe82f5554bb6289831",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "minValue",
+    "finalCandidateCommit": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+    "claimedKillKeys": [
+      "e4309a5973a72b1257b063442a461332b7abc35d2ce5ae071fa0331f3d787516",
+      "a5224d4de838ed87a88d3257a9ce5c4d35d28a16fc402e403d88be429fb9a6fd",
+      "a039de5883084fe607380be0697c79e3af33f052cca8bce11c9a54671b3f0856"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4925664,
+    "certificateJsonSha256": "286d057db0c340a5e95e80fecc89854299a46f75688d5dc73cfd03de791df550",
+    "supersedes": "d6d03fc844b1eee2b6f6ee528e389bb5dce4d5f95479e24c0b3cc620cd14707d",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+      "pullRequest": 3
+    }
+  },
+  {
+    "dir": "wi_7d2a12f7cc157d0a",
+    "certificate_id": "f1003192a13e242a7bc25d4ebef4040072c288fc52b6269a01b802129c498062",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "isCreditCard",
+    "finalCandidateCommit": "20b5a52ff49c0595163abe77f2ff53eb71381f9d",
+    "claimedKillKeys": [
+      "d8b6c0e003496bbf447f9200cc435359af818ad2d819328342f8ae3ed3d9007e",
+      "da3838dbd739fe501febe546a027cbc21e46fb32856df12eb8186404ed1c5741"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4895716,
+    "certificateJsonSha256": "ca7876523d88cd8292abfd894fa00cfeec770d65a9b5fcc828d2e82536a0685b",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_7d2a12f7cc157d0a-0ff4b3f5",
+    "certificate_id": "44356518749d901b272b01fcd96eb102f5591617db65c06541823c276c65ef60",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "isCreditCard",
+    "finalCandidateCommit": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+    "claimedKillKeys": [
+      "d8b6c0e003496bbf447f9200cc435359af818ad2d819328342f8ae3ed3d9007e",
+      "da3838dbd739fe501febe546a027cbc21e46fb32856df12eb8186404ed1c5741"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4925664,
+    "certificateJsonSha256": "84095dace4392fc31b04a417c820d7f378ef3cb960a2c02353ec21e1d2db3228",
+    "supersedes": "f1003192a13e242a7bc25d4ebef4040072c288fc52b6269a01b802129c498062",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+      "pullRequest": 3
+    }
+  },
+  {
+    "dir": "wi_8789c849978e40c2",
+    "certificate_id": "b99c23ae4322dd2c59543260fe617d89969efe69466ed963d7322004aefc5fae",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.routines.ISSNValidator",
+    "clusterMethod": "extractFromEAN13",
+    "finalCandidateCommit": "cdeacaca21249245e94a9befdce7dd92c32242db",
+    "claimedKillKeys": [
+      "8860f33f4bb24210b0d8a26a23e3ef9a1f2c46fa73aff623b9dd6af8a2ccf3f6"
+    ],
+    "additionalKillKeys": [
+      "de0b42d00ea6d67afceeab20784705d2e0c0e7e36e4758e2a2e8c166ecc9c32d"
+    ],
+    "artifactCount": 13,
+    "artifactBytes": 58576,
+    "certificateJsonSha256": "3211550ddccf414778ff8c0f0c7f5f082310e128c63f0bfa99ea3e274afc518a",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_8789c849978e40c2-60f191ec",
+    "certificate_id": "db4588388b130f7f26037f961a7e3c6f23ec839e8a551652e567e50d366de4b5",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.ISSNValidator",
+    "clusterMethod": "extractFromEAN13",
+    "finalCandidateCommit": "60f191ecfab35ebfd115ca2199b9f2afb501b089",
+    "claimedKillKeys": [
+      "8860f33f4bb24210b0d8a26a23e3ef9a1f2c46fa73aff623b9dd6af8a2ccf3f6"
+    ],
+    "additionalKillKeys": [
+      "de0b42d00ea6d67afceeab20784705d2e0c0e7e36e4758e2a2e8c166ecc9c32d"
+    ],
+    "artifactCount": 13,
+    "artifactBytes": 58788,
+    "certificateJsonSha256": "bd9d917d75a1dcc3a2f41c821d585ebc999077e52d5fb6110dc676ccc6160607",
+    "supersedes": "b99c23ae4322dd2c59543260fe617d89969efe69466ed963d7322004aefc5fae",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "60f191ecfab35ebfd115ca2199b9f2afb501b089",
+      "pullRequest": 9
+    }
+  },
+  {
+    "dir": "wi_8a63dc648dc3f429",
+    "certificate_id": "b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.ISINValidator",
+    "clusterMethod": "checkCode",
+    "finalCandidateCommit": "8f79e45f05f9b556fd89c5ae1f08a808b84ff6b5",
+    "claimedKillKeys": [
+      "0359024674373385a904ac5b1f944793ac958a5dadca0ed4d1a9653b0e888225",
+      "b192f9ce02a5b3a5dab65c84934fb0e38b5dcc15f8e5feb0d4c4819ea007ef87",
+      "157be33454a83313eb4dc40eea03126822bbaf0fd46dad1be9544fbb4f7717e1"
+    ],
+    "additionalKillKeys": [
+      "3ef2e8f42f459507bfa4744e6b390f79530d1c5cd75a935eb3671e30b8e45d96",
+      "5fca4cea233eba2ad21c55939c943b925599600deb394ebdc4df88a88cc35c79",
+      "727a9bcf8b4b4747ce35009442028f30940df50271395dc40344748181f7503c",
+      "88708a44267b64b91bbc3efdad938ee46a4307d3d5f8322501772b7dd5305b6b"
+    ],
+    "artifactCount": 14,
+    "artifactBytes": 131347,
+    "certificateJsonSha256": "89222080d200f59b7dfbba7ec700fe5f16c7671144c3fa8f8280fa17b3034eea",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "8f79e45f05f9b556fd89c5ae1f08a808b84ff6b5",
+      "pullRequest": 8
+    }
+  },
+  {
+    "dir": "wi_8fd6ccb933f0497b",
+    "certificate_id": "7cbeda444d7f6bed1ccfb5620d9b5bde91cabd92bc51921c057c01a926b23ef0",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.GenericTypeValidator",
+    "clusterMethod": "formatLong",
+    "finalCandidateCommit": "ed5235d5efb1b050b4c1827088b366acbcb13546",
+    "claimedKillKeys": [
+      "17654b4ad991b112c10bff537391c8a5fab309ed06357e9a06f6e20e61a02b58"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 203069,
+    "certificateJsonSha256": "201a55923b16c14c6a731ff3422c0f3d58141e4491dd8a7bc8532be6420a510e",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_90fafefe4dfc5c51",
+    "certificate_id": "eef2ca136cefae2c3ad831fd407b85b855afa593b6fc28c24e9fc42be7799f25",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.ValidatorResources",
+    "clusterMethod": "getForm",
+    "finalCandidateCommit": "8893de25d91b553993f5a6fab9834538b91500d9",
+    "claimedKillKeys": [
+      "1c3f9bd10cfff3416d6dfc964b8035398e8b2c8ca839eea1cc43b4e9158883ba",
+      "a61eb0b8f318a235c81b9b5309a058f6b137bea5997a002e121f585fb4f694c8",
+      "7b79b80c8f7a373b674564205eed11b5fe0b5b4a2ddc70b8878066591f010655"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 2051668,
+    "certificateJsonSha256": "104ce509b0697ae7942dc621b7361fcd637bf892add3f3ac955ea11ed14e3805",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_964429c39b61b360",
+    "certificate_id": "0b8619d5f63c81c997882b04f55781b07d1e38fdbcd0b5a1660d9728267fce68",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.CreditCardValidator",
+    "clusterMethod": "isValid",
+    "finalCandidateCommit": "85ca1f4a698691840b6d3262724c83dace4aad5a",
+    "claimedKillKeys": [
+      "31ecc219e5ba22472427d8fb276fe6dce32f32fa2869399844ca97b9cc33dd12"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 14,
+    "artifactBytes": 99010,
+    "certificateJsonSha256": "024d8e901dca25e494a3429340548ecd7dab59907504517b88ffaa8e0d633491",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "85ca1f4a698691840b6d3262724c83dace4aad5a",
+      "pullRequest": 2
+    }
+  },
+  {
+    "dir": "wi_af20976ba21477c2",
+    "certificate_id": "dc787048c80b7d3cf9193b3c64fbf42463a6a144e1281c971e95eb6795623970",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.routines.BigDecimalValidator",
+    "clusterMethod": "isNextToSymbol",
+    "finalCandidateCommit": "2c3d2cd8e876f2a43d07a80e72f14a6e6bbc0943",
+    "claimedKillKeys": [
+      "2d9e203acdd43043138e1209f5ee99faf1afe17f92c0cd1197bdfc4f90682e22",
+      "c57f9a654cff2a9dcc2293265e6fa309b3c96ffd6337e8a5aa2bede002aafe1e",
+      "15e0373f0d5f5b6046ca71d9cae0a3fa553965636f187174c256de11310d1090",
+      "13167efb261643f4c83042efae24082a19222cf9105bbfd0c637d43b3b66bf6c",
+      "e46482d8f9e0a95e0d5da89b127f308d29f613bdbe43b16babd09413e4708619",
+      "ec682b7a9664ec429469698d024f151cea4c9d7d46fec41e68808d0378285095"
+    ],
+    "additionalKillKeys": [
+      "82885c02a462bd778ee5f98ea151f0983303408ec856908ee6ea421609e2422e",
+      "dba972884dcee8af2f15d4b1cd5e55c402fa075891c31c1b4254e7b007702e60"
+    ],
+    "artifactCount": 12,
+    "artifactBytes": 21793896,
+    "certificateJsonSha256": "d20fcf8e2ecae02fc2bb94beb5105e782dd2f91b7475f658beb2b3787401e414",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_af20976ba21477c2-911b4641",
+    "certificate_id": "01247567d77cf2a2523eea4d607b8d15b1150598acce1b5815e1c087b7e2a8b5",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.BigDecimalValidator",
+    "clusterMethod": "isNextToSymbol",
+    "finalCandidateCommit": "911b4641ea7401f7187e18661624129e76bfd542",
+    "claimedKillKeys": [
+      "2d9e203acdd43043138e1209f5ee99faf1afe17f92c0cd1197bdfc4f90682e22",
+      "c57f9a654cff2a9dcc2293265e6fa309b3c96ffd6337e8a5aa2bede002aafe1e",
+      "15e0373f0d5f5b6046ca71d9cae0a3fa553965636f187174c256de11310d1090",
+      "13167efb261643f4c83042efae24082a19222cf9105bbfd0c637d43b3b66bf6c",
+      "e46482d8f9e0a95e0d5da89b127f308d29f613bdbe43b16babd09413e4708619",
+      "ec682b7a9664ec429469698d024f151cea4c9d7d46fec41e68808d0378285095"
+    ],
+    "additionalKillKeys": [
+      "82885c02a462bd778ee5f98ea151f0983303408ec856908ee6ea421609e2422e",
+      "dba972884dcee8af2f15d4b1cd5e55c402fa075891c31c1b4254e7b007702e60"
+    ],
+    "artifactCount": 12,
+    "artifactBytes": 21798880,
+    "certificateJsonSha256": "f9f5015b485ead3668aa26f1c63e55fead2951bb4d98d4c672228b506a54fe79",
+    "supersedes": "dc787048c80b7d3cf9193b3c64fbf42463a6a144e1281c971e95eb6795623970",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "911b4641ea7401f7187e18661624129e76bfd542",
+      "pullRequest": 4
+    }
+  },
+  {
+    "dir": "wi_b7890affe3b4c3ef",
+    "certificate_id": "fc55a4daa8688828d6b077266bc18ff74aff01052c132d53ea96c87c0780ad85",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "isInRange",
+    "finalCandidateCommit": "80a2e4d87a5c81e77044239f2a30695814bc1994",
+    "claimedKillKeys": [
+      "4544e6181b922a11ce41cc889f9910f0f3c6c4fb761df493a8070929d881f4db",
+      "f260289b0ce59714a0d43b951386f5ca710afa463b3425ffecf566ba16b61efc",
+      "c18656d574b3b7bb21abda96add6a03efe1deeaff1c122bdd521825f530b71cd",
+      "d1ddc0c6cb5cadde4837e837c3ea949c4c373e70692a3191d2384049e67cf41d",
+      "fde80aef9f2dfab34af5b0c15334e093db093cfabfe7fdfe648681ff41e5f3a9"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4908933,
+    "certificateJsonSha256": "af236340d06358dbaf8c0a92ea1b3fdfd85bad71323f1e8f9b1a518e090d408f",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_b7890affe3b4c3ef-0ff4b3f5",
+    "certificate_id": "69a572676eb57eb18f3447161970706c61d27e5b6a5db83220b8df6f5fb98370",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "isInRange",
+    "finalCandidateCommit": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+    "claimedKillKeys": [
+      "4544e6181b922a11ce41cc889f9910f0f3c6c4fb761df493a8070929d881f4db",
+      "f260289b0ce59714a0d43b951386f5ca710afa463b3425ffecf566ba16b61efc",
+      "c18656d574b3b7bb21abda96add6a03efe1deeaff1c122bdd521825f530b71cd",
+      "d1ddc0c6cb5cadde4837e837c3ea949c4c373e70692a3191d2384049e67cf41d",
+      "fde80aef9f2dfab34af5b0c15334e093db093cfabfe7fdfe648681ff41e5f3a9"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4925664,
+    "certificateJsonSha256": "2d98902d34ba024ee59ba3c1dbd441be9840d692ee9b2d505372f34b56a8e791",
+    "supersedes": "fc55a4daa8688828d6b077266bc18ff74aff01052c132d53ea96c87c0780ad85",
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+      "pullRequest": 3
+    }
+  },
+  {
+    "dir": "wi_c10b26c46ca1bdf8",
+    "certificate_id": "692e00fa62feb9a7fc692305e1c2714195afbcc0495ca77f518ad92983b40c98",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.CodeValidator",
+    "clusterMethod": "validate",
+    "finalCandidateCommit": "d91bf56aac008b4d5bcf1b7660ff6108afcae656",
+    "claimedKillKeys": [
+      "fd0f0b26591f117eb1c4b984ef0d89e78187c90d5fec331f9f4def2f49ac81e6"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 358175,
+    "certificateJsonSha256": "41e7b13b88a40257a7e1a8c0ffce2208cb2bf8df77dfe5f60b9a352c36063a26",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "d91bf56aac008b4d5bcf1b7660ff6108afcae656",
+      "pullRequest": 5
+    }
+  },
+  {
+    "dir": "wi_c199b1140674cac6",
+    "certificate_id": "fa8a6ee61ceee5a78903154b4fe6f3d4f5ee947255b2e41cb26704e84cc1023e",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.GenericValidator",
+    "clusterMethod": "minValue",
+    "finalCandidateCommit": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+    "claimedKillKeys": [
+      "8da0cba56ab22ed497e79e9ccd05a5c54453766a75ddaa75b10304c5b35e79fb",
+      "60dfa2d03d4e43751ee97192aa8c0c2320d776cb3a658755ad7a6ee7262d634c",
+      "1f0e62640949e20dec9855cd5d101645666e575da728260e8d78fb7df29d7def"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 12,
+    "artifactBytes": 4925664,
+    "certificateJsonSha256": "678662e8a0680eaaf31a9d6106aa92ef4eaf6f34e443a0c98a561a41e32d5770",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "0ff4b3f54fb4054170ab73b78594145c1c6dbbb0",
+      "pullRequest": 3
+    }
+  },
+  {
+    "dir": "wi_c903b8e4c40287b6",
+    "certificate_id": "79c2763df7c75bc7741782099ab2cf0b0e5f26eae052022721b102187be933d3",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.checkdigit.CASNumberCheckDigit",
+    "clusterMethod": "isValid",
+    "finalCandidateCommit": "47b6a96a166ca74c1301b798aa520f55a3e3b9de",
+    "claimedKillKeys": [
+      "ad8f9c15164558d05bb1cc5b35ae3672bc442e73c06db2b10ecc2132b0027e94"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 71537,
+    "certificateJsonSha256": "691de6238320a9d6a93f26dd9d3af55463225dea6b07e8715d5898b37998ea7d",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "47b6a96a166ca74c1301b798aa520f55a3e3b9de",
+      "pullRequest": 14
+    }
+  },
+  {
+    "dir": "wi_ccfa07ef3aa44841",
+    "certificate_id": "5c63bb9aaaa477a242e89671a9143a292197db862d3e47f814d6b88f2bfeec37",
+    "provisional": true,
+    "clusterClass": "org.apache.commons.validator.ValidatorResources",
+    "clusterMethod": "process",
+    "finalCandidateCommit": "25a2419dccb282ab179571c3b30a849be8d17f86",
+    "claimedKillKeys": [
+      "64714314954999f15be417dbbd247dea221358adf2da4c504b25062f520be63c",
+      "82c08685b3beb13b761e750cc1839da3b4b56dfe7b6dc87895534d87cfdec13d",
+      "590016915da07ed3245550ab7b25f6f06328299b83d808c54aedc8c67cf26a24"
+    ],
+    "additionalKillKeys": [
+      "b801837ab3999e7964fe2785b3eb84525f8070e7750f2ffe235f07689ef6afb9"
+    ],
+    "artifactCount": 12,
+    "artifactBytes": 2068601,
+    "certificateJsonSha256": "b92bc0e43ba8aa5725f1ca6f9b50c705c248c4ffe8d27f46f16ac7086d424fb2",
+    "supersedes": null,
+    "external": {
+      "state": "unavailable",
+      "status": null,
+      "head": null,
+      "pullRequest": null
+    }
+  },
+  {
+    "dir": "wi_d68f2433f1cdac33",
+    "certificate_id": "b769ce2676087cc2074aff22dc5174cb50f722decb0addfe5014ac2aff800f55",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.UrlValidator",
+    "clusterMethod": "isValid",
+    "finalCandidateCommit": "85816d1c6709d999d71ddc0fcfcd29f6b9e8fca1",
+    "claimedKillKeys": [
+      "935832e4f971c5b35d13beea014411ccaa6bac273a5fcb651d520c158699227d"
+    ],
+    "additionalKillKeys": [
+      "43abc6bf0223d27b3a1c9087dcaeb957c98b2989171dfe5b72e59bb968dcce34"
+    ],
+    "artifactCount": 13,
+    "artifactBytes": 1169179,
+    "certificateJsonSha256": "2aa1a002f53fd1bd2033d2f0e12cff46f745f8f692f4822acb53f062a68b5f57",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "85816d1c6709d999d71ddc0fcfcd29f6b9e8fca1",
+      "pullRequest": 13
+    }
+  },
+  {
+    "dir": "wi_e551272c1b2bf5fe",
+    "certificate_id": "0ddec34229c716dac074312b1944397d71218dcf3cc605428d5e18cdd3d7b284",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.checkdigit.ECNumberCheckDigit",
+    "clusterMethod": "isValid",
+    "finalCandidateCommit": "17a30fb2b7254a4cf5d608c8c3eb24572eac3a33",
+    "claimedKillKeys": [
+      "ad77dbde2c8d45c48955bb55ab93c5c22cd2c945a6c2860ebd06a263db606912"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 64313,
+    "certificateJsonSha256": "0bd2f53a3e416d0ef74a9cccda445b2c54f7b02188d840f50fd4a1ac79247a02",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "17a30fb2b7254a4cf5d608c8c3eb24572eac3a33",
+      "pullRequest": 15
+    }
+  },
+  {
+    "dir": "wi_edca569fb32aaf20",
+    "certificate_id": "1b25c742447ddda9851a9ed02dd303781ac2f08383469fdbfe2f0eb16855a492",
+    "provisional": false,
+    "clusterClass": "org.apache.commons.validator.routines.checkdigit.SedolCheckDigit",
+    "clusterMethod": "toInt",
+    "finalCandidateCommit": "36163bbb5a80b1f6aa1f6fb6db069be317e832d3",
+    "claimedKillKeys": [
+      "e9d9ff73dcd201d0514649616fb39f1db89a4de95205d39be43a801226480f98"
+    ],
+    "additionalKillKeys": [],
+    "artifactCount": 13,
+    "artifactBytes": 165460,
+    "certificateJsonSha256": "2b5738fcd7a3229560baa7df514328d0f1811524a1cd07f20ea854d12c13a466",
+    "supersedes": null,
+    "external": {
+      "state": "recorded",
+      "status": "OK",
+      "head": "36163bbb5a80b1f6aa1f6fb6db069be317e832d3",
+      "pullRequest": 17
+    }
+  }
+]

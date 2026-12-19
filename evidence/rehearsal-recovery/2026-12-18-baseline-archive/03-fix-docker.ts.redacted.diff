@@ -1,0 +1,156 @@
+# DERIVATIVE with 2 e-mail addresses redacted; label: evidence/rehearsal-recovery/2026-12-18-baseline-archive/03-fix-docker.ts.diff (git show of fix commit 3d949fd; committed at d71f954)
+# original sha256: e9b2e192764a59d8e20cd9896106793b55d749d53c221cb95c74079bd06d0918
+# derivedAt: 2026-12-19T06:03:02.250Z
+# tool: scripts/derive-public-evidence.ts
+# kind: redact-email
+# redactions: 2
+commit 3d949fda328f99ae4822491ec9d938eee60d8f39
+Author: Farhan <<redacted-email>>
+Date:   Fri Dec 18 16:19:36 2026 +0530
+
+    Give the baseline phase its own bounded archive limits
+    
+    The fresh whole-library baseline on the VPS failed closed: its full-matrix
+    PIT report exceeded the 256 MiB output cap. The baseline phase runs only the
+    unmodified target and its own tests, so it now has its own bounded limits
+    (768 MiB per file, 1 GiB total); every phase that runs candidate code keeps
+    the 256 MiB cap. The archive buffer is dropped once its files are extracted.
+    
+    Written by Tirion: sess_c73f52a2b83bec98. Coordinated and verified with
+    Claude Code.
+    
+    Co-Authored-By: Claude Opus 5.5 <<redacted-email>>
+
+diff --git a/src/verify/docker.ts b/src/verify/docker.ts
+index e12667a..2ec5544 100644
+--- a/src/verify/docker.ts
++++ b/src/verify/docker.ts
+@@ -118,6 +118,24 @@ export const OUTPUT_TAR_LIMITS: TarLimits = {
+   strictNames: true,
+ };
+ 
++/**
++ * Limits for the output of the baseline phase only. It runs the unmodified target with its own tests and no candidate
++ * code, and a full-matrix PIT report grows with mutations x covering tests. Phases that run candidate code keep
++ * OUTPUT_TAR_LIMITS.
++ */
++export const BASELINE_OUTPUT_TAR_LIMITS: TarLimits = {
++  maxEntries: OUTPUT_TAR_LIMITS.maxEntries,
++  maxFileBytes: 768 * 1024 * 1024,
++  maxTotalBytes: 1024 * 1024 * 1024,
++  strictNames: true,
++};
++
++/** Stdout cap for candidate-running phases: the archive total plus no slack. */
++export const OUTPUT_MAX_STDOUT_BYTES = 256 * 1024 * 1024;
++
++/** Stdout cap for the baseline phase: the baseline archive total plus room for tar headers and padding. */
++export const BASELINE_MAX_STDOUT_BYTES = BASELINE_OUTPUT_TAR_LIMITS.maxTotalBytes + 16 * 1024 * 1024;
++
+ export interface TarEntry {
+   /** Relative path with forward slashes, no leading "./" and no trailing "/". */
+   readonly path: string;
+@@ -754,6 +772,10 @@ export interface DockerDeps {
+   readonly maxStdoutBytes: number;
+   readonly maxStderrBytes: number;
+   readonly limits: TarLimits;
++  /** Stdout cap of the baseline phase only. */
++  readonly baselineMaxStdoutBytes: number;
++  /** Archive limits of the baseline phase only. */
++  readonly baselineLimits: TarLimits;
+   /** CPU and memory limits of the container; read for every run so a bad setting is reported where it is used. */
+   readonly resources: () => VerifierLimits;
+ }
+@@ -763,9 +785,11 @@ export function defaultDockerDeps(): DockerDeps {
+     executable: () => dockerExecutable(),
+     run: spawnRunner,
+     uniqueSuffix: () => randomBytes(6).toString("hex"),
+-    maxStdoutBytes: 256 * 1024 * 1024,
++    maxStdoutBytes: OUTPUT_MAX_STDOUT_BYTES,
+     maxStderrBytes: 64 * 1024,
+     limits: OUTPUT_TAR_LIMITS,
++    baselineMaxStdoutBytes: BASELINE_MAX_STDOUT_BYTES,
++    baselineLimits: BASELINE_OUTPUT_TAR_LIMITS,
+     resources: () => verifierLimits(),
+   };
+ }
+@@ -882,10 +906,14 @@ function classifyAbnormalRun(raw: RawRun): { reason: InfrastructureReason; messa
+   return null;
+ }
+ 
++/** Each file gets its own copy, so the whole archive buffer is not kept alive by a view into it. */
+ function toPhaseFiles(entries: readonly TarEntry[]): PhaseFile[] {
+   return entries
+     .filter((e) => e.type === "file")
+-    .map((e) => ({ path: e.path, data: e.data, sha256: sha256OfBytes(e.data) }));
++    .map((e) => {
++      const data = Buffer.from(e.data);
++      return { path: e.path, data, sha256: sha256OfBytes(data) };
++    });
+ }
+ 
+ function writeFiles(outDir: string, files: readonly PhaseFile[]): void {
+@@ -916,23 +944,30 @@ interface Context {
+   readonly stderr: string;
+ }
+ 
++/** Holds the output archive so that `readOutput` can drop it as soon as the files are extracted. */
++interface ArchiveHolder {
++  bytes: Buffer | null;
++}
++
+ function readOutput(
+   phase: PhaseName,
+-  raw: RawRun,
++  archive: ArchiveHolder,
+   deps: DockerDeps,
+   context: Context,
+ ): { files: PhaseFile[]; steps: PhaseStep[] } | PhaseInfrastructureFailure {
+-  let entries: TarEntry[];
++  const limits = phase === "baseline" ? deps.baselineLimits : deps.limits;
++  let files: PhaseFile[];
+   try {
+-    entries = readTar(raw.stdout, deps.limits);
++    files = toPhaseFiles(readTar(archive.bytes ?? Buffer.alloc(0), limits));
+   } catch (error) {
+     if (!(error instanceof TarError)) {
+       throw error;
+     }
+     const reason = error.code === "truncated" ? "truncated-stream" : "malformed-archive";
+     return infrastructure(phase, reason, `output archive rejected: ${error.message}`, context);
++  } finally {
++    archive.bytes = null;
+   }
+-  const files = toPhaseFiles(entries);
+   const status = files.find((f) => f.path === "status.json");
+   if (status === undefined) {
+     return infrastructure(phase, "malformed-output", "the output holds no status.json", context);
+@@ -964,21 +999,25 @@ export async function runPhase(input: RunPhaseInput, deps: DockerDeps = defaultD
+     const message = error instanceof Error ? error.message : String(error);
+     return infrastructure(input.phase, "docker-missing", message, { containerName, durationMs: 0, stderr: "" });
+   }
+-  const raw = await deps.run({
++  const maxStdoutBytes = input.phase === "baseline" ? deps.baselineMaxStdoutBytes : deps.maxStdoutBytes;
++  let raw = await deps.run({
+     executable,
+     argv,
+     stdin: input.sourceTar,
+     timeoutMs: input.timeoutMs,
+-    maxStdoutBytes: deps.maxStdoutBytes,
++    maxStdoutBytes,
+     maxStderrBytes: deps.maxStderrBytes,
+   });
++  // Move the archive out of `raw` so that it is the only reference and can be freed once extracted.
++  const archive: ArchiveHolder = { bytes: raw.stdout };
++  raw = { ...raw, stdout: Buffer.alloc(0) };
+   const context: Context = { containerName, durationMs: raw.durationMs, stderr: raw.stderr };
+   const abnormal = classifyAbnormalRun(raw);
+   if (abnormal !== null) {
+     await removeContainer(deps, executable, containerName);
+     return infrastructure(input.phase, abnormal.reason, abnormal.message, context);
+   }
+-  const output = readOutput(input.phase, raw, deps, context);
++  const output = readOutput(input.phase, archive, deps, context);
+   if ("kind" in output) {
+     return output;
+   }

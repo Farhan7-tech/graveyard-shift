@@ -1,0 +1,41 @@
+# systemd USER unit for the Graveyard Shift campaign.
+# Install as the user `graveyard` (no sudo; lingering enabled):
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/vps/graveyard-campaign.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user start graveyard-campaign
+# Starting the unit again after any interruption resumes the campaign: the crew is resume-safe, and an automatic restart
+# by Restart=on-abnormal is a recovery that run.jsonl records as a coordinator restart.
+
+[Unit]
+Description=Graveyard Shift campaign (crew run, gatekeeper, gazette)
+Documentation=file://%h/gs/docs/operations.md
+# The rootless Docker daemon is a user service of the same user.
+After=docker.service
+Wants=docker.service
+# At most 5 automatic starts per hour; after that the unit stays failed and a person looks at it.
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/gs
+Environment=DOCKER_HOST=unix:///run/user/1001/docker.sock
+Environment=GRAVEYARD_WORK_ROOT=%h/gs-work
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Secrets (mode 600, written by deploy/vps/set-secrets.sh) and the campaign's own settings.
+EnvironmentFile=%h/.config/graveyard-shift/secrets.env
+EnvironmentFile=%h/.config/graveyard-shift/campaign.env
+ExecStart=/usr/bin/env bash %h/gs/deploy/vps/run-campaign.sh
+# Only an abnormal termination (killed by a signal, timeout, watchdog) restarts the unit. A normal end of the run, including
+# a crew whose items failed or were parked (exit 1, still followed by the gatekeeper and the gazette), does not.
+Restart=on-abnormal
+RestartSec=60
+# Stop: SIGTERM to the main process first, then to the rest of the control group; SIGKILL after TimeoutStopSec.
+KillMode=mixed
+TimeoutStopSec=120
+NoNewPrivileges=yes
+# The unit opens no listening socket; it only makes outbound connections and talks to the local Docker socket.
+
+[Install]
+WantedBy=default.target

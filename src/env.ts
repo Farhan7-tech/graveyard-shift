@@ -2,22 +2,52 @@
  * Environment helpers shared by every future Omega-to-Tirion call.
  */
 
-/** Variable that breaks Tirion's provider calls when inherited from Claude Code. */
-const STRIPPED_VARIABLE = "ANTHROPIC_BASE_URL";
+/**
+ * Variables a Tirion child may inherit: what it needs to find its programs, its home and temporary directories and
+ * its locale, nothing else. Anything not listed (GITHUB_TOKEN, SONAR_TOKEN, ANTHROPIC_API_KEY, cloud keys, ...) never
+ * reaches the Writer. The credential Tirion itself uses is a TIRION_* variable. ANTHROPIC_BASE_URL, which breaks
+ * Tirion's provider calls when inherited from Claude Code, is not listed and so is dropped.
+ */
+const ALLOWED_VARIABLES: ReadonlySet<string> = new Set([
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "SYSTEMROOT",
+  "SYSTEMDRIVE",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
+  "XDG_STATE_HOME",
+]);
+
+const ALLOWED_PREFIX = "TIRION_";
+
+function isAllowedVariable(key: string): boolean {
+  const upper = key.toUpperCase();
+  return ALLOWED_VARIABLES.has(upper) || upper.startsWith(ALLOWED_PREFIX);
+}
 
 /**
- * Returns a copy of `source` without ANTHROPIC_BASE_URL, for use as the
- * environment of a Tirion child process. Key matching is case-insensitive
- * because Windows environment variable names are case-insensitive.
- * The source object is never mutated.
+ * Returns a copy of `source` holding only the allowlisted variables (see ALLOWED_VARIABLES), for use as the
+ * environment of a Tirion child process. Key matching is case-insensitive because Windows environment variable
+ * names are case-insensitive. Variables whose value is undefined are dropped. The source object is never mutated.
  */
 export function tirionChildEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const copy: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(source)) {
-    if (key.toUpperCase() === STRIPPED_VARIABLE) {
-      continue;
+    if (value !== undefined && isAllowedVariable(key)) {
+      copy[key] = value;
     }
-    copy[key] = value;
   }
   return copy;
 }

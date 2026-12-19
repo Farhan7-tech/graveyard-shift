@@ -15,6 +15,10 @@
     "test:coverage": "vitest run --coverage",
     "check": "npm run typecheck && npm run test",
     "drill": "tsx scripts/pull-the-plug.ts",
+    "drill:crew": "tsx scripts/crew-drill.ts",
+    "crew": "tsx scripts/crew.ts",
+    "gatekeeper": "tsx scripts/gatekeeper.ts",
+    "gazette": "tsx scripts/gazette.ts",
     "cli": "tsx src/cli.ts"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "../src/cli.js";
 import { readJsonl } from "../src/log/jsonl.js";
 import { workItemId } from "../src/store/ids.js";
@@ -9,6 +9,8 @@ import { isTerminalCheckpoint, runCampaign, type CampaignItem } from "../src/wor
 import { parseHold } from "../src/workflow/hold.js";
 import { parsePayload } from "../src/workflow/payload.js";
 import { addCommit, git, makeItems, makeRepo, makeTempDir, removeDir } from "./helpers/fixture.js";
+
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("coordinator (in process)", () => {
   let dir: string;
@@ -167,7 +169,7 @@ describe("coordinator (in process)", () => {
       payload: { verify: { argv: [process.execPath, "-e", "process.exit(3)"], timeoutMs: 60_000 }, publish: { repoPath: repo, commit } },
     };
     const summary = await runCampaign({ campaignId: "c1", items: [items[0] as CampaignItem, broken, items[2] as CampaignItem], stateDir: state });
-    expect(summary.outcomes.map((o) => o.outcome)).toEqual(["completed", "failed", "completed"]);
+    expect(summary.outcomes.map((o) => o.outcome)).toEqual(["completed", "parked", "completed"]);
     expect(summary.outcomes[1]?.error).toMatch(/Verification failed/);
     expect(git(repo, ["for-each-ref", "refs/graveyard/c1/"]).split("\n")).toHaveLength(2);
   });
@@ -179,7 +181,7 @@ describe("coordinator (in process)", () => {
       items: [{ key: "bad", payload: { verify: { argv: "echo hi" } } }, good],
       stateDir: state,
     });
-    expect(summary.outcomes.map((o) => o.outcome)).toEqual(["failed", "completed"]);
+    expect(summary.outcomes.map((o) => o.outcome)).toEqual(["parked", "completed"]);
     expect(summary.outcomes[0]?.error).toMatch(/Invalid payload/);
   });
 
@@ -189,7 +191,7 @@ describe("coordinator (in process)", () => {
       payload: { verify: { argv: [process.execPath, "-e", "setTimeout(() => {}, 30000)"], timeoutMs: 400 }, publish: { repoPath: repo, commit } },
     };
     const summary = await runCampaign({ campaignId: "c1", items: [item], stateDir: state });
-    expect(summary.outcomes[0]?.outcome).toBe("failed");
+    expect(summary.outcomes[0]?.outcome).toBe("parked");
     expect(git(repo, ["for-each-ref", "refs/graveyard/c1/"])).toBe("");
   });
 

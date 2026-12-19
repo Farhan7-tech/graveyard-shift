@@ -1,0 +1,33 @@
+{
+  "kind": "csp-hash",
+  "originalLabel": "evidence/rehearsal-recovery/2026-12-18-baseline-archive/01-failed-attempt.gazette.html (Gazette of the failed first VPS rehearsal, 2026-12-18; committed at d71f954)",
+  "originalSha256": "795ed1964cb401bca2011030f5837a836c41f3379f3d90c84ecb4a50e20bfe21",
+  "originalBytes": 11034,
+  "derivativeSha256": "1c6be414af244f547a78affa718d1dac462fc5fdf9e83448b2aebe9199e1e74b",
+  "derivativeBytes": 11879,
+  "derivedAt": "2026-12-19T06:02:54.271Z",
+  "tool": "scripts/derive-public-evidence.ts",
+  "differences": [
+    {
+      "type": "replaced-span",
+      "originalLine": 6,
+      "derivativeLine": 6,
+      "column": 82,
+      "before": "'unsafe-inline'",
+      "after": "'sha256-Of9gKSe9Hak32rCiGcwmVYizkkasBscQslKNmkxImqo='"
+    },
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 6,
+      "derivativeLine": 7,
+      "text": "<!-- original evidence/rehearsal-recovery/2026-12-18-baseline-archive/01-failed-attempt.gazette.html (Gazette of the failed first VPS rehearsal, 2026-12-18; committed at d71f954); original sha256 795ed1964cb401bca2011030f5837a836c41f3379f3d90c84ecb4a50e20bfe21; derivedAt 2026-12-19T06:02:54.271Z; tool scripts/derive-public-evidence.ts; kind csp-hash -->"
+    },
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 42,
+      "derivativeLine": 44,
+      "text": "<p>SECURITY-CORRECTED DERIVATIVE of evidence/rehearsal-recovery/2026-12-18-baseline-archive/01-failed-attempt.gazette.html (Gazette of the failed first VPS rehearsal, 2026-12-18; committed at d71f954). Only the Content-Security-Policy changed ('unsafe-inline' replaced by the stylesheet's sha256 hash), plus this banner and the provenance comment. Original sha256: 795ed1964cb401bca2011030f5837a836c41f3379f3d90c84ecb4a50e20bfe21, held privately.</p>"
+    }
+  ],
+  "reversibleToOriginal": true
+}

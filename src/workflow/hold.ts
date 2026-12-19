@@ -1,6 +1,7 @@
 import type { JsonlLog } from "../log/jsonl.js";
 
-export const HOLD_STEPS = ["select", "verify", "publish", "report"] as const;
+/** The item workflow's steps, then the steps of the mutation crew (src/pipeline): baseline, writer, verify and certify. */
+export const HOLD_STEPS = ["select", "verify", "publish", "report", "baseline", "writer", "certify"] as const;
 export const HOLD_POINTS = ["before-effect", "after-effect", "running"] as const;
 
 export type HoldStep = (typeof HOLD_STEPS)[number];
@@ -48,6 +49,8 @@ export function parseHold(text: string): HoldSpec {
   return { step: step as HoldStep, point: point as HoldPoint, ...(itemKey === undefined ? {} : { itemKey }) };
 }
 
+export type HoldAction = (at: { readonly step: string; readonly point: HoldPoint; readonly itemKey: string }) => void | Promise<void>;
+
 /**
  * Recovery-drill hook. Off unless a {@link HoldSpec} was given. At the chosen point it logs
  * "drill.hold" and then waits forever so an external process can kill the coordinator there.
@@ -57,9 +60,13 @@ export class DrillHold {
   readonly #log: JsonlLog;
   #fired = false;
 
-  constructor(spec: HoldSpec | undefined, log: JsonlLog) {
+  readonly #action: HoldAction | undefined;
+
+  /** `action` replaces the wait-forever with a callback (tests use it to simulate a crash by throwing). */
+  constructor(spec: HoldSpec | undefined, log: JsonlLog, action?: HoldAction) {
     this.#spec = spec;
     this.#log = log;
+    this.#action = action;
   }
 
   get armed(): boolean {
@@ -86,6 +93,10 @@ export class DrillHold {
       },
       itemId,
     );
+    if (this.#action !== undefined) {
+      await this.#action({ step, point, itemKey });
+      return;
+    }
     // A never-settling promise alone would not keep the process alive.
     setInterval(() => undefined, 1 << 30);
     await new Promise<never>(() => undefined);

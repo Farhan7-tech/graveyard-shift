@@ -1,0 +1,11 @@
+{
+  "campaign": "day2-bench-2",
+  "limitUsd": 7,
+  "openingUsd": 0,
+  "maxRounds": 3,
+  "triageCallUsd": 0.25,
+  "auditCallUsd": 0.75,
+  "writerRoundUsd": 0.75,
+  "triagerModel": "claude-sonnet-5-5",
+  "auditorModel": "claude-opus-5-5"
+}

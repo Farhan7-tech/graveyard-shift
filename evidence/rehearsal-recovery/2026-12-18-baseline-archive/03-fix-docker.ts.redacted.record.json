@@ -1,0 +1,67 @@
+{
+  "kind": "redact-email",
+  "originalLabel": "evidence/rehearsal-recovery/2026-12-18-baseline-archive/03-fix-docker.ts.diff (git show of fix commit 3d949fd; committed at d71f954)",
+  "originalSha256": "e9b2e192764a59d8e20cd9896106793b55d749d53c221cb95c74079bd06d0918",
+  "originalBytes": 6243,
+  "derivativeSha256": "6b96f2517d92ed5b4d7857120883de543b6cfdfbfa76c7cb8c03f33fb3ad1224",
+  "derivativeBytes": 6623,
+  "derivedAt": "2026-12-19T06:03:02.250Z",
+  "tool": "scripts/derive-public-evidence.ts",
+  "differences": [
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 0,
+      "derivativeLine": 1,
+      "text": "# DERIVATIVE with 2 e-mail addresses redacted; label: evidence/rehearsal-recovery/2026-12-18-baseline-archive/03-fix-docker.ts.diff (git show of fix commit 3d949fd; committed at d71f954)"
+    },
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 0,
+      "derivativeLine": 2,
+      "text": "# original sha256: e9b2e192764a59d8e20cd9896106793b55d749d53c221cb95c74079bd06d0918"
+    },
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 0,
+      "derivativeLine": 3,
+      "text": "# derivedAt: 2026-12-19T06:03:02.250Z"
+    },
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 0,
+      "derivativeLine": 4,
+      "text": "# tool: scripts/derive-public-evidence.ts"
+    },
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 0,
+      "derivativeLine": 5,
+      "text": "# kind: redact-email"
+    },
+    {
+      "type": "inserted-line",
+      "afterOriginalLine": 0,
+      "derivativeLine": 6,
+      "text": "# redactions: 2"
+    },
+    {
+      "type": "replaced-span",
+      "originalLine": 2,
+      "derivativeLine": 8,
+      "column": 16,
+      "after": "<redacted-email>",
+      "beforeSha256": "e3000ba9b5753cc90ea0932324e9904f7a343a074a00f08d8abc443da572bf63",
+      "beforeUtf8Bytes": 19
+    },
+    {
+      "type": "replaced-span",
+      "originalLine": 16,
+      "derivativeLine": 22,
+      "column": 37,
+      "after": "<redacted-email>",
+      "beforeSha256": "cd29c5ac348a026a3ec5286890908fffb5bf6ab77f20672171be323a70c95026",
+      "beforeUtf8Bytes": 21
+    }
+  ],
+  "reversibleToOriginal": true
+}

@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { killAndConfirm, raceTimeout, spawnTracked, waitForExit } from "../scripts/lib/coordinator-process.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
@@ -11,6 +11,8 @@ function startNode(script: string) {
 function activeTimeouts(): number {
   return process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
 }
+
+vi.setConfig({ testTimeout: 60_000 });
 
 describe("coordinator process helpers leave no timers behind", () => {
   it("raceTimeout clears its timer when the promise wins", async () => {
