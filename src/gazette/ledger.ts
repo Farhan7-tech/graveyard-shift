@@ -4,7 +4,7 @@ import type { CertificateStatus, StateCertificate } from "./certificates.js";
 import { BASELINE_ITEM_KEY } from "../pipeline/baseline-step.js";
 import { workItemId } from "../store/ids.js";
 import { paragraph, table, type Block, type Cell, type Section } from "./doc.js";
-import { clip, duration, plural, quotientNumber, quotientUsd, stamp, usd } from "./format.js";
+import { clip, COST_LABEL, COST_QUALIFIER, duration, plural, quotientNumber, quotientUsd, stamp, usd } from "./format.js";
 import type { BuildContext } from "./front.js";
 import type { ItemTimeline } from "./run-log.js";
 import { certificateLink, replayCell } from "./themed.js";
@@ -69,7 +69,7 @@ export function ledgerSection(ctx: BuildContext): Section {
     {
       kind: "facts",
       items: [
-        { label: "Total charged", value: `${usd(cost.totalChargedUsd)} (known costs plus the full reservation of each call whose cost is unknown)` },
+        { label: COST_LABEL, value: `${usd(cost.totalChargedUsd)} ${COST_QUALIFIER}; known costs plus the full reservation of each call whose cost is unknown` },
         { label: "Writer, local estimate by Tirion", value: usd(cost.writerLocalEstimateUsd) },
         { label: "Triager and Auditor, reported by the provider", value: usd(cost.agentsProviderReportedUsd) },
         { label: "Calls with unknown cost", value: String(cost.unknownCostCalls) },

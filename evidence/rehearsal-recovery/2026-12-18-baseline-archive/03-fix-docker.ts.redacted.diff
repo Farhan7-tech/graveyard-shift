@@ -1,5 +1,11 @@
+# DERIVATIVE with 2 e-mail addresses redacted; label: evidence/rehearsal-recovery/2026-12-18-baseline-archive/03-fix-docker.ts.diff (git show of fix commit 3d949fd; committed at d71f954)
+# original sha256: e9b2e192764a59d8e20cd9896106793b55d749d53c221cb95c74079bd06d0918
+# derivedAt: 2026-12-19T06:03:02.250Z
+# tool: scripts/derive-public-evidence.ts
+# kind: redact-email
+# redactions: 2
 commit 3d949fda328f99ae4822491ec9d938eee60d8f39
-Author: Farhan <atreus396@gmail.com>
+Author: Farhan <<redacted-email>>
 Date:   Fri Dec 18 16:19:36 2026 +0530
 
     Give the baseline phase its own bounded archive limits
@@ -13,7 +19,7 @@ Date:   Fri Dec 18 16:19:36 2026 +0530
     Written by Tirion: sess_c73f52a2b83bec98. Coordinated and verified with
     Claude Code.
     
-    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+    Co-Authored-By: Claude Opus 5.5 <<redacted-email>>
 
 diff --git a/src/verify/docker.ts b/src/verify/docker.ts
 index e12667a..2ec5544 100644

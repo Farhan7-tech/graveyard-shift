@@ -166,6 +166,39 @@ describe("reconstructing the Gatekeeper summary", () => {
     expect(JSON.parse(readFileSync(join(stateDir, "gatekeeper", "summary.corrected.json"), "utf8"))).toEqual(JSON.parse(JSON.stringify(summary)));
   });
 
+  /** Records a SonarQube result in the external block of the Calc certificate, as the Gatekeeper does after a run. */
+  function recordExternal(pullRequest: number, head: string): void {
+    const file = join(stateDir, "certificates", "wi_accepted", "certificate.json");
+    const doc = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    doc["external"] = { state: "recorded", sonarProject: "calc", pullRequest, analysis: "2026-12-18T03:30:00+0000", head, status: "OK", checkedAt: "2026-12-18T03:31:00.000Z", url: "https://sonar.example/pr/9" };
+    writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+  }
+
+  it("takes the SonarQube link of a class without a class file from its current certificate's external block, and says so", () => {
+    officialState();
+    recordExternal(9, HC);
+    const summary = reconstruct();
+    const calc = summary.classes.find((c) => c.className === CALC);
+    expect(calc?.sonar).toEqual({ status: "OK", analysisDate: "2026-12-18T03:30:00+0000", url: "https://sonar.example/pr/9" });
+    expect(summary.sources).toHaveLength(1);
+    expect(summary.sources[0]).toContain(`${CALC}: the SonarQube url and analysis date are taken from the external block of certificate `);
+    expect(summary.sources[0]).toContain("certificates/wi_accepted/certificate.json");
+    // A recorded source is not an inference.
+    expect(summary.inferred.join("\n")).not.toContain("SonarQube");
+    // The class that has a class file keeps its own link and is not listed as a source.
+    expect(summary.classes.find((c) => c.className === NEW)?.sonar.url).toBeNull();
+  });
+
+  it("does not use an external block of another pull request or head", () => {
+    officialState();
+    recordExternal(7, HC);
+    expect(reconstruct().classes.find((c) => c.className === CALC)?.sonar).toEqual({ status: "OK", analysisDate: null, url: null });
+    recordExternal(9, H1);
+    const summary = reconstruct();
+    expect(summary.classes.find((c) => c.className === CALC)?.sonar.url).toBeNull();
+    expect(summary.sources).toEqual([]);
+  });
+
   it("refuses to overwrite summary.json or any other existing file, but may rewrite its own output", () => {
     officialState();
     const original = sha("gatekeeper/summary.json");

@@ -3,6 +3,7 @@
  * Every value that comes from data (model text, source text, names) is escaped.
  */
 import type { Block, Cell, GazetteDocument, Section, Span } from "./doc.js";
+import { createHash } from "node:crypto";
 import { spansOf } from "./doc.js";
 
 export function escapeHtml(text: string): string {
@@ -104,8 +105,15 @@ footer{margin-top:2rem;border-top:1px solid var(--line);padding-top:.6rem;color:
 @media print{:root{--bg:#fff;--paper:#fff;--ink:#000;--muted:#333;--line:#888;--head:#eee;--box:#fff;--link:#000}body{font-size:10.5pt}.page{max-width:none;padding:0}.scroll{overflow:visible}tr,.box{break-inside:avoid}h2,h3,h4,caption{break-after:avoid}a[href^="http"]::after{content:" <" attr(href) ">";font-size:.8em;overflow-wrap:anywhere}}
 `.trim();
 
+/** The CSP source expression for one inline stylesheet: the sha256 of its exact text content. */
+function styleHash(text: string): string {
+  return `sha256-${createHash("sha256").update(text, "utf8").digest("base64")}`;
+}
+
 /** The complete page. */
 export function renderHtml(doc: GazetteDocument): string {
+  // The exact text content of the single <style> element; the CSP hash covers precisely these characters.
+  const styleText = `\n${STYLE}\n`;
   const title = `The Graveyard Gazette: ${doc.campaign}`;
   return [
     "<!DOCTYPE html>",
@@ -113,10 +121,10 @@ export function renderHtml(doc: GazetteDocument): string {
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`,
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src '${styleHash(styleText)}'">`,
     '<meta name="color-scheme" content="light dark">',
     `<title>${escapeHtml(title)}</title>`,
-    `<style>\n${STYLE}\n</style>`,
+    `<style>${styleText}</style>`,
     "</head>",
     "<body>",
     '<div class="page">',

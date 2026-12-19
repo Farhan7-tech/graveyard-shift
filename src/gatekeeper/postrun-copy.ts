@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, lstatSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { compareCodeUnits } from "../compare.js";
 import { writeJsonAtomic } from "../fs/atomic.js";
 import { resolveInWorkspace } from "../fs/workspace.js";
 import { isRecord } from "../json.js";
@@ -128,7 +129,7 @@ export function copyFinishedState(input: PostRunCopyInput): PostRunCopyResult {
     sourceRunLogSha256: runLogSha256,
     sourceSummarySha256: summarySha256,
     files,
-    skippedTopLevelDirectories: skippedTopLevelDirectories.sort(),
+    skippedTopLevelDirectories: skippedTopLevelDirectories.sort(compareCodeUnits),
   };
   writeJsonAtomic(join(targetDir, POST_RUN_COPY_FILE), marker);
   return { sourceDir, targetDir, marker };

@@ -224,14 +224,16 @@ describe("the front page", () => {
     expect(box).toContain("Verified kills");
     expect(box).toContain("Crew duration");
     expect(box).toContain("Total elapsed");
-    expect(box).toContain("Total charged");
+    expect(box).toContain("Campaign ledger cost");
+    expect(box).toContain("Writer: Tirion local estimates; Triager and Auditor: provider-reported");
     expect(box).not.toContain("<table");
     expect(box).toContain('href="#action-list"');
     expect(html).toContain('<section id="action-list"');
-    for (const label of ["Verified kills", "Accepted changes", "Classes passing the gate", "Draft PRs opened", "Blocked classes", "Crew duration", "Total elapsed", "Total charged"]) {
+    for (const label of ["Verified kills", "Accepted changes", "Classes passing the gate", "Draft PRs opened", "Blocked classes", "Crew duration", "Total elapsed", "Campaign ledger cost"]) {
       expect(markdown).toContain(`- **${label}:**`);
     }
-    expect(markdown).toContain("- **Total charged:** $1.00");
+    expect(markdown).toContain("- **Campaign ledger cost:** $1.00 (Writer: Tirion local estimates; Triager and Auditor: provider-reported)");
+    expect(markdown).not.toContain("Total charged");
   });
 
   it("still shows a crash recovery and measures the crew run apart from the Gatekeeper phase", () => {

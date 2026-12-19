@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { compareCodeUnits } from "../../src/compare.js";
 import { CERTIFICATE_FILE, certificateIdOf } from "../../src/certificate/certificate.js";
 import { loadCertificate, verifyIntegrity } from "../../src/certificate/verify.js";
 import { resolveInWorkspace } from "../../src/fs/workspace.js";
@@ -44,7 +45,7 @@ function sha256File(path: string): string {
 }
 
 /** Every file below `dir`, as "/"-separated paths relative to it. Links and other special entries are refused. */
-function listFiles(dir: string, prefix = ""): string[] {
+export function listFiles(dir: string, prefix = ""): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(join(dir, prefix), { withFileTypes: true })) {
     const path = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
@@ -53,7 +54,7 @@ function listFiles(dir: string, prefix = ""): string[] {
     else if (info.isFile()) found.push(path);
     else throw new ExportError(`${path}: not a plain file or directory; links are never copied.`);
   }
-  return found.sort();
+  return found.sort(compareCodeUnits);
 }
 
 /** The directory below `<state>/certificates` whose certificate.json carries `certificateId`. */

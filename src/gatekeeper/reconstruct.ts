@@ -52,6 +52,8 @@ export interface DerivedGatekeeperSummary extends GatekeeperSummary {
   readonly discrepancies: readonly Discrepancy[];
   /** Values that no record states and that were worked out from other records, in words. */
   readonly inferred: readonly string[];
+  /** Values copied from another record (not worked out), each with the record it came from. */
+  readonly sources: readonly string[];
 }
 
 export interface ReconstructOptions {
@@ -239,6 +241,36 @@ function note(
   if (classFile !== undefined && JSON.stringify(classFile) !== JSON.stringify(log)) discrepancies.push({ className, field, classFile, log });
 }
 
+interface ExternalSonar {
+  readonly id: string;
+  readonly relPath: string;
+  readonly pullRequest: number;
+  readonly url: string;
+  readonly analysis: string | null;
+}
+
+/** The latest recorded external block, with a link, of a current certificate of the class whose head and pull request are the given ones. */
+function externalOf(
+  className: string,
+  certificates: readonly SummaryCertificate[],
+  stateCerts: ReturnType<typeof readStateCertificates>["certificates"],
+  head: string,
+  prNumber: number | undefined,
+): ExternalSonar | null {
+  if (prNumber === undefined) return null;
+  const current = new Set(certificates.filter((c) => c.current).map((c) => c.id));
+  let best: { found: ExternalSonar; checkedAt: string } | null = null;
+  for (const c of stateCerts) {
+    const ext = c.file.external;
+    if (!current.has(c.file.certificate_id) || c.file.body.cluster.className !== className) continue;
+    if (ext.state !== "recorded" || ext.pullRequest !== prNumber || ext.head !== head || ext.url === null) continue;
+    if (best === null || compareCodeUnits(ext.checkedAt, best.checkedAt) > 0) {
+      best = { found: { id: c.file.certificate_id, relPath: c.relPath, pullRequest: ext.pullRequest, url: ext.url, analysis: ext.analysis }, checkedAt: ext.checkedAt };
+    }
+  }
+  return best === null ? null : best.found;
+}
+
 function prUrlPrefix(classes: readonly GatekeeperSummaryClass[]): string | null {
   for (const c of classes) {
     const match = c.pr === null ? null : /^(.*\/pull\/)\d+$/.exec(c.pr.url);
@@ -288,6 +320,7 @@ export function reconstructGatekeeperSummary(options: ReconstructOptions): Deriv
   const stateCerts = readStateCertificates(stateDir).certificates;
   const discrepancies: Discrepancy[] = [];
   const inferred: string[] = [];
+  const sources: string[] = [];
 
   const entries = [...logClasses.values()]
     .sort((a, b) => compareCodeUnits(a.className, b.className))
@@ -308,16 +341,24 @@ export function reconstructGatekeeperSummary(options: ReconstructOptions): Deriv
       field("correctionRounds", file?.correctionRounds, rounds);
       const prNumber = log.prNumber ?? file?.pr?.number;
       const filePr = file?.pr !== undefined && file.pr !== null && file.pr.number === prNumber ? file.pr : null;
+      const certificates = certificatesOf(log.className, log, file, stateCerts, discrepancies);
+      // No class file (it was overwritten): the SonarQube link comes from the external block of a current certificate of this head and pull request.
+      const external = file === undefined ? externalOf(log.className, certificates, stateCerts, head, prNumber) : null;
+      if (external !== null) {
+        sources.push(`${log.className}: the SonarQube url and analysis date are taken from the external block of certificate ${external.id} (${external.relPath}/certificate.json), whose head and pull request #${external.pullRequest} match`);
+      }
+      const sonarUrl = external !== null ? external.url : sameAnalysis ? (file?.sonar.url ?? null) : null;
+      const sonarDate = external !== null ? external.analysis : sameAnalysis ? (file?.sonar.analysisDate ?? null) : null;
       return {
         class: log.simple ?? file?.class ?? simpleNameOf(log.className),
         className: log.className,
         branch: log.branch ?? file?.branch ?? "",
         head,
         pr: prNumber === undefined ? null : { number: prNumber, url: filePr?.url ?? "" },
-        sonar: { status: sonarStatus, analysisDate: sameAnalysis ? (file?.sonar.analysisDate ?? null) : null, url: sameAnalysis ? (file?.sonar.url ?? null) : null },
+        sonar: { status: sonarStatus, analysisDate: sonarDate, url: sonarUrl },
         correctionRounds: rounds,
         blocker: log.blocker !== undefined ? log.blocker : (file?.blocker ?? null),
-        certificates: certificatesOf(log.className, log, file, stateCerts, discrepancies),
+        certificates,
       };
     });
 
@@ -345,6 +386,7 @@ export function reconstructGatekeeperSummary(options: ReconstructOptions): Deriv
     note: DERIVED_NOTE,
     discrepancies,
     inferred,
+    sources,
     classes,
   };
   writeJsonAtomic(resolve(options.outPath), summary);

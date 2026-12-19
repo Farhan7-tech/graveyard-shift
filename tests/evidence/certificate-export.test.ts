@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCertificate, writeCertificate, type BuiltCertificate } from "../../src/certificate/certificate.js";
 import { loadCertificate, verifyIntegrity } from "../../src/certificate/verify.js";
 import { WorkspacePathError } from "../../src/fs/workspace.js";
-import { ExportError, exportCertificate } from "../../scripts/lib/certificate-export.js";
+import { ExportError, exportCertificate, listFiles } from "../../scripts/lib/certificate-export.js";
 import { makeTempDir, removeDir } from "../helpers/fixture.js";
 import { makeInput } from "../certificate/fixture.js";
 
@@ -57,6 +57,20 @@ describe("exportCertificate", () => {
     expect(doc.certificate_id).toBe(built.certificateId);
     expect(verifyIntegrity(result.destinationDir, doc).status).toBe("PASS");
     expect(treeSnapshot(source)).toEqual(before);
+  });
+
+  it("lists files in code-unit order, and exports a byte-identical tree on every run", () => {
+    const dir = join(root, "order");
+    mkdirSync(join(dir, "sub"), { recursive: true });
+    for (const name of ["a2", "a", "B", "a10", "sub/z", "sub/Y"]) writeFileSync(join(dir, ...name.split("/")), name);
+    // "B" (0x42) before "a" (0x61), "a10" before "a2", and "sub/Y" before "sub/z": code-unit order, not locale order.
+    expect(listFiles(dir)).toEqual(["B", "a", "a10", "a2", "sub/Y", "sub/z"]);
+
+    const built = buildCertificate(makeInput());
+    sourceCertificate(built);
+    const one = exportIt(built.certificateId, "certificates/camp-1/one");
+    const two = exportIt(built.certificateId, "certificates/camp-1/two");
+    expect(treeSnapshot(two.destinationDir)).toEqual(treeSnapshot(one.destinationDir));
   });
 
   it("refuses to overwrite and leaves the existing destination alone", () => {

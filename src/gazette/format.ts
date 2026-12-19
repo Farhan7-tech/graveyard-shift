@@ -1,6 +1,10 @@
 /** Small text formatters shared by the Gazette sections. */
 import type { Quotient } from "../pipeline/report.js";
 
+/** The label of the campaign's total cost, and what the total is made of. */
+export const COST_LABEL = "Campaign ledger cost";
+export const COST_QUALIFIER = "(Writer: Tirion local estimates; Triager and Auditor: provider-reported)";
+
 export function usd(value: number, digits = 4): string {
   return `$${value.toFixed(digits)}`;
 }

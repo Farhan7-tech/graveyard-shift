@@ -1,7 +1,7 @@
 /** Front-page sections: the review decision, the summary counts and the gate. */
 import type { GazetteData } from "./collect.js";
 import { code, joinCells, link, maybeLink, paragraph, strong, table, type Block, type Cell, type Section, type Span } from "./doc.js";
-import { duration, plural, stamp, usd } from "./format.js";
+import { COST_LABEL, COST_QUALIFIER, duration, plural, stamp, usd } from "./format.js";
 import { killFacts, type KillFacts } from "./current.js";
 import { classPasses, type GatekeeperClass, type GatekeeperEdition } from "./gatekeeper.js";
 import type { Lookup } from "./lookup.js";
@@ -230,7 +230,7 @@ export function atAGlanceSection(ctx: BuildContext): Section {
     fact("Blocked classes", gate.blocked),
     fact("Crew duration", `${crewText(data)} (the crew run itself)`),
     fact("Total elapsed", `${totalElapsedText(data)} (first to last record, Gatekeeper included)`),
-    fact("Total charged", usd(data.report.cost.totalChargedUsd, 2)),
+    fact(COST_LABEL, `${usd(data.report.cost.totalChargedUsd, 2)} ${COST_QUALIFIER}`),
   ];
   const blocks: Block[] = [{ kind: "list", items }];
   if (provenance !== null) blocks.push(paragraph(provenance));

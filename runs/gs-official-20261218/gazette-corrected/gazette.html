@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-YYgPjHr4efA/ECktxRIchgyDkyWgYDLFQCwy4m2lfN4='">
 <meta name="color-scheme" content="light dark">
 <title>The Graveyard Gazette: gs-official-20261218</title>
 <style>
@@ -59,7 +59,7 @@ footer{margin-top:2rem;border-top:1px solid var(--line);padding-top:.6rem;color:
 <li><strong>Blocked classes:</strong> 3</li>
 <li><strong>Crew duration:</strong> 7 h 05 min 38 s (the crew run itself)</li>
 <li><strong>Total elapsed:</strong> 8 h 07 min 30 s (first to last record, Gatekeeper included)</li>
-<li><strong>Total charged:</strong> $48.01</li>
+<li><strong>Campaign ledger cost:</strong> $48.01 (Writer: Tirion local estimates; Triager and Auditor: provider-reported)</li>
 </ul>
 <p>Classes passing, draft PRs, blocked classes and which certificates are current (so the certified and provisional kills) come from the corrected summary gatekeeper/summary.corrected.json. Everything else comes from the ledgers and the run log. The original edition is unchanged.</p>
 <p>1 certificate of 39 is published in full and can be replayed from this repository; the other 38 are listed by hash in the <a href="../certificates.manifest.json">manifest</a>.</p>
@@ -70,7 +70,7 @@ footer{margin-top:2rem;border-top:1px solid var(--line);padding-top:.6rem;color:
 <h2 id="review-decision-title">Review decision</h2>
 <aside class="box" aria-label="CORRECTED EDITION">
 <h3>CORRECTED EDITION</h3>
-<p>The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-18T22:41:08Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition&#39;s file, gatekeeper/summary.json, is unchanged.</p>
+<p>The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-19T06:03:56Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition&#39;s file, gatekeeper/summary.json, is unchanged.</p>
 <p>CORRECTED DERIVATIVE: rebuilt from run.jsonl, the class state files and the certificate files after the campaign. The original gatekeeper/summary.json is preserved unchanged; where a class file and the log disagree, the log&#39;s latest decision is used and listed in discrepancies.</p>
 </aside>
 <p><strong>Human review needed: 21 actions.</strong></p>
@@ -127,13 +127,13 @@ footer{margin-top:2rem;border-top:1px solid var(--line);padding-top:.6rem;color:
 </section>
 <section id="gate" aria-labelledby="gate-title">
 <h2 id="gate-title">Gate and pull requests</h2>
-<p><strong>CORRECTED EDITION. </strong>The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-18T22:41:08Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition&#39;s file, gatekeeper/summary.json, is unchanged.</p>
-<p>16 of 19 classes pass the SonarQube gate; 3 blockers. Summary generated 2026-12-18T22:41:08Z.</p>
+<p><strong>CORRECTED EDITION. </strong>The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-19T06:03:56Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition&#39;s file, gatekeeper/summary.json, is unchanged.</p>
+<p>16 of 19 classes pass the SonarQube gate; 3 blockers. Summary generated 2026-12-19T06:03:56Z.</p>
 <div class="scroll"><table>
 <caption>Gatekeeper result per class</caption>
 <thead><tr><th scope="col">Class</th><th scope="col">Branch</th><th scope="col">Head</th><th scope="col">Pull request</th><th scope="col">SonarQube</th><th scope="col">Correction rounds</th><th scope="col">Blocker</th><th scope="col">Certificates</th></tr></thead>
 <tbody>
-<tr><td>org.apache.commons.validator.CreditCardValidator</td><td>graveyard/gs-official-20261218/CreditCardValidator-2eccebaa</td><td><code>85ca1f4a69</code></td><td><a href="https://github.com/Farhan7-tech/commons-validator/pull/2">#2</a></td><td>OK</td><td>0</td><td>none</td><td><code>0b8619d5f63c</code>, final</td></tr>
+<tr><td>org.apache.commons.validator.CreditCardValidator</td><td>graveyard/gs-official-20261218/CreditCardValidator-2eccebaa</td><td><code>85ca1f4a69</code></td><td><a href="https://github.com/Farhan7-tech/commons-validator/pull/2">#2</a></td><td><a href="https://sonarcloud.io/dashboard?id=Farhan7-tech_commons-validator&amp;pullRequest=2">OK</a> (2026-12-18T19:17:02+0000)</td><td>0</td><td>none</td><td><code>0b8619d5f63c</code>, final</td></tr>
 <tr><td>org.apache.commons.validator.GenericTypeValidator</td><td>graveyard/gs-official-20261218/GenericTypeValidator-df88b092</td><td><code>5bdb36ea9f</code></td><td>none</td><td>PENDING</td><td>0</td><td>the certificate of wi_8fd6ccb933f0497b cannot be reissued at the head: no verification outcome for mutation 4dfbca673e; verification outcomes do not match the cluster&#39;s mutations</td><td><code>7cbeda444d7f</code>, provisional; <code>a68c9967a546</code>, provisional</td></tr>
 <tr><td>org.apache.commons.validator.GenericValidator</td><td>graveyard/gs-official-20261218/GenericValidator-ac184ed2</td><td><code>0ff4b3f54f</code></td><td><a href="https://github.com/Farhan7-tech/commons-validator/pull/3">#3</a></td><td><a href="https://sonarcloud.io/dashboard?id=Farhan7-tech_commons-validator&amp;pullRequest=3">OK</a> (2026-12-18T19:23:49+0000)</td><td>0</td><td>none</td><td><code>c9b5dfd70c9b</code>, provisional, superseded by 2fbf7a460c2e; <code>d6d03fc844b1</code>, provisional, superseded by 9aa1562df3d6; <code>f1003192a13e</code>, provisional, superseded by 44356518749d; <code>fa8a6ee61cee</code>, final; <code>fc55a4daa868</code>, provisional, superseded by 69a572676eb5; <code>2fbf7a460c2e</code>, final, supersedes c9b5dfd70c9b; <code>44356518749d</code>, final, supersedes f1003192a13e; <code>69a572676eb5</code>, final, supersedes fc55a4daa868; <code>9aa1562df3d6</code>, final, supersedes d6d03fc844b1</td></tr>
 <tr><td>org.apache.commons.validator.ValidatorResources</td><td>graveyard/gs-official-20261218/ValidatorResources-ef699ae9</td><td><code>25a2419dcc</code></td><td>none</td><td>PENDING</td><td>0</td><td>the certificate of wi_90fafefe4dfc5c51 cannot be reissued at the head: no verification outcome for mutation 64fd91041d; verification outcomes do not match the cluster&#39;s mutations</td><td><code>5c63bb9aaaa4</code>, provisional; <code>dd8fd69e3b31</code>, provisional; <code>eef2ca136cef</code>, provisional</td></tr>
@@ -183,6 +183,7 @@ footer{margin-top:2rem;border-top:1px solid var(--line);padding-top:.6rem;color:
 </table></div>
 <h4>The class before and after</h4>
 <p>13 mutations of the class are in the certificate&#39;s archived baseline; the &quot;after&quot; column is each one&#39;s status in the archived verification PIT report.</p>
+<p>Mutation score of the class (killed / total): before 5 / 13 (38.46%), after 12 / 13 (92.31%).</p>
 <div class="scroll"><table>
 <caption>Mutation statuses of the class, before and after</caption>
 <thead><tr><th scope="col">Status</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
@@ -606,7 +607,7 @@ footer{margin-top:2rem;border-top:1px solid var(--line);padding-top:.6rem;color:
 <dt>Remaining</dt><dd>$3.4939</dd>
 </dl>
 <dl>
-<dt>Total charged</dt><dd>$48.0061 (known costs plus the full reservation of each call whose cost is unknown)</dd>
+<dt>Campaign ledger cost</dt><dd>$48.0061 (Writer: Tirion local estimates; Triager and Auditor: provider-reported); known costs plus the full reservation of each call whose cost is unknown</dd>
 <dt>Writer, local estimate by Tirion</dt><dd>$23.9666</dd>
 <dt>Triager and Auditor, reported by the provider</dt><dd>$24.0394</dd>
 <dt>Calls with unknown cost</dt><dd>0</dd>
@@ -1113,7 +1114,7 @@ footer{margin-top:2rem;border-top:1px solid var(--line);padding-top:.6rem;color:
 </ul>
 </section>
 </main>
-<footer>Generated 2026-12-19T00:18:29.193Z from the campaign's ledgers and logs. This file is rewritten from scratch on every run.</footer>
+<footer>Generated 2026-12-19T06:04:15.282Z from the campaign's ledgers and logs. This file is rewritten from scratch on every run.</footer>
 </div>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { LogRecord } from "../../src/log/jsonl.js";
 import { code, link, paragraph, table, type GazetteDocument } from "../../src/gazette/doc.js";
@@ -97,6 +98,17 @@ describe("renderers", () => {
     expect(html).toContain("c&lt;1&gt;");
     expect(html).toContain('<a href="https://example.org/a(b)">go</a>');
     expect(html).not.toContain("data:text/html");
+  });
+
+  it("allows its one stylesheet by sha256 hash, with no 'unsafe-inline' and no inline style attribute", () => {
+    const html = renderHtml(doc);
+    const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+    expect(styles).toHaveLength(1);
+    const hash = createHash("sha256").update(styles[0]?.[1] ?? "", "utf8").digest("base64");
+    const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(html)?.[1];
+    expect(csp).toBe(`default-src 'none'; style-src 'sha256-${hash}'`);
+    expect(html).not.toContain("unsafe-inline");
+    expect(html).not.toMatch(/\sstyle=/);
   });
 
   it("escapes Markdown and keeps pipes inside table cells", () => {

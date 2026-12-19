@@ -89,6 +89,7 @@ describe("the Gazette from a populated state", () => {
     expect(markdown).toContain("| KILLED | 0 | 1 |");
     expect(markdown).toContain("| SURVIVED | 1 | 0 |");
     expect(markdown).toContain("| NO\\_COVERAGE | 1 | 1 |");
+    expect(markdown).toContain("Mutation score of the class (killed / total): before 0 / 2 (0.00%), after 1 / 2 (50.00%).");
     expect(markdown).toContain("Overall SUPPORTED, judged by auditor-model-x");
     expect(markdown).toContain("`npx tsx scripts/verify-certificate.ts state/certificates/wi_accepted`");
   });
@@ -112,6 +113,7 @@ describe("the Gazette from a populated state", () => {
   it("separates the Writer's local estimate from the provider-reported cost", () => {
     fullState();
     const { markdown } = render();
+    expect(markdown).toContain("**Campaign ledger cost:** $1.0000 (Writer: Tirion local estimates; Triager and Auditor: provider-reported)");
     expect(markdown).toContain("**Writer, local estimate by Tirion:** $0.2500");
     expect(markdown).toContain("**Triager and Auditor, reported by the provider:** $0.0000");
     expect(markdown).toContain("**Calls with unknown cost:** 1");

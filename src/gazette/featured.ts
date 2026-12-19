@@ -10,12 +10,19 @@ function mutationRow(m: CertificateMutation): Cell[] {
   return [String(m.line), lastSegment(m.mutator), clip(m.description, 160), m.before, m.after];
 }
 
+/** killed / total as a percentage with two decimals; "n/a" when the class has no mutation to count. */
+function scoreText(killed: number, total: number): string {
+  return total === 0 ? `${killed} / ${total} (n/a)` : `${killed} / ${total} (${((killed / total) * 100).toFixed(2)}%)`;
+}
+
 function statusBlocks(featured: FeaturedCase): Block[] {
   const s = featured.statuses;
   if (!s.ok) return [paragraph(`Statuses of the class could not be compared: ${s.problem}.`)];
   const rows = s.rows.map((r) => [r.status, String(r.before), String(r.after)] as Cell[]);
+  const killed = s.rows.find((r) => r.status === "KILLED");
   return [
     paragraph(`${s.mutationsCompared} mutations of the class are in the certificate's archived baseline; the "after" column is each one's status in the archived verification PIT report.`),
+    paragraph(`Mutation score of the class (killed / total): before ${scoreText(killed?.before ?? 0, s.mutationsCompared)}, after ${scoreText(killed?.after ?? 0, s.mutationsCompared)}.`),
     table("Mutation statuses of the class, before and after", ["Status", "Before", "After"], rows),
   ];
 }

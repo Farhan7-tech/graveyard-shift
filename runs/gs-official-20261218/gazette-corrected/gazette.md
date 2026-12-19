@@ -13,7 +13,7 @@ Campaign `gs-official-20261218` · 2026-12-18 (UTC) · printed 2026-12-19
 - **Blocked classes:** 3
 - **Crew duration:** 7 h 05 min 38 s (the crew run itself)
 - **Total elapsed:** 8 h 07 min 30 s (first to last record, Gatekeeper included)
-- **Total charged:** $48.01
+- **Campaign ledger cost:** $48.01 (Writer: Tirion local estimates; Triager and Auditor: provider-reported)
 
 Classes passing, draft PRs, blocked classes and which certificates are current (so the certified and provisional kills) come from the corrected summary gatekeeper/summary.corrected.json. Everything else comes from the ledgers and the run log. The original edition is unchanged.
 
@@ -25,7 +25,7 @@ Classes passing, draft PRs, blocked classes and which certificates are current (
 
 ### CORRECTED EDITION
 
-The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-18T22:41:08Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition's file, gatekeeper/summary.json, is unchanged.
+The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-19T06:03:56Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition's file, gatekeeper/summary.json, is unchanged.
 
 CORRECTED DERIVATIVE: rebuilt from run.jsonl, the class state files and the certificate files after the campaign. The original gatekeeper/summary.json is preserved unchanged; where a class file and the log disagree, the log's latest decision is used and listed in discrepancies.
 
@@ -81,15 +81,15 @@ Elapsed time runs from the first to the last record of run.jsonl. The log cannot
 
 ## Gate and pull requests
 
-**CORRECTED EDITION. **The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-18T22:41:08Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition's file, gatekeeper/summary.json, is unchanged.
+**CORRECTED EDITION. **The Gatekeeper result in this Gazette comes from a corrected summary (gatekeeper/summary.corrected.json) derived on 2026-12-19T06:03:56Z from the preserved original records (run.jsonl, gatekeeper/summary.json). The original edition's file, gatekeeper/summary.json, is unchanged.
 
-16 of 19 classes pass the SonarQube gate; 3 blockers. Summary generated 2026-12-18T22:41:08Z.
+16 of 19 classes pass the SonarQube gate; 3 blockers. Summary generated 2026-12-19T06:03:56Z.
 
 **Gatekeeper result per class**
 
 | Class | Branch | Head | Pull request | SonarQube | Correction rounds | Blocker | Certificates |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| org.apache.commons.validator.CreditCardValidator | graveyard/gs-official-20261218/CreditCardValidator-2eccebaa | `85ca1f4a69` | [#2](https://github.com/Farhan7-tech/commons-validator/pull/2) | OK | 0 | none | `0b8619d5f63c`, final |
+| org.apache.commons.validator.CreditCardValidator | graveyard/gs-official-20261218/CreditCardValidator-2eccebaa | `85ca1f4a69` | [#2](https://github.com/Farhan7-tech/commons-validator/pull/2) | [OK](https://sonarcloud.io/dashboard?id=Farhan7-tech_commons-validator&pullRequest=2) (2026-12-18T19:17:02+0000) | 0 | none | `0b8619d5f63c`, final |
 | org.apache.commons.validator.GenericTypeValidator | graveyard/gs-official-20261218/GenericTypeValidator-df88b092 | `5bdb36ea9f` | none | PENDING | 0 | the certificate of wi\_8fd6ccb933f0497b cannot be reissued at the head: no verification outcome for mutation 4dfbca673e; verification outcomes do not match the cluster's mutations | `7cbeda444d7f`, provisional; `a68c9967a546`, provisional |
 | org.apache.commons.validator.GenericValidator | graveyard/gs-official-20261218/GenericValidator-ac184ed2 | `0ff4b3f54f` | [#3](https://github.com/Farhan7-tech/commons-validator/pull/3) | [OK](https://sonarcloud.io/dashboard?id=Farhan7-tech_commons-validator&pullRequest=3) (2026-12-18T19:23:49+0000) | 0 | none | `c9b5dfd70c9b`, provisional, superseded by 2fbf7a460c2e; `d6d03fc844b1`, provisional, superseded by 9aa1562df3d6; `f1003192a13e`, provisional, superseded by 44356518749d; `fa8a6ee61cee`, final; `fc55a4daa868`, provisional, superseded by 69a572676eb5; `2fbf7a460c2e`, final, supersedes c9b5dfd70c9b; `44356518749d`, final, supersedes f1003192a13e; `69a572676eb5`, final, supersedes fc55a4daa868; `9aa1562df3d6`, final, supersedes d6d03fc844b1 |
 | org.apache.commons.validator.ValidatorResources | graveyard/gs-official-20261218/ValidatorResources-ef699ae9 | `25a2419dcc` | none | PENDING | 0 | the certificate of wi\_90fafefe4dfc5c51 cannot be reissued at the head: no verification outcome for mutation 64fd91041d; verification outcomes do not match the cluster's mutations | `5c63bb9aaaa4`, provisional; `dd8fd69e3b31`, provisional; `eef2ca136cef`, provisional |
@@ -139,6 +139,8 @@ Class org.apache.commons.validator.routines.ISINValidator, method checkCode. Cer
 #### The class before and after
 
 13 mutations of the class are in the certificate's archived baseline; the "after" column is each one's status in the archived verification PIT report.
+
+Mutation score of the class (killed / total): before 5 / 13 (38.46%), after 12 / 13 (92.31%).
 
 **Mutation statuses of the class, before and after**
 
@@ -555,7 +557,7 @@ Run log: 19170 records; no torn last line; 0 corrupt lines. A planned phase tran
 - **Spent:** $48.0061
 - **Remaining:** $3.4939
 
-- **Total charged:** $48.0061 (known costs plus the full reservation of each call whose cost is unknown)
+- **Campaign ledger cost:** $48.0061 (Writer: Tirion local estimates; Triager and Auditor: provider-reported); known costs plus the full reservation of each call whose cost is unknown
 - **Writer, local estimate by Tirion:** $23.9666
 - **Triager and Auditor, reported by the provider:** $24.0394
 - **Calls with unknown cost:** 0
@@ -1056,4 +1058,4 @@ Generated from the outcomes ledger, the cost ledger, run.jsonl, crew-config.json
 - cost per attempted cluster, per accepted cluster and per verified mutation: total charged cost of the campaign (known costs plus the full reservation of each unknown call) divided by the count
 - undefined: the divisor is zero
 
-*Generated 2026-12-19T00:18:29.193Z from the campaign's ledgers and logs. This file is rewritten from scratch on every run.*
+*Generated 2026-12-19T06:04:15.282Z from the campaign's ledgers and logs. This file is rewritten from scratch on every run.*

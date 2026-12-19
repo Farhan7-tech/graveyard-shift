@@ -179,6 +179,21 @@ describe("postrun-copy", () => {
     expect(() => copyFinishedState({ workRoot: root, from: "nope", to: "other" })).toThrow(GatekeeperError);
     expect(treeHash(h.stateDir)).toBe(before);
   });
+
+  it("lists skipped directories in code-unit order and writes a byte-identical copy and marker on every run", async () => {
+    await crew();
+    await runGatekeeper(options());
+    for (const name of ["verify-a2", "verify-a", "verify-B", "verify-a10"]) mkdirSync(join(h.stateDir, name), { recursive: true });
+
+    const first = copyFinishedState({ workRoot: root, from: "state", to: COPY, now: clock.now });
+    const second = copyFinishedState({ workRoot: root, from: "state", to: `${COPY}-again`, now: clock.now });
+
+    // "B" (0x42) sorts before "a" (0x61), and "a10" before "a2": code-unit order, not locale order.
+    expect(first.marker.skippedTopLevelDirectories).toEqual(["verify-B", "verify-a", "verify-a10", "verify-a2"]);
+    expect(second.marker).toEqual(first.marker);
+    expect(treeHash(join(root, `${COPY}-again`))).toBe(treeHash(copyDir()));
+    expect(readFileSync(join(root, `${COPY}-again`, POST_RUN_COPY_FILE))).toEqual(readFileSync(join(copyDir(), POST_RUN_COPY_FILE)));
+  });
 });
 
 describe("--revalidate-class refusals", () => {
