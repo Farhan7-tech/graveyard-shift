@@ -14,7 +14,7 @@ Graveyard Shift is a crew that improves Java tests overnight, on a fork of Apach
 | Tirion Writer | Writes the test through the Tirion CLI (`src/writer/tirion-writer.ts`) | implemented |
 | Docker Verifier | Runs the new test, the suite and PIT in a locked-down container (`src/verify/`) | implemented |
 | Independent Auditor | A different model checks each assertion against quoted sources (`src/agents/auditor.ts`) | implemented |
-| Gatekeeper | Draft PRs on our fork and SonarQube results | not in this checkout; the Gazette reads its summary (`gatekeeper/summary.json`) when it exists and otherwise says "not run" |
+| Gatekeeper | Draft PRs on our fork only, SonarQube checked at the exact head, one correction round, certificates reissued as final (`src/gatekeeper/`, `scripts/gatekeeper.ts`) | implemented: publication is retryable, per-class files use full class names as keys, and the guarded `--revalidate-class` re-verifies a blocked class without publishing; the Gazette reads its summary (`gatekeeper/summary.json`) and otherwise says "not run" |
 | Certifier | Builds and replays Proof-of-Kill certificates (`src/certificate/`) | implemented |
 | Gazette | Morning report as one HTML page plus Markdown (`src/gazette/`, `scripts/gazette.ts`) | implemented |
 
@@ -22,7 +22,33 @@ Around the pipeline: a durable coordinator (SQLite ledger, JSONL run log, lease,
 
 ## Results
 
-Measured results are not restated here, so they cannot go stale. See `EXPERIMENTS.md` and the files under `evidence/` (`evidence/benchmarks/`, `evidence/pit/`, `evidence/recovery/`, `evidence/tirion-sessions.jsonl`, `evidence/verifier-image.json`). Run logs of campaigns are kept with their state folders; the Gazette summarises one campaign from its own ledgers.
+Smaller measurements are not restated here, so they cannot go stale. See `EXPERIMENTS.md` and the files under `evidence/` (`evidence/benchmarks/`, `evidence/pit/`, `evidence/recovery/`, `evidence/tirion-sessions.jsonl`, `evidence/verifier-image.json`). Run logs of campaigns are kept with their state folders; the Gazette summarises one campaign from its own ledgers.
+
+### Official campaign
+
+Campaign `gs-official-20261218` ran on 2026-12-18 against our fork `Farhan7-tech/commons-validator` (base commit `75d197070fe8e640b02518065ca4d2ee997df575`). Measured results:
+
+- **Time:** the crew ran 7 h 05 min 38 s. With the Gatekeeper phase the whole campaign took 8 h 07 min 30 s. The crew stopped because the remaining budget could not cover one more item plus the finishing reserve.
+- **Kills:** 72 distinct mutations newly killed by accepted tests: 57 are covered by final certificates and 15 only by provisional ones.
+- **Changes:** 31 accepted changes in 19 test files.
+- **Draft PRs:** 16 tests-only draft PRs on our fork (#2 to #17). All 16 have SonarQube gate OK at their exact heads. No PR was opened against upstream Apache.
+- **Blocked classes:** 3 classes were blocked at the Gatekeeper's certificate reissue: `GenericTypeValidator`, `ValidatorResources` and `routines.DomainValidator`. The recheck verified only killed mutations, so an unchanged survivor of an item's original cluster had no outcome, and the certificate check refused. This is fixed in the code after the campaign. Their 15 kills stay provisional.
+- **Cost:** $48.01 charged of a $51.50 limit (campaign ledger; Writer amounts are Tirion's local estimates, the others are provider-reported).
+- **Replay:** 23 of 23 final certificates were replayed independently after the campaign: INTEGRITY, REPRODUCED and EXTERNAL all PASS.
+
+Details, the original and the corrected results, the per-certificate table and the limits of these claims are in `docs/official-campaign.md`. The campaign's sanitized run log, the certificate manifest and the corrected Gazette are in `runs/gs-official-20261218/`.
+
+### Commit dates
+
+Generated commits carry the base commit's date (2026-12-16) by design, so that identical content gives an identical SHA (crash recovery and replay). They were created on 2026-12-18. The real times are in the run log, the PR creation records and the SonarQube analyses. Do not use a generated commit's date as proof of when it was made.
+
+### Separate exercises
+
+Three things are not part of the official campaign and are kept apart in the evidence: the autonomous recovery drill (`evidence/recovery/`), the developer-assisted recoveries during the rehearsal (`evidence/rehearsal-recovery/`), and the post-run revalidation of the three blocked classes (provisional; nothing was published).
+
+### Human non-intervention
+
+[Owner to confirm]
 
 ## Requirements
 
@@ -73,16 +99,24 @@ Each writes `evidence/recovery/<UTC timestamp>.json` and exits non-zero if a che
 
 The foundation CLI runs a plain item file through the durable coordinator without the crew (`npm run cli -- run --campaign <id> --items <name.json> --state <name>`, `npm run cli -- status --state <name>`).
 
-## Verify the example certificate
+## Verify a certificate
 
-`certificates/` holds one Proof-of-Kill certificate. From a fresh clone:
+The official example is the certificate for `routines.ISINValidator#checkCode` (fork PR #8; 3 claimed and 4 additional kills). From a fresh clone:
 
 ```
 npm install
-npx tsx scripts/verify-certificate.ts wi_fa0fea1429ca1d78 --integrity-only
+npx tsx scripts/verify-certificate.ts official-20261218/wi_8a63dc648dc3f429 --expect-id b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4
 ```
 
-This prints INTEGRITY (hashes and archived evidence). Without `--integrity-only` it also prints REPRODUCED (rebuild and rerun in Docker, needs the verifier image) and EXTERNAL (the recorded SonarQube result), each separately; a hash match alone never counts as reproduced. See `certificates/README.md`, including why it says PROVISIONAL.
+Prerequisites: Node.js, npm and Docker. No credentials and no model are needed. The verifier image is built once from the archived Dockerfile; that needs the network, and that path was not timed. For reference, building the campaign's verifier image took 111 s on a 4 vCPU host. The replay itself takes about 1 to 2 minutes (67 s measured from a fresh public clone, with the image already present).
+
+The command prints INTEGRITY (hashes and archived evidence), REPRODUCED (rebuild and rerun in Docker) and EXTERNAL (the SonarQube result recorded at publication), each separately; a hash match alone never counts as reproduced. `--expect-id` fails the check if the certificate has another id. The measured result from the fresh clone was PASS for all three. See `certificates/README.md`.
+
+Historical: the Day 2 example is `certificates/wi_fa0fea1429ca1d78` (campaign `day2-isin`). It is PROVISIONAL (no SonarQube result for its final commit):
+
+```
+npx tsx scripts/verify-certificate.ts wi_fa0fea1429ca1d78 --integrity-only
+```
 
 ## Security boundaries
 
@@ -96,7 +130,10 @@ This prints INTEGRITY (hashes and archived evidence). Without `--integrity-only`
 - `evidence/tirion-sessions.jsonl`: Tirion development sessions
 - `evidence/recovery/`: recovery drill results
 - `evidence/benchmarks/`, `evidence/pit/`: measurements
-- `certificates/`: the example certificate
+- `runs/gs-official-20261218/`: the official campaign's sanitized run log, certificate manifest and corrected Gazette
+- `evidence/rehearsal-recovery/`: developer-assisted rehearsal recoveries (separate from the official campaign)
+- `certificates/`: the official example certificate and the historical Day 2 certificate
+- `docs/official-campaign.md`, `docs/demo-shot-list.md`
 - `CHECKLIST.md`, `DECISIONS.md`, `EXPERIMENTS.md`, `BLOCKERS.md`
 
 ## AI tools disclosure
@@ -104,6 +141,7 @@ This prints INTEGRITY (hashes and archived evidence). Without `--integrity-only`
 - **Tirion** wrote the code, tests, configuration, scripts and documentation of this repository; its sessions are recorded in `evidence/tirion-sessions.jsonl`. Tirion is also the Writer agent at run time.
 - **Omega** (`@future-agi` packages) is the agent runtime: the crew's agents and durable workflow run on it.
 - **Claude Code** coordinated the work: architecture, planning, delegating to Tirion, review, independent verification and infrastructure operations.
+- **Codex** (OpenAI) acted as a read-only independent supervisor and auditor during and after the official campaign. It changed no code, state or services.
 - The **Triager** and the **Auditor** use Claude models, and the Auditor must be a different model from the Writer. The Auditor's judgement is a model's opinion and is labelled so in every certificate.
 
 ## Credits

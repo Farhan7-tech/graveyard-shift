@@ -77,6 +77,7 @@ describe("renderers", () => {
   const doc: GazetteDocument = {
     campaign: "c<1>",
     dateUtc: "2026-05-01",
+    printedUtc: "2026-05-03",
     generatedAt: "2026-05-01T00:00:00.000Z",
     sections: [
       {

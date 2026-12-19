@@ -30,3 +30,15 @@
 - **Writer feedback (Day 2):** when the suite or compile phase fails, the feedback holds the Maven [ERROR] lines that name the candidate test class (the tail of the log if none), at most 20 lines and 4000 characters; each round after the first receives all earlier rejection reasons, labelled with round and stage.
 - **Fork new code definition (2026-12-18):** the SonarQube project of the target fork uses "Previous version" as its new code definition, because the fork's master does not change and the crew's commits stay local. Consequence: there is no new code, so the fork's quality gate status is NONE (no gate is computed). This is not a pass.
 - **Coverage caveat:** Automatic Analysis cannot import coverage, so a green gate does not prove coverage. Migrate later to GitHub Actions with LCOV.
+
+## Post-campaign decisions (2026-12-18 and 2026-12-19)
+- **Report corrections as a derivative, not an edit:** the original Gazette and Gatekeeper summary of `gs-official-20261218` are preserved. The corrected summary is derived by `scripts/reconstruct-gatekeeper-summary.ts` and the corrected Gazette is a separately labelled edition (`gazette --gatekeeper-summary`). Reason: the original listed 18 of 19 classes because two classes share the simple name `CreditCardValidator`.
+- **Full class names as Gatekeeper per-class keys** (commit `8106ddf`). Reason: the simple-name collision.
+- **The Gatekeeper's recheck keeps head outcomes of every original cluster member** (commit `c1a6eba`). Reason: the three blocked classes failed closed because an unchanged survivor had no outcome.
+- **Post-run revalidation stays separate and provisional:** `gatekeeper --revalidate-class` runs only in a marked isolated copy (`scripts/postrun-copy.ts`), with no key, no token and no publication. Its 5 reissued certificates are not part of the official campaign.
+- **Publication of the three revalidated classes is not done.** It needs an owner decision and a SonarQube OK at the exact heads.
+- **Generated commit dates stay deterministic** (the base commit's date, 2026-12-16). Real times are in the run log, PR records and SonarQube. Documented in the README.
+- **Official example certificate:** `certificates/official-20261218/wi_8a63dc648dc3f429` (ISINValidator#checkCode, fork PR #8) is the public example; the Day 2 example stays as historical. The other 38 certificate directories stay private, identified by `runs/gs-official-20261218/certificates.manifest.json`.
+- **Gazette header date (2026-12-19):** the header shows the campaign's own UTC date (the run log's first record) with "printed <generation date>" beside it. It falls back to the generation date only when there is no run log. Reason: re-rendering on 2026-12-19 showed the generation date as the campaign date.
+- **Tools disclosure:** Codex (OpenAI) acted as a read-only independent supervisor. It changed no code, state or services.
+- **Human non-intervention statement:** not written by us. It is marked [Owner to confirm].

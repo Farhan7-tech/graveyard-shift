@@ -122,7 +122,7 @@ export function renderHtml(doc: GazetteDocument): string {
     '<div class="page">',
     '<header class="masthead">',
     "<h1>THE GRAVEYARD GAZETTE</h1>",
-    `<p>Campaign <code>${escapeHtml(doc.campaign)}</code> · ${escapeHtml(doc.dateUtc)} (UTC)</p>`,
+    `<p>Campaign <code>${escapeHtml(doc.campaign)}</code> · ${escapeHtml(doc.dateUtc)} (UTC) · printed ${escapeHtml(doc.printedUtc)}</p>`,
     "</header>",
     "<main>",
     doc.sections.map(sectionHtml).join("\n"),

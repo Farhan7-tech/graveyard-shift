@@ -33,8 +33,10 @@ export interface Section {
 
 export interface GazetteDocument {
   readonly campaign: string;
-  /** UTC date, YYYY-MM-DD. */
+  /** The campaign's own UTC date, YYYY-MM-DD: the date of the run log's first record, or the generation date when there is no run log. */
   readonly dateUtc: string;
+  /** The UTC date the page was generated, YYYY-MM-DD. */
+  readonly printedUtc: string;
   readonly generatedAt: string;
   readonly sections: readonly Section[];
 }

@@ -131,3 +131,21 @@
 - **Question:** How big is the whole library as work?
 - **Result:** PIT on the whole library (DEFAULTS): 2204 mutations, 1592 KILLED, 305 SURVIVED, 299 NO_COVERAGE, 8 TIMED_OUT, 6 min 23 s; 231 open class#method groups (145 with a SURVIVED mutation).
 - **Conclusion:** At 138.2 s per cluster this is about 8.9 hours of work, more than the six-hour window; six hours at that rate is about 155 clusters and about $44 at $0.286 per cluster. These are projections from 10 clusters of one package, not measurements of a six-hour run.
+
+## 2026-12-18: Official campaign gs-official-20261218
+- **Question:** What does the whole crew deliver on the whole library with a $51.50 limit?
+- **Method:** `crew run` then the Gatekeeper (a planned second coordinator run) on the fork `Farhan7-tech/commons-validator`, base `75d197070fe8e640b02518065ca4d2ee997df575`, crew revision `79e0383`. Started 12:09:18 UTC; the crew finished at 19:14:56 because the remaining budget ($3.6538) could not cover one item at worst case ($2.75) plus the reserve ($1.00); the Gatekeeper ran 19:15:03 to 20:16:48; the Gazette was written 20:16:55.
+- **Result (measured):** crew 7 h 05 min 38 s; total 8 h 07 min 30 s; 0 crash recoveries, 0 manual restarts, 1 planned phase transition. 299 planned clusters; 207 dispositions (31 accepted, 86 rejected, 39 deferred, 33 held uncertain, 11 held unsupported, 6 already killed, 1 suspected bug); 7 items failed on class names with `$`; 85 still queued. 72 distinct kills = 57 in 23 final certificates + 15 in 8 provisional ones. 31 changes in 19 files. 16 tests-only draft PRs (#2 to #17), SonarQube OK at each exact head. 3 classes blocked at the certificate reissue (`GenericTypeValidator` 2 kills, `ValidatorResources` 8, `routines.DomainValidator` 5). Ledger $48.0060718 of $51.50 (Triager $12.273448 and Auditor $11.7659998 provider-reported; Writer $23.966624 Tirion local estimate), 629 calls, 0 unknown, 0 overshoot. Unit costs: $0.67 per verified mutation, $1.55 per accepted change, $0.84 per externally certified kill, $3.00 per draft PR.
+- **Conclusion:** A campaign of more than six hours ran without a crash. Not all of the library was covered. The result is what the ledger and the replays show; see `docs/official-campaign.md`.
+## 2026-12-18: Replay of the final certificates
+- **Question:** Do the final certificates reproduce independently, with no model?
+- **Method:** `scripts/verify-certificate.ts <dir> --expect-id <full id>` for each id. 22 in one batch (20:21:29Z to 20:59:31Z) and the 23rd (PR #2) separately (21:00:09Z to 21:01:16Z) from a byte-identical copy.
+- **Result (measured):** 23 of 23: INTEGRITY PASS, REPRODUCED PASS, EXTERNAL PASS. All 39 certificate directories passed `--integrity-only`. A fresh public clone replayed the ISIN example in 67 s. A copy with one appended byte failed INTEGRITY.
+- **Conclusion:** The batch queued 22 because the Gatekeeper per-class files lost PR #2 to the simple-name collision. "21" in one progress message was a miscount.
+## 2026-12-18: Post-run revalidation of the blocked classes (separate; not the official campaign)
+- **Method:** `gatekeeper --revalidate-class` for the 3 classes in an isolated copy with the fixed code (`87a99e1`), no key, no token.
+- **Result (measured):** 451 s, all verify phases fresh. 5 certificates reissued; replay INTEGRITY PASS, REPRODUCED PASS, EXTERNAL UNAVAILABLE (never published). Nothing pushed, no PR, no SonarQube, no model call. The original state's tree hash was unchanged. A defect found afterwards (nested `verify-r*` folders skipped by the first copy) is fixed in `485eb0c`.
+- **Conclusion:** The 15 kills stay provisional. This is not a final result.
+## 2026-12-18: ISSNValidator PR #9 SonarQube correction
+- **Result (measured):** first head `cdeacaca`: gate OK with 1 open issue (`java:S5778`, MAJOR). One correction round ($0.159869: Tirion $0.063681, Auditor re-audit SUPPORTED $0.096188). New head `60f191ec`: gate OK, 0 issues; SonarCloud shows the issue FIXED at 19:51:17Z.
+- **Conclusion:** An issue cleanup with the gate green throughout. It is not a red-to-green gate transition.

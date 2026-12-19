@@ -17,3 +17,21 @@
 - Recovery drill against the real crew: 20 of 20 checks, `evidence/recovery/2026-12-17T19-43-18-038Z-crew.json`.
 - Recovery drill on Linux (fixture items): done in a container, see EXPERIMENTS.md.
 - The Triager's "tools unavailable" deferrals: fixed in sess_cf280ad1713c1cc0 and measured in benchmark 2 (0 agent failures).
+
+## Post-campaign (2026-12-19)
+The entries above are history and are not changed.
+### Open
+- Three classes blocked at the Gatekeeper's certificate reissue (`GenericTypeValidator`, `ValidatorResources`, `routines.DomainValidator`): their 15 kills are provisional. The code is fixed (`c1a6eba`). The post-run revalidation reissued 5 certificates (INTEGRITY PASS, REPRODUCED PASS, EXTERNAL UNAVAILABLE), nothing published. Next step needs an owner decision to publish draft PRs to the fork and a SonarQube OK at the exact heads. The reason the 5 reissued certificates cover 9 of the 15 kills is not explained in the documentation inputs.
+- The statement of human non-intervention during the official campaign must be confirmed by the owner: [Owner to confirm].
+- Merge decision for graveyard-shift PR #2 / the post-run branch, and a fresh SonarQube main analysis after an authorized integration. The main gate is pending until then.
+- Personal e-mail address in commit author metadata (already public in history): owner's decision.
+- The suspected bug (`GenericValidator.matchRegexp` with an empty pattern) is a model's opinion. A person must judge it. It is not a confirmed Apache defect.
+- 7 items failed on nested or anonymous class names containing `$`; 85 items were still queued. Not fixed in this pass.
+- Writer guidance does not match the policy enforcement: 42 of 86 rejections ended on the license-header rule and 34 on reflection. Not fixed in this pass.
+- No footage of the Gatekeeper phase (19:15 to 20:16 UTC) exists; the operator's event stream closed on the crew phase's `campaign.finished`. The video must not imply it.
+- Rehearsal draft PR #1 and official PR #8 use the same test path: never merge both.
+### Closed
+- Gatekeeper per-class files keyed by simple name lost one of two `CreditCardValidator` classes: fixed in `8106ddf`; corrected derivative produced by `scripts/reconstruct-gatekeeper-summary.ts`.
+- Gatekeeper recheck refused certificate reissue because unchanged survivors had no outcome: fixed in `c1a6eba`.
+- First `postrun-copy` skipped nested `verify-r*` folders: fixed in `485eb0c`.
+- Gazette header showed the generation date as the campaign date: fixed on 2026-12-19 (header now shows the run log's first date and "printed <date>").

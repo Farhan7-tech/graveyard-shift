@@ -75,7 +75,7 @@ function sectionMarkdown(section: Section): string {
 export function renderMarkdown(doc: GazetteDocument): string {
   const parts = [
     "# THE GRAVEYARD GAZETTE",
-    `Campaign ${codeSpan(doc.campaign)} · ${escapeMarkdown(doc.dateUtc)} (UTC)`,
+    `Campaign ${codeSpan(doc.campaign)} · ${escapeMarkdown(doc.dateUtc)} (UTC) · printed ${escapeMarkdown(doc.printedUtc)}`,
     ...doc.sections.map(sectionMarkdown),
     `*Generated ${escapeMarkdown(doc.generatedAt)} from the campaign's ledgers and logs. This file is rewritten from scratch on every run.*`,
   ];

@@ -36,6 +36,15 @@ export function buildSections(ctx: BuildContext): Section[] {
   return sections.filter((s): s is Section => s !== null);
 }
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+
+/** The campaign's own UTC date: the first record of the run log; the generation date only when there is no run log. */
+export function campaignDateUtc(data: GazetteData): string {
+  const first = data.runLog.present ? data.runLog.startedAt : null;
+  const match = first === null ? null : ISO_DATE.exec(first);
+  return match === null ? data.generatedAt.slice(0, 10) : match[0];
+}
+
 /**
  * Builds the document. `hrefBase` is the path from the output directory to the state directory with a trailing "/"
  * (empty when they are the same), so certificate links work wherever the files are written.
@@ -44,7 +53,8 @@ export function buildDocument(data: GazetteData, hrefBase = "", publish?: Publis
   const ctx: BuildContext = { data, lookup: makeLookup(data), hrefBase, ...(publish === undefined ? {} : { publish }) };
   return {
     campaign: data.report.campaign,
-    dateUtc: data.generatedAt.slice(0, 10),
+    dateUtc: campaignDateUtc(data),
+    printedUtc: data.generatedAt.slice(0, 10),
     generatedAt: data.generatedAt,
     sections: buildSections(ctx),
   };

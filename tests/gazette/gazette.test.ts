@@ -216,7 +216,8 @@ describe("escaping", () => {
     expect(html).toContain("@media print");
     expect(html).toContain('name="viewport"');
     expect(html).toContain("THE GRAVEYARD GAZETTE");
-    expect(html).toContain(`Campaign <code>${CAMPAIGN}</code> · 2026-05-02 (UTC)`);
+    expect(html).toContain(`Campaign <code>${CAMPAIGN}</code> · 2026-05-01 (UTC) · printed 2026-05-02`);
+    expect(html).not.toContain("· 2026-05-02 (UTC)");
     expect(html).toContain("<caption>");
     expect(html).toContain('<th scope="col">');
   });
@@ -261,6 +262,21 @@ describe("an empty state", () => {
     expect(markdown).toContain("| coordinator restarts | 0 |");
     expect(markdown).toContain("| items that ended in an infrastructure error | 0 |");
     expect(markdown).toContain("**Restarts:** 0 (the coordinator started 1 time)");
+  });
+
+  it("dates the header from the run log's first record and prints the generation date beside it", () => {
+    const b = new StateBuilder(stateDir);
+    b.writeLog([{ runId: "run_a", events: [{ at: "2026-05-01T10:00:00.000Z", event: "campaign.started" }, { at: "2026-05-01T10:30:00.000Z", event: "campaign.finished" }] }]);
+    b.close();
+    const { markdown } = render();
+    expect(markdown).toContain(`Campaign \`${CAMPAIGN}\` · 2026-05-01 (UTC) · printed 2026-05-02`);
+  });
+
+  it("falls back to the generation date when there is no run log", () => {
+    emptyState();
+    const { markdown, html } = render();
+    expect(markdown).toContain("2026-05-02 (UTC) · printed 2026-05-02");
+    expect(html).toContain("2026-05-02 (UTC) · printed 2026-05-02");
   });
 
   it("says the Gatekeeper did not run when its summary is absent", () => {

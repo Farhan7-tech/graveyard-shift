@@ -41,3 +41,18 @@ Only items that exist today are ticked.
 - [ ] Video of at most three minutes
 - [ ] Sponsor feedback form
 - [ ] Submission confirmation recorded
+
+## Post-campaign (2026-12-19)
+See `docs/official-campaign.md` for the evidence behind each line. Earlier lines above are history and are not changed.
+- [x] Official campaign `gs-official-20261218` ran: crew 7 h 05 min 38 s, 8 h 07 min 30 s with the Gatekeeper phase; 72 distinct kills (57 final-certified + 15 provisional); 31 changes in 19 files
+- [x] 16 tests-only draft PRs on our fork (#2 to #17), SonarQube gate OK at each exact head; 0 PRs on upstream Apache
+- [x] 23 of 23 final certificates replayed independently (INTEGRITY, REPRODUCED, EXTERNAL all PASS)
+- [x] Official example replayed from a fresh public clone: PASS in 67 s (`certificates/official-20261218/wi_8a63dc648dc3f429`)
+- [x] Sanitized run log, certificate manifest and corrected Gazette committed under `runs/gs-official-20261218/`
+- [x] README, `certificates/README.md`, `docs/official-campaign.md` and `docs/demo-shot-list.md` updated or written
+- [ ] 3 blocked classes (`GenericTypeValidator`, `ValidatorResources`, `routines.DomainValidator`): 15 kills stay provisional; post-run revalidation reissued 5 certificates (not published, EXTERNAL unavailable)
+- [ ] Statement of human non-intervention during the official campaign: [Owner to confirm]
+- [ ] Gate on main: a fresh SonarQube main analysis after an authorized integration (graveyard-shift PR #2 / post-run branch)
+- [ ] Video of at most three minutes (shot list written; there is no footage of the Gatekeeper phase)
+- [ ] Writer policy guidance matches the enforcement (42 of 86 rejections on the license-header rule, 34 on reflection)
+- [ ] Items failing on class names containing `$` (7 items)
