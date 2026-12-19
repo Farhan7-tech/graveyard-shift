@@ -1,10 +1,10 @@
 /** The "Featured case" box, rendered only from one certificate's own data and archived files. */
 import type { CertificateAssertion, CertificateMutation } from "../certificate/certificate.js";
 import type { FeaturedCase, StateCertificate } from "./certificates.js";
-import { code, link, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
+import { code, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
 import { clip, lastSegment, testLabel } from "./format.js";
 import type { BuildContext } from "./front.js";
-import { certificateHref, killCountText, verifyCommand } from "./themed.js";
+import { certificateLink, killCountText, replayCell } from "./themed.js";
 
 function mutationRow(m: CertificateMutation): Cell[] {
   return [String(m.line), lastSegment(m.mutator), clip(m.description, 160), m.before, m.after];
@@ -70,7 +70,7 @@ export function featuredSection(ctx: BuildContext): Section | null {
   const blocks: Block[] = [
     paragraph([
       `Class ${body.cluster.className}, method ${featured.method}. Certificate `,
-      link(cert.file.certificate_id.slice(0, 16), certificateHref(ctx, cert)),
+      ...certificateLink(ctx, cert, 16),
       stateText(ctx, cert),
     ]),
     { kind: "heading", text: "Mutated lines" },
@@ -83,7 +83,7 @@ export function featuredSection(ctx: BuildContext): Section | null {
     { kind: "heading", text: "Auditor" },
     ...auditBlocks(featured),
     { kind: "heading", text: "Replay" },
-    paragraph([code(verifyCommand(ctx.data.stateName, cert))]),
+    paragraph(replayCell(ctx, cert)),
   ];
   return { id: "featured-case", title: "Featured case", blocks: [{ kind: "box", title: `${ctx.lookup.className(body.cluster.className)}#${featured.method}`, blocks }] };
 }

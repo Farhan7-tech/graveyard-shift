@@ -5,12 +5,15 @@ import { duration, plural, stamp, usd } from "./format.js";
 import { killFacts, type KillFacts } from "./current.js";
 import { classPasses, type GatekeeperClass, type GatekeeperEdition } from "./gatekeeper.js";
 import type { Lookup } from "./lookup.js";
+import type { PublishContext } from "./publish.js";
 
 export interface BuildContext {
   readonly data: GazetteData;
   readonly lookup: Lookup;
   /** Prefix that turns a state-relative path into a link from the output directory ("" when they are the same). */
   readonly hrefBase: string;
+  /** Set for a published edition: which certificates the repository holds in full. Absent for the default edition. */
+  readonly publish?: PublishContext;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -202,6 +205,16 @@ function provenanceText(data: GazetteData): string | null {
   return data.gatekeeper.state === "present" ? "Classes passing, draft PRs, blocked classes and current certificates come from the Gatekeeper's own summary; everything else from the ledgers and the run log." : null;
 }
 
+function publishedText(publish: PublishContext): Cell {
+  const full = publish.published.size;
+  const rest = publish.total - full;
+  return [
+    `${plural(full, "certificate")} of ${publish.total} ${full === 1 ? "is" : "are"} published in full and can be replayed from this repository; `,
+    rest === 0 ? "none is held back. " : `the other ${rest} ${rest === 1 ? "is" : "are"} listed by hash in the `,
+    ...(rest === 0 ? [] : [link("manifest", publish.manifestHref), "."]),
+  ];
+}
+
 /** A compact box of the key facts: short lines only, so it reads on a 360 px phone. */
 export function atAGlanceSection(ctx: BuildContext): Section {
   const { data } = ctx;
@@ -221,6 +234,7 @@ export function atAGlanceSection(ctx: BuildContext): Section {
   ];
   const blocks: Block[] = [{ kind: "list", items }];
   if (provenance !== null) blocks.push(paragraph(provenance));
+  if (ctx.publish !== undefined) blocks.push(paragraph(publishedText(ctx.publish)));
   if (actions > 0) blocks.push(paragraph([`${plural(actions, "review action")}: `, link("full action list", `#${ACTION_LIST_ID}`), "."]));
   return { id: "at-a-glance", title: "At a glance", blocks: [{ kind: "box", title: "The campaign in numbers", blocks }] };
 }

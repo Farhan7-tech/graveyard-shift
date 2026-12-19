@@ -9,6 +9,7 @@ import { writeFileAtomic } from "../fs/atomic.js";
 import { buildDocument } from "./build.js";
 import { collectGazetteData, type GazetteOptions } from "./collect.js";
 import type { GazetteDocument } from "./doc.js";
+import { readPublishContext, type PublishOptions } from "./publish.js";
 import { renderHtml } from "./render-html.js";
 import { renderMarkdown } from "./render-markdown.js";
 
@@ -18,6 +19,8 @@ export const GAZETTE_MARKDOWN = "gazette.md";
 export interface GenerateOptions extends GazetteOptions {
   /** Absolute output directory; the state directory when omitted. */
   readonly outDir?: string;
+  /** Makes this a published edition: certificate links and replay commands follow what the repository holds. */
+  readonly publish?: PublishOptions;
 }
 
 export interface GazetteFiles {
@@ -37,7 +40,9 @@ export function renderGazette(options: GenerateOptions): GazetteFiles {
   const outDir = options.outDir ?? options.stateDir;
   // Redact every raw text value (spans, labels, captions, titles, hrefs) before rendering: once the renderers have
   // escaped it (Markdown turns "_" into "\_"), a secret no longer has the shape the patterns look for.
-  const doc = redactDeep(buildDocument(collectGazetteData(options), hrefBaseOf(outDir, options.stateDir))) as GazetteDocument;
+  const data = collectGazetteData(options);
+  const publish = options.publish === undefined ? undefined : readPublishContext(options.publish, outDir, options.stateName, data.certificates.certificates);
+  const doc = redactDeep(buildDocument(data, hrefBaseOf(outDir, options.stateDir), publish)) as GazetteDocument;
   // The second check: the rendered output is scanned again for anything the walk could not see.
   return { html: redactSecrets(renderHtml(doc)), markdown: redactSecrets(renderMarkdown(doc)) };
 }

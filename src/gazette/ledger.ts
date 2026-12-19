@@ -3,11 +3,11 @@ import type { AgentCosts, ItemRecord } from "../pipeline/outcomes.js";
 import type { CertificateStatus, StateCertificate } from "./certificates.js";
 import { BASELINE_ITEM_KEY } from "../pipeline/baseline-step.js";
 import { workItemId } from "../store/ids.js";
-import { code, link, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
+import { paragraph, table, type Block, type Cell, type Section } from "./doc.js";
 import { clip, duration, plural, quotientNumber, quotientUsd, stamp, usd } from "./format.js";
 import type { BuildContext } from "./front.js";
 import type { ItemTimeline } from "./run-log.js";
-import { certificateHref, verifyCommand } from "./themed.js";
+import { certificateLink, replayCell } from "./themed.js";
 
 // ---------------------------------------------------------------------------------------------
 // The ledger
@@ -147,12 +147,12 @@ function certificateRow(ctx: BuildContext, s: CertificateStatus): Cell[] {
   const body = c.file.body;
   return [
     ctx.lookup.clusterLabel(body.cluster.id),
-    link(c.file.certificate_id.slice(0, 16), certificateHref(ctx, c)),
+    certificateLink(ctx, c, 16),
     statusLabel(s),
     String(body.claimed.length),
     String(body.additionalKills?.length ?? 0),
     externalText(c),
-    code(verifyCommand(ctx.data.stateName, c)),
+    replayCell(ctx, c),
   ];
 }
 

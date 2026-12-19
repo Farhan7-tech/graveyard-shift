@@ -4,21 +4,44 @@
 import { compareCodeUnits } from "../compare.js";
 import type { AssertionAudit, AuditVerdict } from "../contracts.js";
 import type { ItemRecord, MutationRecord } from "../pipeline/outcomes.js";
-import { code, joinCells, link, paragraph, table, type Block, type Cell, type Section } from "./doc.js";
+import { code, joinCells, link, paragraph, table, type Block, type Cell, type Section, type Span } from "./doc.js";
 import { clip, plural, testLabel } from "./format.js";
 import type { BuildContext } from "./front.js";
 import type { StateCertificate } from "./certificates.js";
+import { PRIVATE_ARCHIVE_NOTE } from "./publish.js";
 
 const MAX_LISTED = 6;
 const REASON_CLIP = 500;
 
-/** The command that replays a certificate from a fresh clone. */
-export function verifyCommand(stateName: string, cert: StateCertificate): string {
-  return `npx tsx scripts/verify-certificate.ts ${stateName}/${cert.relPath}`;
+/**
+ * The command that replays a certificate from a fresh clone. In a published edition it names the copy in the
+ * repository and the id to trust; null when the repository does not hold the certificate.
+ */
+export function verifyCommand(ctx: BuildContext, cert: StateCertificate): string | null {
+  if (ctx.publish === undefined) return `npx tsx scripts/verify-certificate.ts ${ctx.data.stateName}/${cert.relPath}`;
+  const held = ctx.publish.published.get(cert.dirName);
+  return held === undefined ? null : `npx tsx scripts/verify-certificate.ts ${ctx.publish.stateName}/${held.dir} --expect-id ${cert.file.certificate_id}`;
+}
+
+/** The replay command as a cell; the note about the private archive in a published edition for a certificate the repository does not hold. */
+export function replayCell(ctx: BuildContext, cert: StateCertificate): Cell {
+  const command = verifyCommand(ctx, cert);
+  return command === null ? PRIVATE_ARCHIVE_NOTE : code(command);
 }
 
 export function certificateHref(ctx: BuildContext, cert: StateCertificate): string {
+  if (ctx.publish !== undefined) return ctx.publish.published.get(cert.dirName)?.href ?? ctx.publish.manifestHref;
   return `${ctx.hrefBase}${cert.relPath.split("/").map(encodeURIComponent).join("/")}/certificate.md`;
+}
+
+/**
+ * The link to a certificate: the first `length` characters of its id (with `prefix`) as text. A certificate the
+ * published edition does not hold is shown by its full id and links to the manifest.
+ */
+export function certificateLink(ctx: BuildContext, cert: StateCertificate, length: number, prefix = ""): Span[] {
+  const id = cert.file.certificate_id;
+  if (ctx.publish !== undefined && !ctx.publish.published.has(cert.dirName)) return [prefix, link(id, certificateHref(ctx, cert))];
+  return [link(`${prefix}${id.slice(0, length)}`, certificateHref(ctx, cert))];
 }
 
 /** "2 claimed + 4 additional": the certificate's kills, the two kinds apart. */
@@ -52,11 +75,11 @@ function certificateCell(ctx: BuildContext, itemId: string): Cell {
   const current = index.currentByItem.get(itemId);
   if (current !== undefined) {
     const cert = current.cert;
-    return [link(`certificate ${cert.file.certificate_id.slice(0, 12)}`, certificateHref(ctx, cert)), ` (${current.state}; ${killCountText(cert)} kills)`];
+    return [...certificateLink(ctx, cert, 12, "certificate "), ` (${current.state}; ${killCountText(cert)} kills)`];
   }
   const old = index.entries.filter((e) => e.cert.itemId === itemId);
   if (old.length === 0) return "no certificate found";
-  return ["no current certificate in this state; superseded: ", ...joinCells(old.map((e) => link(e.cert.file.certificate_id.slice(0, 12), certificateHref(ctx, e.cert))))];
+  return ["no current certificate in this state; superseded: ", ...joinCells(old.map((e) => certificateLink(ctx, e.cert, 12)))];
 }
 
 function obituaryRow(ctx: BuildContext, item: ItemRecord): Cell[] {

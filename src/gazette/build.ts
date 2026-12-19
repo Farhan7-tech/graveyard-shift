@@ -6,6 +6,7 @@ import { actionListSection, atAGlanceSection, gateSection, reviewDecisionSection
 import { incidentSection } from "./incident.js";
 import { certificatesSection, ledgerSection, notesSection, timelineSection } from "./ledger.js";
 import { makeLookup } from "./lookup.js";
+import type { PublishContext } from "./publish.js";
 import { coronerSection, heldSection, mostWantedSection, obituariesSection } from "./themed.js";
 
 /**
@@ -39,8 +40,8 @@ export function buildSections(ctx: BuildContext): Section[] {
  * Builds the document. `hrefBase` is the path from the output directory to the state directory with a trailing "/"
  * (empty when they are the same), so certificate links work wherever the files are written.
  */
-export function buildDocument(data: GazetteData, hrefBase = ""): GazetteDocument {
-  const ctx: BuildContext = { data, lookup: makeLookup(data), hrefBase };
+export function buildDocument(data: GazetteData, hrefBase = "", publish?: PublishContext): GazetteDocument {
+  const ctx: BuildContext = { data, lookup: makeLookup(data), hrefBase, ...(publish === undefined ? {} : { publish }) };
   return {
     campaign: data.report.campaign,
     dateUtc: data.generatedAt.slice(0, 10),
