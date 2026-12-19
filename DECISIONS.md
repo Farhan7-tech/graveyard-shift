@@ -41,4 +41,6 @@
 - **Official example certificate:** `certificates/official-20261218/wi_8a63dc648dc3f429` (ISINValidator#checkCode, fork PR #8) is the public example; the Day 2 example stays as historical. The other 38 certificate directories stay private, identified by `runs/gs-official-20261218/certificates.manifest.json`.
 - **Gazette header date (2026-12-19):** the header shows the campaign's own UTC date (the run log's first record) with "printed <generation date>" beside it. It falls back to the generation date only when there is no run log. Reason: re-rendering on 2026-12-19 showed the generation date as the campaign date.
 - **Tools disclosure:** Codex (OpenAI) acted as a read-only independent supervisor. It changed no code, state or services.
-- **Human non-intervention statement:** not written by us. It is marked [Owner to confirm].
+- **Human non-intervention statement:** not written by us. It is marked [Owner to confirm]. **2026-12-19:** the owner confirmed it, and that no employer materials were used; the README states both in the owner's terms and discloses the read-only monitoring.
+- **Integration (2026-12-19):** PR #3 is integrated with a normal merge commit that keeps PR #2's commits (including the deployed revision `79e0383`); PR #2 is not merged separately. The merge waits for the owner's explicit approval.
+- **Final documentation corrections (2026-12-19):** made by Claude Code directly, at the owner's direction, during the development and budget freeze, without a Tirion session; disclosed in the README.

@@ -44,7 +44,7 @@ Campaign `gs-official-20261218` ran on 2026-12-18 against our fork `Farhan7-tech
 - **Changes:** 31 accepted changes in 19 test files.
 - **Draft PRs:** 16 tests-only draft PRs on our fork (#2 to #17). All 16 have SonarQube gate OK at their exact heads. No PR was opened against upstream Apache.
 - **Blocked classes:** 3 classes were blocked at the Gatekeeper's certificate reissue: `GenericTypeValidator`, `ValidatorResources` and `routines.DomainValidator`. The recheck verified only killed mutations, so an unchanged survivor of an item's original cluster had no outcome, and the certificate check refused. This is fixed in the code after the campaign. Their 15 kills stay provisional. After the post-run revalidation (not part of the campaign), five certificates covering 9 kills were reissued at the final class heads and three certificates covering 6 kills were retained. All 15 remain provisional pending external publication and exact-head SonarQube approval.
-- **Cost:** $48.01 charged of a $51.50 limit (campaign ledger; Writer amounts are Tirion's local estimates, the others are provider-reported).
+- **Cost:** campaign ledger cost $48.01 of a $51.50 limit (Writer amounts are Tirion's local estimates, the others are provider-reported; not an invoice).
 - **Replay:** 23 of 23 final certificates were replayed independently after the campaign: INTEGRITY, REPRODUCED and EXTERNAL all PASS.
 
 Details, the original and the corrected results, the per-certificate table and the limits of these claims are in `docs/official-campaign.md`. The campaign's sanitized run log, the certificate manifest and the corrected Gazette are in `runs/gs-official-20261218/`.
@@ -71,8 +71,11 @@ Three things are not part of the official campaign and are kept apart in the evi
 
 ### Attestations
 
-- Human non-intervention during the official campaign: [Owner to confirm]
-- No employer materials used: [Owner to confirm]
+The owner confirmed these on 2026-12-19:
+
+- **Human non-intervention.** The owner did not intervene in the official autonomous campaign `gs-official-20261218`. It was observed while it ran: the Codex supervisor watched it in read-only mode and gave status updates, the operator (Claude Code) took read-only status snapshots and streamed the run log to the screen recorder, and the owner asked for status. None of this directed engineering decisions or changed the campaign's execution. Post-run repairs, verification and the separate recovery drills are not part of the campaign.
+- **No employer materials.** No employer-owned source code, proprietary data, credentials, confidential information or other employer materials were used in this project.
+- **Historical author e-mail.** Earlier commits carry the owner's personal e-mail address in their author metadata; the owner accepts this and Git history is not rewritten. Commits from `2eadf23` on use the GitHub noreply address.
 
 ## Requirements
 
@@ -164,7 +167,7 @@ npx tsx scripts/verify-certificate.ts wi_fa0fea1429ca1d78 --integrity-only
 
 - **Tirion** wrote the code, tests, configuration, scripts and documentation of this repository; its sessions are recorded in `evidence/tirion-sessions.jsonl`. Tirion is also the Writer agent at run time.
 - **Omega** (`@future-agi` packages) is the agent runtime: the crew's agents and durable workflow run on it.
-- **Claude Code** coordinated the work: architecture, planning, delegating to Tirion, review, independent verification and infrastructure operations.
+- **Claude Code** coordinated the work: architecture, planning, delegating to Tirion, review, independent verification and infrastructure operations. One exception: the final release documentation corrections of 2026-12-19 (owner attestations, SonarQube status, replay chronology, cost and recording snapshots in `README.md`, `docs/official-campaign.md`, `docs/demo-shot-list.md`, `CHECKLIST.md`, `DECISIONS.md` and `BLOCKERS.md`) were edited directly by Claude Code at the owner's direction, during a development and budget freeze, without a Tirion session.
 - **Codex** (OpenAI) acted as a read-only independent supervisor and auditor during and after the official campaign. It changed no code, state or services.
 - The **Triager** and the **Auditor** use Claude models, and the Auditor must be a different model from the Writer. The Auditor's judgement is a model's opinion and is labelled so in every certificate.
 

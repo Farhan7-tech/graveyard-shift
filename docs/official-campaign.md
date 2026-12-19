@@ -107,7 +107,7 @@ All 23 rows: INTEGRITY PASS, REPRODUCED PASS, EXTERNAL PASS, replay exit code 0.
 ### Why 21, 22 and 23 appeared
 
 - **23 is the true number of final certificates.** It comes from `certificate.json` (`provisional: false`) and the register.
-- **22.** The first batch queued 22 because it read the Gatekeeper's per-class files. In them the simple-name collision had overwritten the root-package `CreditCardValidator` (PR #2) with `routines.CreditCardValidator` (PR #6). The 23rd, PR #2 (id `0b8619d5...`), was replayed separately from a byte-identical copy in a separate work root, after the fix.
+- **22.** The first batch queued 22 because it read the Gatekeeper's per-class files. In them the simple-name collision had overwritten the root-package `CreditCardValidator` (PR #2) with `routines.CreditCardValidator` (PR #6). The omitted root-package certificate, PR #2 (id `0b8619d5...`), was identified and replayed separately against the original crew revision `79e0383` (2026-12-18 21:00:09Z to 21:01:16Z), from a byte-identical copy in a separate work root. The class-identity defect was repaired afterwards (commit `8106ddf`).
 - **21.** An operator progress message said "21". That was a miscount. No list of 21 existed.
 
 ### Not replayed, by design
@@ -224,11 +224,11 @@ All amounts in US dollars. **Writer and Tirion amounts are Tirion's local estima
 
 The total includes the Gatekeeper's one correction round ($0.159869). Unit costs derived from the ledger: $0.67 per verified mutation (72), $1.55 per accepted change (31), $0.84 per externally certified kill (57), $3.00 per draft PR (16).
 
-Owner-verified Console figures on 2026-12-19: the Graveyard-Shift workspace shows $48.55 of its $50 limit. The ledger total is $48.01. The $0.54 difference is not explained by the inputs. The Default workspace shows $88.74. The organization shows $177.92 of $1,000.
+Owner-verified Console figures on 2026-12-19: the dedicated Graveyard-Shift workspace shows $48.55 of its $50 limit; the Default workspace shows $88.74; the organization shows $177.92 of $1,000. The campaign ledger alone is $48.01. The difference to the Graveyard-Shift workspace's $48.55 is reconciled below: that workspace also carries the VPS rehearsals and the VPS Tirion probe.
 
-### Expenditure snapshot, 2026-12-19 (after the release code session)
+### Expenditure snapshot, 2026-12-19 (after the release documentation session R2)
 
-This is a dated snapshot of estimates, not invoices. It replaces the earlier partial totals ($82.95 before the campaign, about $138.08 with the post-run sessions listed then).
+This is a dated snapshot of estimates, not invoices. It replaces the earlier partial totals ($82.95 before the campaign, about $138.08 with the post-run sessions listed then, and $140.2717228 before R2). No paid session ran after R2; the final release documentation corrections were made without a model call.
 
 | Component | Amount | Basis |
 |---|---:|---|
@@ -238,24 +238,25 @@ This is a dated snapshot of estimates, not invoices. It replaces the earlier par
 | VPS rehearsal ledgers (rehearsal-isin-2, -3) | $0.5097628 | crew ledgers |
 | VPS Tirion probe | $0.03 | displayed by Tirion, rounded |
 | Claude CLI probe allowance | $1.00 | allowance, not measured |
+| **Pre-campaign subtotal** | **$83.0033840** | the rows above |
 | Official campaign ledger | $48.0060718 | Triager $12.273448 + Auditor $11.7659998 provider-reported; Writer $23.966624 Tirion estimate |
 | Post-run Tirion sessions (10) | $8.306645 | Tirion local estimates |
-| Release code session r1 (`sess_3295f82b97007918`) | $0.955622 | Tirion local estimate |
-| **Total** | **$140.2717228** | |
+| Release code session R1 (`sess_3295f82b97007918`) | $0.955622 | Tirion local estimate |
+| Release documentation session R2 (`sess_cd60a8669f485902`) | $0.456977 | Tirion local estimate |
+| **Total** | **$140.7286998** | |
 
 Notes:
 
-- The documentation session that writes this page is not included.
-- The project ceiling is $150.
-- Unexplained: the Console's Default workspace total exceeds this project's records by about $6.28 to $7.28 (Console figures read by the owner on 2026-12-19). If all of it were project spend, the headroom would be about $2.44 lower than $9.73.
-- Conservative provisional headroom before this documentation session: $2.44.
-- The Graveyard-Shift workspace's ledger entries ($48.5458346) agree with the Console's $48.55.
+- The approved cumulative project ceiling is $150. Against the recorded estimate the remaining capacity is $9.2713002.
+- The dedicated Graveyard-Shift workspace is reconciled: official campaign $48.0060718 + VPS rehearsals $0.5097628 + VPS Tirion probe $0.03 = $48.5458346, which rounds to the Console's $48.55.
+- Unresolved: the Console's Default workspace total ($88.74, read by the owner on 2026-12-19) exceeds the project costs identified for that workspace by about $6.28 to $7.28 (depending on whether the $1.00 allowance is counted). Its invoice-level composition is not verified. If all of it were project spend, the total would be about $147.01, or about $148.01 with a separate $1.00 contingency.
+- Conservative remaining capacity: about $1.99. No further paid work is planned.
 
 ## Recording inventory
 
-Snapshot of 2026-12-19 06:16:52 UTC. The recordings are kept in the private recording library, outside this repository, with a manifest. The inventory changes as clips are added; this is a dated snapshot, not a final count.
+Snapshot of 2026-12-19 06:57:51 UTC. The recordings are kept in the private recording library, outside this repository, with a manifest. The inventory changes as clips are added; this is a dated snapshot, not a final count.
 
-The manifest has 142 entries: 138 validated, 3 skipped, 1 failed; 0 validated files are missing. Validated clips by folder: Tirion development 30, Omega agents 23, SonarQube 9, mutation testing 13, automated repairs 41, crash recovery 8, overnight execution 13, self-test 1. Labels: original 113, rerun 3, test 22. 37 validated clips fall in the official campaign window; 26 were recorded after it.
+The manifest has 143 entries: 139 validated, 3 skipped, 1 failed; 0 validated files are missing. Validated clips by folder: Tirion development 31, Omega agents 23, SonarQube 9, mutation testing 13, automated repairs 41, crash recovery 8, overnight execution 13, self-test 1. Labels: original 114, rerun 3, test 22. 37 validated clips fall in the official campaign window; 27 were recorded after it.
 
 **Official campaign footage:**
 
@@ -355,12 +356,15 @@ These checks were made after the campaign. None of them is part of it.
 
 ## SonarQube on graveyard-shift PR #3
 
-At `9118369` the gate was ERROR (new reliability D: 2 bugs S2871; new security C: 2 vulnerabilities Web:S7039). Fixed in `2eadf23`. The new head's analysis: pending; see PR #3. No result is claimed here.
+At `9118369` the gate was ERROR (new reliability D: 2 bugs S2871; new security C: 2 vulnerabilities Web:S7039). Fixed in `2eadf23` without accepting, suppressing or excluding any finding. On 2026-12-19 (analysis 06:36:51Z) SonarCloud passed the quality gate at the exact head `94b88cbb36725e2f428dfc24f672424a9d228a12`: new reliability A, new security A, new maintainability A, new duplicated lines 1.0%, security hotspots reviewed 100% (0 hotspots); 0 bugs, 0 vulnerabilities, 50 code smells. Coverage is not measured: the project uses SonarCloud's automatic analysis, which imports no coverage, and the gate has no coverage condition. A later documentation-only commit is analysed separately on PR #3; its result is not claimed here.
 
 ## Owner attestations
 
-- Human non-intervention during the official campaign: [Owner to confirm].
-- No employer materials used: [Owner to confirm].
+These statements are the owner's, given on 2026-12-19.
+
+- **Human non-intervention.** The owner did not intervene in the official autonomous campaign `gs-official-20261218` (2026-12-18, 12:09:18 to 20:16:48 UTC). The campaign was observed while it ran: the Codex supervisor watched it in read-only mode and gave status updates, the operator (Claude Code) took read-only status snapshots and streamed the run log to the screen recorder, and the owner asked for status. These observations and status inquiries did not direct engineering decisions or change the campaign's execution. The post-run repairs, verification, revalidation and documentation, and the separate recovery drills, are not part of the campaign.
+- **No employer materials.** No employer-owned source code, proprietary data, credentials, confidential information or other employer materials were used in this project.
+- **Historical author e-mail.** Earlier commits carry the owner's personal e-mail address in their author metadata. The owner accepts this; Git history is not rewritten. Commits from `2eadf23` on use the GitHub noreply address.
 
 ## Limitations and pending owner decisions
 
@@ -374,15 +378,15 @@ Limitations:
 - 7 items failed on class names containing `$`. A fix is not part of this pass.
 - 42 of 86 rejections ended on the license-header rule and 34 on reflection. The Writer's guidance and the enforcement do not match. A fix is not part of this pass.
 - There is no footage of the Gatekeeper phase.
-- The statement of human non-intervention during the official campaign is not made here: [Owner to confirm].
+- The human non-intervention statement is the owner's attestation (see "Owner attestations"); the run log cannot prove it on its own.
 - Generated commit dates do not show real times (see the README).
-- The main-branch SonarQube gate is pending. On graveyard-shift PR #3 the gate at `9118369` was ERROR (see "SonarQube on graveyard-shift PR #3"). The analysis of the new head is pending; see PR #3.
+- The main-branch SonarQube gate is pending until PR #3 is integrated: `main` is still the Day 1 revision. PR #3 passed the gate at `94b88cb` (see "SonarQube on graveyard-shift PR #3").
 - A full fresh-machine reproduction remains unverified (see "Validation results").
 
 Pending owner decisions:
 
-1. The statement of human non-intervention during the official campaign: [Owner to confirm].
-2. Whether to publish the three revalidated classes to the fork as draft PRs. That needs a SonarQube OK at the exact heads before their certificates can become final.
-3. The merge decision for graveyard-shift PR #2 and the post-run branch, and a fresh SonarQube main analysis after an authorized integration. The main gate is pending until then.
-4. The personal e-mail address in commit author metadata of earlier commits (already public in history; history was not rewritten). Commits from `2eadf23` on use the GitHub noreply address.
-5. A person's judgement of the suspected bug (`GenericValidator.matchRegexp` with an empty pattern). It is a model's opinion, not a confirmed Apache defect.
+1. Whether to publish the three revalidated classes to the fork as draft PRs. That needs a SonarQube OK at the exact heads before their certificates can become final. Deferred.
+2. The integration of graveyard-shift PR #3 into `main` (a normal merge commit that keeps PR #2's commits, including the deployed revision `79e0383`), and a fresh SonarQube analysis of the resulting `main` commit.
+3. A person's judgement of the suspected bug (`GenericValidator.matchRegexp` with an empty pattern). It is a model's opinion, not a confirmed Apache defect.
+
+Resolved by the owner on 2026-12-19: the non-intervention and employer-materials attestations, and the acceptance of the historical author e-mail (see "Owner attestations").

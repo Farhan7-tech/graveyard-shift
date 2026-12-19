@@ -51,7 +51,9 @@ See `docs/official-campaign.md` for the evidence behind each line. Earlier lines
 - [x] Sanitized run log, certificate manifest and corrected Gazette committed under `runs/gs-official-20261218/`
 - [x] README, `certificates/README.md`, `docs/official-campaign.md` and `docs/demo-shot-list.md` updated or written
 - [ ] 3 blocked classes (`GenericTypeValidator`, `ValidatorResources`, `routines.DomainValidator`): 15 kills stay provisional; post-run revalidation reissued 5 certificates (not published, EXTERNAL unavailable)
-- [ ] Statement of human non-intervention during the official campaign: [Owner to confirm]
+- [x] Statement of human non-intervention during the official campaign: [Owner to confirm]. Confirmed by the owner on 2026-12-19, with read-only monitoring disclosed (README, "Attestations")
+- [x] No employer materials used: confirmed by the owner on 2026-12-19
+- [x] SonarQube gate on graveyard-shift PR #3 (integration PR, contains PR #2): OK at `94b88cb` on 2026-12-19
 - [ ] Gate on main: a fresh SonarQube main analysis after an authorized integration (graveyard-shift PR #2 / post-run branch)
 - [ ] Video of at most three minutes (shot list written; there is no footage of the Gatekeeper phase)
 - [ ] Writer policy guidance matches the enforcement (42 of 86 rejections on the license-header rule, 34 on reflection)

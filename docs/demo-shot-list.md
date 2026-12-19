@@ -38,7 +38,7 @@ Total: 12 + 16 + 20 + 22 + 24 + 21 + 23 + 20 + 12 + 5 = 175 s.
 ## Rules for the edit
 
 - There is no live Gatekeeper footage. Never present a replay as live.
-- Do not say "unattended" or "no human intervention" until the owner has confirmed the statement (`[Owner to confirm]` in the README).
+- The owner has confirmed non-intervention (README, "Attestations"). Say exactly that: no human intervened in the official campaign, while it was observed read-only (the Codex supervisor and the operator's status snapshots and status inquiries). Do not say nobody watched it or that the owner was asleep.
 - The ISSN change removed an issue while the gate stayed green. Do not call it a gate transition.
 - The corrupted-copy test has no footage. If it is shown, capture it as a walkthrough.
 - There is no footage of the replay of the five reissued certificates. The post-run revalidation is a separate, provisional result with nothing published; if it appears, label it POST-RUN REPLAY and say "provisional, not published".

@@ -21,10 +21,10 @@
 ## Post-campaign (2026-12-19)
 The entries above are history and are not changed.
 ### Open
-- Three classes blocked at the Gatekeeper's certificate reissue (`GenericTypeValidator`, `ValidatorResources`, `routines.DomainValidator`): their 15 kills are provisional. The code is fixed (`c1a6eba`). The post-run revalidation reissued 5 certificates (INTEGRITY PASS, REPRODUCED PASS, EXTERNAL UNAVAILABLE), nothing published. Next step needs an owner decision to publish draft PRs to the fork and a SonarQube OK at the exact heads. The reason the 5 reissued certificates cover 9 of the 15 kills is not explained in the documentation inputs.
-- The statement of human non-intervention during the official campaign must be confirmed by the owner: [Owner to confirm].
-- Merge decision for graveyard-shift PR #2 / the post-run branch, and a fresh SonarQube main analysis after an authorized integration. The main gate is pending until then.
-- Personal e-mail address in commit author metadata (already public in history): owner's decision.
+- Three classes blocked at the Gatekeeper's certificate reissue (`GenericTypeValidator`, `ValidatorResources`, `routines.DomainValidator`): their 15 kills are provisional. The code is fixed (`c1a6eba`). The post-run revalidation reissued 5 certificates (INTEGRITY PASS, REPRODUCED PASS, EXTERNAL UNAVAILABLE), nothing published. Next step needs an owner decision to publish draft PRs to the fork and a SonarQube OK at the exact heads. The reason the 5 reissued certificates cover 9 of the 15 kills is not explained in the documentation inputs. (Explained on 2026-12-19: see the matching entry under "Closed".)
+- The statement of human non-intervention during the official campaign must be confirmed by the owner: [Owner to confirm]. **Resolved 2026-12-19:** confirmed by the owner, with read-only monitoring disclosed (README, "Attestations").
+- Merge decision for graveyard-shift PR #2 / the post-run branch, and a fresh SonarQube main analysis after an authorized integration. The main gate is pending until then. **Update 2026-12-19:** PR #3 (`day4-post-run`, contains all of PR #2) is the integration PR; its gate passed at `94b88cb`; the merge awaits the owner's approval.
+- Personal e-mail address in commit author metadata (already public in history): owner's decision. **Resolved 2026-12-19:** the owner accepts it; history is not rewritten; new commits use the noreply address.
 - The suspected bug (`GenericValidator.matchRegexp` with an empty pattern) is a model's opinion. A person must judge it. It is not a confirmed Apache defect.
 - 7 items failed on nested or anonymous class names containing `$`; 85 items were still queued. Not fixed in this pass.
 - Writer guidance does not match the policy enforcement: 42 of 86 rejections ended on the license-header rule and 34 on reflection. Not fixed in this pass.
@@ -35,3 +35,6 @@ The entries above are history and are not changed.
 - Gatekeeper recheck refused certificate reissue because unchanged survivors had no outcome: fixed in `c1a6eba`.
 - First `postrun-copy` skipped nested `verify-r*` folders: fixed in `485eb0c`.
 - Gazette header showed the generation date as the campaign date: fixed on 2026-12-19 (header now shows the run log's first date and "printed <date>").
+- The 5 reissued certificates cover 9 of the 15 provisional kills; the other 6 are covered by 3 certificates that already matched the final class heads and were retained (`docs/official-campaign.md`). Explained on 2026-12-19.
+- No employer materials were used: confirmed by the owner on 2026-12-19 (README, "Attestations").
+- PR #3's SonarQube blockers at `9118369` (2 x S2871, 2 x Web:S7039): fixed in `2eadf23`; gate OK at `94b88cb`.
