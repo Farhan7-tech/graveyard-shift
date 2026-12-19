@@ -1,5 +1,16 @@
 # Graveyard Shift
 
+**Results of the official campaign `gs-official-20261218`** (campaign ledger; Writer amounts are Tirion's local estimates, the others provider-reported; none is an invoice):
+
+- 31 accepted changes in 19 test files.
+- 72 verified kills; 57 of them have exact-head SonarQube approval. The other 15 are provisional.
+- 16 tests-only draft PRs on our fork: [fork pull requests](https://github.com/Farhan7-tech/commons-validator/pulls).
+- Crew time 7 h 05 min 38 s.
+- 23 of 23 final certificates replayed (INTEGRITY, REPRODUCED and EXTERNAL all PASS).
+- Campaign ledger cost $48.01 (estimate and provider-reported basis).
+
+Links: [full report](docs/official-campaign.md), [corrected Gazette](runs/gs-official-20261218/gazette-corrected/gazette.md), [certificate manifest](runs/gs-official-20261218/certificates.manifest.json), [sanitized run log](runs/gs-official-20261218/run.sanitized.jsonl), [public ISIN certificate](certificates/official-20261218/wi_8a63dc648dc3f429/), [fork pull requests](https://github.com/Farhan7-tech/commons-validator/pulls).
+
 Graveyard Shift is a crew that improves Java tests overnight, on a fork of Apache Commons Validator. PIT finds code changes (mutants) that the existing tests do not detect. For each cluster of such mutants Tirion writes a JUnit test, a Docker verifier checks it in isolation, an independent Auditor model checks its expected values against the documentation, and a replayable certificate records the evidence. Production code is never modified: a result is a tests-only diff.
 
 `Graveyard_Shift_Master_Plan_v3.md` is the authoritative brief.
@@ -32,11 +43,23 @@ Campaign `gs-official-20261218` ran on 2026-12-18 against our fork `Farhan7-tech
 - **Kills:** 72 distinct mutations newly killed by accepted tests: 57 are covered by final certificates and 15 only by provisional ones.
 - **Changes:** 31 accepted changes in 19 test files.
 - **Draft PRs:** 16 tests-only draft PRs on our fork (#2 to #17). All 16 have SonarQube gate OK at their exact heads. No PR was opened against upstream Apache.
-- **Blocked classes:** 3 classes were blocked at the Gatekeeper's certificate reissue: `GenericTypeValidator`, `ValidatorResources` and `routines.DomainValidator`. The recheck verified only killed mutations, so an unchanged survivor of an item's original cluster had no outcome, and the certificate check refused. This is fixed in the code after the campaign. Their 15 kills stay provisional.
+- **Blocked classes:** 3 classes were blocked at the Gatekeeper's certificate reissue: `GenericTypeValidator`, `ValidatorResources` and `routines.DomainValidator`. The recheck verified only killed mutations, so an unchanged survivor of an item's original cluster had no outcome, and the certificate check refused. This is fixed in the code after the campaign. Their 15 kills stay provisional. After the post-run revalidation (not part of the campaign), five certificates covering 9 kills were reissued at the final class heads and three certificates covering 6 kills were retained. All 15 remain provisional pending external publication and exact-head SonarQube approval.
 - **Cost:** $48.01 charged of a $51.50 limit (campaign ledger; Writer amounts are Tirion's local estimates, the others are provider-reported).
 - **Replay:** 23 of 23 final certificates were replayed independently after the campaign: INTEGRITY, REPRODUCED and EXTERNAL all PASS.
 
 Details, the original and the corrected results, the per-certificate table and the limits of these claims are in `docs/official-campaign.md`. The campaign's sanitized run log, the certificate manifest and the corrected Gazette are in `runs/gs-official-20261218/`.
+
+### Official ISIN example
+
+Fork PR #8, certificate `b79094ba...`, class `routines.ISINValidator`: 13 mutations. Before: 5 killed, 8 survived (38.46%). After: 12 killed, 1 survived (92.31%), +53.85 points. 7 mutations are newly killed by the generated test (3 claimed and 4 additional). The generated test class adds two JUnit tests. One mutation still survives. This is separate from rehearsal PR #1 (6 kills, 5/13 to 11/13, 84.62%) and from any library-wide figure. Both PRs touch the same test path: never merge both.
+
+### Reproducibility boundary
+
+One complete official certificate is public ([`certificates/official-20261218/wi_8a63dc648dc3f429/`](certificates/official-20261218/wi_8a63dc648dc3f429/)). The other certificates are identified in the [certificate manifest](runs/gs-official-20261218/certificates.manifest.json) (id, class, method, hash) and are held privately. Prerequisites: Git, Node.js 22.18 or newer, `npm ci`, Docker, and network access for the clone and the image build. Three results must be kept apart:
+
+- **Cached replay:** 67 s from a fresh public clone, with the recorded verifier image already present. Measured.
+- **Uncached rebuild on an existing daemon:** `docker build --no-cache` of the verifier build context took 98 s on a host that already had Docker and the pinned base image layer. The rebuilt image has the same 3,801 files as the recorded one; 936 differ, all Maven resolver bookkeeping with download timestamps. The certificate replay was not run against the rebuilt image.
+- **Fresh-machine build:** a build from nothing on a new machine is unverified.
 
 ### Commit dates
 
@@ -46,9 +69,10 @@ Generated commits carry the base commit's date (2026-12-16) by design, so that i
 
 Three things are not part of the official campaign and are kept apart in the evidence: the autonomous recovery drill (`evidence/recovery/`), the developer-assisted recoveries during the rehearsal (`evidence/rehearsal-recovery/`), and the post-run revalidation of the three blocked classes (provisional; nothing was published).
 
-### Human non-intervention
+### Attestations
 
-[Owner to confirm]
+- Human non-intervention during the official campaign: [Owner to confirm]
+- No employer materials used: [Owner to confirm]
 
 ## Requirements
 
@@ -108,7 +132,7 @@ npm install
 npx tsx scripts/verify-certificate.ts official-20261218/wi_8a63dc648dc3f429 --expect-id b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4
 ```
 
-Prerequisites: Node.js, npm and Docker. No credentials and no model are needed. The verifier image is built once from the archived Dockerfile; that needs the network, and that path was not timed. For reference, building the campaign's verifier image took 111 s on a 4 vCPU host. The replay itself takes about 1 to 2 minutes (67 s measured from a fresh public clone, with the image already present).
+Prerequisites: Git, Node.js 22.18 or newer, `npm ci` (or `npm install`), Docker, and network access for the clone and the image build. No credentials and no model are needed. The verifier image is built once from the archived Dockerfile. For reference, building the campaign's verifier image took 111 s on a 4 vCPU host, and an uncached rebuild on an existing daemon took 98 s (see "Reproducibility boundary"). A build on a fresh machine is unverified. The replay itself takes about 1 to 2 minutes (67 s measured from a fresh public clone, with the image already present).
 
 The command prints INTEGRITY (hashes and archived evidence), REPRODUCED (rebuild and rerun in Docker) and EXTERNAL (the SonarQube result recorded at publication), each separately; a hash match alone never counts as reproduced. `--expect-id` fails the check if the certificate has another id. The measured result from the fresh clone was PASS for all three. See `certificates/README.md`.
 
@@ -127,14 +151,14 @@ npx tsx scripts/verify-certificate.ts wi_fa0fea1429ca1d78 --integrity-only
 
 ## Evidence locations
 
-- `evidence/tirion-sessions.jsonl`: Tirion development sessions
-- `evidence/recovery/`: recovery drill results
-- `evidence/benchmarks/`, `evidence/pit/`: measurements
-- `runs/gs-official-20261218/`: the official campaign's sanitized run log, certificate manifest and corrected Gazette
-- `evidence/rehearsal-recovery/`: developer-assisted rehearsal recoveries (separate from the official campaign)
-- `certificates/`: the official example certificate and the historical Day 2 certificate
-- `docs/official-campaign.md`, `docs/demo-shot-list.md`
-- `CHECKLIST.md`, `DECISIONS.md`, `EXPERIMENTS.md`, `BLOCKERS.md`
+- [`evidence/tirion-sessions.jsonl`](evidence/tirion-sessions.jsonl): Tirion development sessions
+- [`evidence/recovery/`](evidence/recovery/): recovery drill results
+- [`evidence/benchmarks/`](evidence/benchmarks/), [`evidence/pit/`](evidence/pit/): measurements
+- [`runs/gs-official-20261218/`](runs/gs-official-20261218/): the official campaign's sanitized run log, certificate manifest and corrected Gazette
+- [`evidence/rehearsal-recovery/`](evidence/rehearsal-recovery/): developer-assisted rehearsal recoveries (separate from the official campaign); [`PROVENANCE.md`](evidence/rehearsal-recovery/2026-12-18-baseline-archive/PROVENANCE.md) describes the two derived files
+- [`certificates/`](certificates/): the official example certificate and the historical Day 2 certificate
+- [`docs/official-campaign.md`](docs/official-campaign.md), [`docs/demo-shot-list.md`](docs/demo-shot-list.md)
+- [`CHECKLIST.md`](CHECKLIST.md), [`DECISIONS.md`](DECISIONS.md), [`EXPERIMENTS.md`](EXPERIMENTS.md), [`BLOCKERS.md`](BLOCKERS.md)
 
 ## AI tools disclosure
 

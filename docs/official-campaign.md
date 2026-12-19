@@ -160,7 +160,31 @@ Replay of the 5 reissued certificates (no model):
 
 EXTERNAL is UNAVAILABLE because these heads were never published, so no SonarQube result exists for them. That is why they are provisional. The 15 kills of the three classes stay provisional until an owner-authorized publication to the fork and a SonarQube OK at the exact head exist. That has not happened.
 
-The five reissued certificates claim 9 kills (8 claimed + 1 additional). The three classes have 15 provisional kills. The inputs for this page do not explain the gap between 9 and 15. It is listed under open points.
+### Provisional certificates after the revalidation
+
+Five certificates covering nine kills were reissued at the final class heads. Three existing certificates covering six kills already matched those heads and were retained. All 15 kills remain provisional pending external publication and exact-head SonarQube approval.
+
+| Class | Original provisional kills | Reissued certificates | Reissued kills | Retained kills |
+|---|---:|---:|---:|---:|
+| `GenericTypeValidator` | 2 | 1 | 1 | 1 |
+| `ValidatorResources` | 8 | 2 | 4 | 4 |
+| `routines.DomainValidator` | 5 | 2 | 4 | 1 |
+| Total | 15 | 5 | 9 | 6 |
+
+Original id to post-run id (kills, disposition; short ids):
+
+- `7cbeda44` to `1cb12436` (1, reissued)
+- `a68c9967` retained (1)
+- `eef2ca13` to `321c9ab8` (3, reissued)
+- `dd8fd69e` to `902c3276` (1, reissued)
+- `5c63bb9a` retained (4)
+- `94aa248c` to `0c7b17c9` (3, reissued)
+- `2fac2bf6` to `cbc0af24` (1, reissued)
+- `3b29eb67` retained (1)
+
+The five reissued certificates: INTEGRITY PASS, REPRODUCED PASS, EXTERNAL UNAVAILABLE. A separate new replay of the three retained certificates has not been run.
+
+The frozen official campaign keeps 39 archives and 8 superseded ids. Including the isolated post-run evidence there are 44 historical ids, 13 superseded and 31 current in the revalidated view.
 
 A known defect was found and fixed after this run: the first `postrun-copy` skipped the nested `verify-r*` folders (it copied 4,879 of the 16,252 files outside top-level `verify-*`; 11,771 of those are under nested `verify-r*`). It is fixed in `485eb0c`. The revalidation ran every phase fresh, so its results do not depend on the missing files.
 
@@ -181,22 +205,13 @@ SonarCloud dates the issue's creation 2026-12-16 because generated commits carry
 
 ### Featured certificate: ISINValidator, fork PR #8
 
-The featured certificate is `routines.ISINValidator#checkCode` (id `b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4`, head `8f79e45f05f9b556fd89c5ae1f08a808b84ff6b5`): 3 claimed and 4 additional kills, final, replayed in 68 s in the batch and in 67 s from a fresh clone. It is the one certificate in the repository (`certificates/official-20261218/`). Its test file path is the same as the rehearsal PR #1's (`ISINValidatorGraveyardTest.java`). Never merge both.
+The featured certificate is `routines.ISINValidator#checkCode` (id `b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4`, head `8f79e45f05f9b556fd89c5ae1f08a808b84ff6b5`): 3 claimed and 4 additional kills, final, replayed in 68 s in the batch and in 67 s from a fresh clone. It is the one certificate in the repository (`certificates/official-20261218/`).
+
+Official ISIN example (fork PR #8, certificate `b79094ba...`): class `routines.ISINValidator`, 13 mutations. Before: 5 killed, 8 survived (38.46%). After: 12 killed, 1 survived (92.31%), +53.85 points. 7 mutations are newly killed by the generated test (3 claimed + 4 additional). The generated test class adds two JUnit tests. One mutation still survives. Keep this apart from rehearsal PR #1 (6 kills, 5/13 to 11/13, 84.62%) and from any library-wide figure. Its test file path is the same as the rehearsal PR #1's (`ISINValidatorGraveyardTest.java`). Never merge both.
 
 ## Cost
 
 All amounts in US dollars. **Writer and Tirion amounts are Tirion's local estimates. Triager and Auditor amounts are provider-reported. None of them is an invoice.**
-
-### Before the campaign
-
-| Item | Amount | Basis |
-|---|---|---|
-| Tirion development | $75.83 | Tirion local estimate |
-| Windows crew runs | $5.57 | operator-supplied figure |
-| VPS rehearsals | $0.51 | operator-supplied figure |
-| VPS Tirion probe | $0.03 | Tirion local estimate |
-| CLI probe allowance | $1.00 | an allowance, not a measurement |
-| **Subtotal** | **$82.95** | |
 
 ### Campaign ledger (official campaign)
 
@@ -211,40 +226,36 @@ The total includes the Gatekeeper's one correction round ($0.159869). Unit costs
 
 Owner-verified Console figures on 2026-12-19: the Graveyard-Shift workspace shows $48.55 of its $50 limit. The ledger total is $48.01. The $0.54 difference is not explained by the inputs. The Default workspace shows $88.74. The organization shows $177.92 of $1,000.
 
-### Before post-run work
+### Expenditure snapshot, 2026-12-19 (after the release code session)
 
-$82.95 + $48.0060718 = $130.96.
+This is a dated snapshot of estimates, not invoices. It replaces the earlier partial totals ($82.95 before the campaign, about $138.08 with the post-run sessions listed then).
 
-### Post-run Tirion sessions (Default workspace, Tirion local estimates)
+| Component | Amount | Basis |
+|---|---:|---|
+| Tirion development before the campaign (54 sessions) | $75.834362 | Tirion local estimates (raw micro-dollars) |
+| Windows Tirion smoke probe, 2026-12-17 (not in the earlier $82.95) | $0.05 | displayed by Tirion, rounded |
+| Windows crew ledgers (bench-1, bench-2, drill-crew-1, run-isin-1) | $5.5792592 | crew ledgers (Triager/Auditor provider-reported, Writer Tirion estimate) |
+| VPS rehearsal ledgers (rehearsal-isin-2, -3) | $0.5097628 | crew ledgers |
+| VPS Tirion probe | $0.03 | displayed by Tirion, rounded |
+| Claude CLI probe allowance | $1.00 | allowance, not measured |
+| Official campaign ledger | $48.0060718 | Triager $12.273448 + Auditor $11.7659998 provider-reported; Writer $23.966624 Tirion estimate |
+| Post-run Tirion sessions (10) | $8.306645 | Tirion local estimates |
+| Release code session r1 (`sess_3295f82b97007918`) | $0.955622 | Tirion local estimate |
+| **Total** | **$140.2717228** | |
 
-| Session | Amount |
-|---|---|
-| h1 | $0.43 |
-| h2 | $0.78 |
-| h3 | $1.30 |
-| h3b | $0.15 |
-| h4 | $1.28 |
-| h5 | $1.51 |
-| h6 | $1.13 |
-| later session `sess_79e7d55c9e6e406d` (publishable Gazette edition) | $0.54 |
+Notes:
 
-The first seven amounts match the `cost_usd` values of the seven Tirion sessions recorded between 2026-12-18T21:03Z and 23:38Z in `evidence/tirion-sessions.jsonl`. The h-labels are the operator's; the file itself holds session ids. Their sum is $6.58, and with the later session $7.13.
-
-### Total against the ceiling
-
-| Item | Amount |
-|---|---|
-| Before the campaign | $82.95 |
-| Campaign ledger | $48.01 |
-| Post-run Tirion sessions listed above | $7.13 |
-| **Total of the figures above** | **about $138.08** |
-| Project ceiling (cumulative) | $150 |
-
-The total is a sum of estimates and provider-reported amounts. It does not include sessions that are not yet in `evidence/tirion-sessions.jsonl`, including the session that wrote this page. It is therefore a lower bound on what has been spent through Tirion.
+- The documentation session that writes this page is not included.
+- The project ceiling is $150.
+- Unexplained: the Console's Default workspace total exceeds this project's records by about $6.28 to $7.28 (Console figures read by the owner on 2026-12-19). If all of it were project spend, the headroom would be about $2.44 lower than $9.73.
+- Conservative provisional headroom before this documentation session: $2.44.
+- The Graveyard-Shift workspace's ledger entries ($48.5458346) agree with the Console's $48.55.
 
 ## Recording inventory
 
-The recordings are kept outside this repository, in `D:\Graveyard-Shift`, with a manifest. The manifest has 133 entries: 129 validated, 3 skipped, 1 failed. The folders are: Tirion development, Omega agents, SonarQube, mutation testing, automated repairs, crash recovery, overnight execution.
+Snapshot of 2026-12-19 06:16:52 UTC. The recordings are kept in the private recording library, outside this repository, with a manifest. The inventory changes as clips are added; this is a dated snapshot, not a final count.
+
+The manifest has 142 entries: 138 validated, 3 skipped, 1 failed; 0 validated files are missing. Validated clips by folder: Tirion development 30, Omega agents 23, SonarQube 9, mutation testing 13, automated repairs 41, crash recovery 8, overnight execution 13, self-test 1. Labels: original 113, rerun 3, test 22. 37 validated clips fall in the official campaign window; 26 were recorded after it.
 
 **Official campaign footage:**
 
@@ -252,7 +263,7 @@ The recordings are kept outside this repository, in `D:\Graveyard-Shift`, with a
 - crew-phase clips until about 15:09 UTC (the recorder keeps at most 6 clips per milestone);
 - a clip at 19:15 of the crew phase's completion.
 
-**There is no footage of the Gatekeeper phase (19:15 to 20:16) and none of the final 20:16 finish.** The operator's event stream closed itself on the crew phase's `campaign.finished`. A second "campaign started" clip at 19:15 marks the start of the Gatekeeper phase. It is not a new campaign, and it is not footage of the Gatekeeper's work.
+**There is no footage of the Gatekeeper phase (19:15 to 20:16 UTC) and none of the final 20:16 finish.** There is also no footage of the corrupted-copy test or of the replay of the five reissued certificates. The operator's event stream closed itself on the crew phase's `campaign.finished`. A second "campaign started" clip at 19:15 marks the start of the Gatekeeper phase. It is not a new campaign, and it is not footage of the Gatekeeper's work.
 
 **Post-run footage** (labelled original): the certificate replay batch, the PR #2 replay, the Tirion repair sessions, the post-run revalidation and the fresh-checkout replay. One Tirion session (Gazette accuracy, `sess_97eb01f496d90bde`) and the replay of the 5 revalidated certificates ran without video. The Gazette-accuracy session's own record says the recorder was busy with the VPS revalidation.
 
@@ -260,7 +271,7 @@ The recordings are kept outside this repository, in `D:\Graveyard-Shift`, with a
 
 ## Evidence index
 
-Every file below is in this repository. "Establishes" says what the file shows and, where it matters, what it does not.
+Every file below is in this repository unless the row says it is privately held. "Establishes" says what the file shows and, where it matters, what it does not.
 
 ### `runs/gs-official-20261218/`
 
@@ -294,10 +305,13 @@ Every file below is in this repository. "Establishes" says what the file shows a
 
 | File | Establishes |
 |---|---|
-| `01-failed-attempt.journal.txt` | The systemd journal of the failed attempt (exit 2; Gatekeeper skipped). |
-| `01-failed-attempt.gazette.html`, `01-failed-attempt.gazette.md` | The Gazette written after that failed attempt. |
+| `01-failed-attempt.journal.txt` | Privately held, not in the repository. The systemd journal of the failed attempt (exit 2; Gatekeeper skipped). It contains a private machine path and was never committed. |
+| `01-failed-attempt.gazette.security-corrected.html`, `01-failed-attempt.gazette.security-corrected.record.json` | A derivative of the Gazette page written after that failed attempt: only its Content-Security-Policy changed, plus a banner and a provenance comment. The record lists the three differences. |
+| `01-failed-attempt.gazette.md` | The Gazette written after that failed attempt, in Markdown. |
 | `02-tirion-f4-session.txt` | The Tirion session's final report. |
-| `03-fix-commit-3d949fd.txt`, `03-fix-docker.ts.diff` | The fix commit message and the `src/verify/docker.ts` diff. |
+| `03-fix-commit-3d949fd.txt` | The fix commit message. |
+| `03-fix-docker.ts.redacted.diff`, `03-fix-docker.ts.redacted.record.json` | A derivative of the `src/verify/docker.ts` fix diff with 2 e-mail addresses replaced by `<redacted-email>` and 6 provenance lines prepended. The record lists the 8 differences. |
+| `PROVENANCE.md` | For each derivative: the original's name, hash and size, where the original is held, the derivative's hash and size, the tool and every difference. |
 | `04-deployment-and-resume.txt` | The deployed revision and the resume. |
 | `05-recordings.txt` | The recordings made during this recovery. |
 | `crew-config.json` | The rehearsal campaign's configuration. |
@@ -326,9 +340,27 @@ One line per Tirion session: task, session id, start and finish, outcome, models
 
 - the raw `run.jsonl` (sha256 above);
 - 38 of the 39 certificate directories (137 MB, mostly archived PIT reports); their ids and hashes are in `certificates.manifest.json`;
-- one rehearsal journal that contains a private path;
+- one rehearsal journal (`01-failed-attempt.journal.txt`) that contains a private machine path; it was never committed;
+- the originals of the two evidence derivatives: the rehearsal Gazette page `01-failed-attempt.gazette.html` (sha256 `795ed1964cb401bca2011030f5837a836c41f3379f3d90c84ecb4a50e20bfe21`, 11,034 bytes) and the fix diff `03-fix-docker.ts.diff` (sha256 `e9b2e192764a59d8e20cd9896106793b55d749d53c221cb95c74079bd06d0918`, 6,243 bytes). They were removed from the current tree in commit `2eadf23` (a normal commit; history was not rewritten) and remain in Git history at `d71f954`;
 - the replay logs and the fresh SonarCloud lookup of 2026-12-19 that back the replay table;
 - the original Gazette and Gatekeeper summary.
+
+## Validation results (2026-12-19)
+
+These checks were made after the campaign. None of them is part of it.
+
+- **Linux tests.** Ubuntu 24.04 on the project VPS, Node v22.23.4, fresh clone of `9118369`: `tests/writer/process-control.test.ts` 9 of 9 passed, including the 3 tests skipped on Windows (SIGKILL escalation, grandchild holding pipes, stopping a process tree). Recording: clip "linux-process-control-and-uncached-rebuild" is attempt 1 (the tests passed; the rebuild did not run because the operator's script had CRLF line endings). Clip "uncached-rebuild-archived-verifier" is attempt 2.
+- **Uncached rebuild on the existing Docker daemon (not a fresh machine).** `docker build --no-cache` of the campaign's verifier build context, whose Dockerfile and `job.sh` are byte-identical to the ISIN certificate's archived files, under a new tag: 98 s, 12 steps executed, 1 cached (the pinned base image layer was already present). Existing images were not removed or changed. Content comparison with the certificate's recorded image `sha256:cbe2972f...`: the same 3,801 files; every jar, verifier script and seed-info file identical; 936 files differ, all Maven resolver bookkeeping (935 `_remote.repositories`, 1 `.lastUpdated`) that embeds download timestamps. The certificate replay still uses the recorded image (it is present locally); it was NOT run against the rebuilt image. A full fresh-machine reproduction remains unverified.
+- **Cached public replay.** The ISIN certificate from a fresh public clone: 67 s with the recorded image already present.
+
+## SonarQube on graveyard-shift PR #3
+
+At `9118369` the gate was ERROR (new reliability D: 2 bugs S2871; new security C: 2 vulnerabilities Web:S7039). Fixed in `2eadf23`. The new head's analysis: pending; see PR #3. No result is claimed here.
+
+## Owner attestations
+
+- Human non-intervention during the official campaign: [Owner to confirm].
+- No employer materials used: [Owner to confirm].
 
 ## Limitations and pending owner decisions
 
@@ -337,19 +369,20 @@ Limitations:
 - The Writer and Tirion costs are local estimates. No invoice was checked line by line. The Console figures were verified by the owner.
 - A final certificate's EXTERNAL result is recorded text. The certificate id does not authenticate it. The fresh SonarCloud lookup is a separate check.
 - The Auditor's verdicts are a model's opinion. Replay re-checks the quotes, not the opinion.
-- 15 of the 72 kills are provisional. The post-run revalidation reproduced 9 kills in 5 reissued certificates, unpublished. The inputs do not explain the gap between 9 and 15.
+- 15 of the 72 kills are provisional. After the post-run revalidation, five reissued certificates cover 9 of them and three retained certificates cover the other 6. All 15 stay provisional pending external publication and exact-head SonarQube approval. The retained three have not been replayed again.
 - 85 items were still queued when the crew stopped. The result is not the whole library.
 - 7 items failed on class names containing `$`. A fix is not part of this pass.
 - 42 of 86 rejections ended on the license-header rule and 34 on reflection. The Writer's guidance and the enforcement do not match. A fix is not part of this pass.
 - There is no footage of the Gatekeeper phase.
 - The statement of human non-intervention during the official campaign is not made here: [Owner to confirm].
 - Generated commit dates do not show real times (see the README).
-- The main-branch SonarQube gate is pending (see below).
+- The main-branch SonarQube gate is pending. On graveyard-shift PR #3 the gate at `9118369` was ERROR (see "SonarQube on graveyard-shift PR #3"). The analysis of the new head is pending; see PR #3.
+- A full fresh-machine reproduction remains unverified (see "Validation results").
 
 Pending owner decisions:
 
 1. The statement of human non-intervention during the official campaign: [Owner to confirm].
 2. Whether to publish the three revalidated classes to the fork as draft PRs. That needs a SonarQube OK at the exact heads before their certificates can become final.
 3. The merge decision for graveyard-shift PR #2 and the post-run branch, and a fresh SonarQube main analysis after an authorized integration. The main gate is pending until then.
-4. The personal e-mail address in commit author metadata (already public in history).
+4. The personal e-mail address in commit author metadata of earlier commits (already public in history; history was not rewritten). Commits from `2eadf23` on use the GitHub noreply address.
 5. A person's judgement of the suspected bug (`GenericValidator.matchRegexp` with an empty pattern). It is a model's opinion, not a confirmed Apache defect.
