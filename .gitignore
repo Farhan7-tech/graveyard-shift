@@ -17,3 +17,29 @@ logs/
 Thumbs.db
 desktop.ini
 .work/
+
+# Local campaign configuration and credential files
+*.env
+*.env.local
+*.env.bak
+*.env.backup
+.npmrc
+*.pem
+*.p12
+*.pfx
+*.key
+id_ed25519
+id_rsa
+
+# Local production files and private review exports
+DEMO-PRODUCTION/
+evidence-raw/
+GS-??????????/
+release-review/
+Graveyard-Shift-private-review.zip
+Graveyard-Shift-Audit-Evidence.zip
+Graveyard-Shift-Codex-Handoff.md
+Graveyard-Shift-Repository-Review*/
+Graveyard-Shift-Repository-Review*.zip
+Graveyard-Shift-Privacy-Audit.md
+Graveyard-Shift-Preview.html

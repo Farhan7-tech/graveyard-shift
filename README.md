@@ -1,53 +1,69 @@
-# Graveyard Shift
+<h1>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/graveyard-shift.svg#still">
+    <img width="100%" src="docs/assets/graveyard-shift.svg" alt="Graveyard Shift — Overnight mutation testing for Java">
+  </picture>
+</h1>
 
-**Results of the official campaign `gs-official-20261218`** (campaign ledger; Writer amounts are Tirion's local estimates, the others provider-reported; none is an invoice):
+**[Morning report](docs/morning-report.md) · [Replay a certificate](#verify-a-certificate) · [Recovery drill](#recovery-drills) · [Windows verification](docs/windows-verification.md)**
 
-- 31 accepted changes in 19 test files.
-- 72 verified kills; 57 of them have exact-head SonarQube approval. The other 15 are provisional.
-- 16 tests-only draft PRs on our fork: [fork pull requests](https://github.com/Farhan7-tech/commons-validator/pulls).
-- Crew time 7 h 05 min 38 s.
-- 23 of 23 final certificates replayed (INTEGRITY, REPRODUCED and EXTERNAL all PASS).
-- Campaign ledger cost $48.01 (estimate and provider-reported basis).
+**Graveyard Shift finds gaps in passing Java tests.** Overnight, an Omega crew checks Apache Commons Validator, asks Tirion to write JUnit tests and opens draft pull requests on our fork. Production code stays untouched.
 
-Links: [full report](docs/official-campaign.md), [corrected Gazette](runs/gs-official-20261218/gazette-corrected/gazette.md), [certificate manifest](runs/gs-official-20261218/certificates.manifest.json), [sanitized run log](runs/gs-official-20261218/run.sanitized.jsonl), [public ISIN certificate](certificates/official-20261218/wi_8a63dc648dc3f429/), [fork pull requests](https://github.com/Farhan7-tech/commons-validator/pulls).
+## Two tests caught seven more faults
 
-Graveyard Shift is a crew that improves Java tests overnight, on a fork of Apache Commons Validator. PIT finds code changes (mutants) that the existing tests do not detect. For each cluster of such mutants Tirion writes a JUnit test, a Docker verifier checks it in isolation, an independent Auditor model checks its expected values against the documentation, and a replayable certificate records the evidence. Production code is never modified: a result is a tests-only diff.
+PIT introduced 13 deliberate faults in `ISINValidator`. The original tests caught **5 of 13**. With two new tests, the suite caught **12 of 13**. One fault still slipped through.
 
-`Graveyard_Shift_Master_Plan_v3.md` is the authoritative brief.
+The difference came down to two letters. With country checking enabled, the validator should reject the unknown `AB` prefix even with a valid check digit. It should accept `AA`, a special case. The new tests check both.
+
+[Read the two tests](certificates/official-20261218/wi_8a63dc648dc3f429/artifacts/candidate-test.java) · [Inspect fork PR #8](https://github.com/Farhan7-tech/commons-validator/pull/8) · [Open the public certificate](certificates/official-20261218/wi_8a63dc648dc3f429/)
+
+## Across the library
+
+On December 18, the crew ran for **7 h 05 min 38 s**. With Gatekeeper review, the [full campaign](docs/official-campaign.md) took **8 h 07 min 30 s**.
+
+| Result | Evidence |
+| --- | --- |
+| **72** additional mutations caught | **57 final** with SonarQube approval at the exact commit · **15 provisional** |
+| **16** [draft pull requests](https://github.com/Farhan7-tech/commons-validator/pulls) | 31 accepted changes in 19 test files on our fork |
+| **23 of 23** final certificates replayed | [Manifest](runs/gs-official-20261218/certificates.manifest.json) · One complete official example is public |
+| **$48.01** campaign cost | [Run log](runs/gs-official-20261218/run.sanitized.jsonl) · Tirion estimates plus provider-reported costs |
+
+[Read the corrected Gazette](runs/gs-official-20261218/gazette-corrected/gazette.md) for all 21 actions, including the three classes Gatekeeper blocked.
+
+## Pull the plug
+
+Run the free coordinator drill in a writable checkout with Git, Node.js 22.18+ and npm.
+
+```sh
+npm ci
+npm run drill
+```
+
+The drill interrupts the coordinator at three points and checks what happens after each restart. [Native Windows passed all 56 checks](docs/windows-verification.md#free-coordinator-drill). The drill uses local fixtures and writes a [recovery report](evidence/recovery/). See [setup and fallback instructions](#recovery-drills).
 
 ## Pipeline and status
 
-| Stage | What it does | Status in this checkout |
-|---|---|---|
-| Scout (PIT baseline) | Runs the target's tests and PIT in the verifier image; `src/pit/`, `scripts/pit-baseline.ts` | implemented |
-| Clusterer | Groups surviving and uncovered mutants by method (`src/pit/baseline.ts`, `src/pipeline/plan.ts`) | implemented |
-| Omega Triager | Reads the evidence and decides whether a documented contract supports a test (`src/agents/triager.ts`) | implemented |
-| Tirion Writer | Writes the test through the Tirion CLI (`src/writer/tirion-writer.ts`) | implemented |
-| Docker Verifier | Runs the new test, the suite and PIT in a locked-down container (`src/verify/`) | implemented |
-| Independent Auditor | A different model checks each assertion against quoted sources (`src/agents/auditor.ts`) | implemented |
-| Gatekeeper | Draft PRs on our fork only, SonarQube checked at the exact head, one correction round, certificates reissued as final (`src/gatekeeper/`, `scripts/gatekeeper.ts`) | implemented: publication is retryable, per-class files use full class names as keys, and the guarded `--revalidate-class` re-verifies a blocked class without publishing; the Gazette reads its summary (`gatekeeper/summary.json`) and otherwise says "not run" |
-| Certifier | Builds and replays Proof-of-Kill certificates (`src/certificate/`) | implemented |
-| Gazette | Morning report as one HTML page plus Markdown (`src/gazette/`, `scripts/gazette.ts`) | implemented |
+1. **Find a gap.** [PIT](src/pit/) changes the target code in isolation. The [planner](src/pipeline/plan.ts) groups undetected changes by method.
+2. **Write a test.** The [Triager](src/agents/triager.ts) checks the documented behavior. The [Tirion Writer](src/writer/tirion-writer.ts) turns it into a JUnit test.
+3. **Check the claim.** The [Docker verifier](src/verify/) runs the suite and PIT. A different model [audits the assertions](src/agents/auditor.ts) against the documentation.
+4. **Prepare a review.** [Gatekeeper](src/gatekeeper/) opens drafts on our fork and checks SonarQube at the exact commit. The [Certifier](src/certificate/) packages the evidence for replay. The [Gazette](src/gazette/) collects the results for morning review.
 
-Around the pipeline: a durable coordinator (SQLite ledger, JSONL run log, lease, checkpoints), a cost ledger with reservations, secret redaction (`src/env.ts`), and a Tirion session recorder.
+The coordinator tracks work in SQLite and records events in JSONL. It uses leases, checkpoints and budget reservations to resume interrupted work. Gatekeeper can retry publication or revalidate a blocked class locally without publishing.
+
+[Project brief](Graveyard_Shift_Master_Plan_v3.md) · [Operations](docs/operations.md) · [Security boundaries](#security-boundaries) · [AI tools](#ai-tools-disclosure)
 
 ## Results
 
-Smaller measurements are not restated here, so they cannot go stale. See `EXPERIMENTS.md` and the files under `evidence/` (`evidence/benchmarks/`, `evidence/pit/`, `evidence/recovery/`, `evidence/tirion-sessions.jsonl`, `evidence/verifier-image.json`). Run logs of campaigns are kept with their state folders; the Gazette summarises one campaign from its own ledgers.
+See [experiments](EXPERIMENTS.md) and [supporting evidence](evidence/) for earlier measurements.
 
 ### Official campaign
 
-Campaign `gs-official-20261218` ran on 2026-12-18 against our fork `Farhan7-tech/commons-validator` (base commit `75d197070fe8e640b02518065ca4d2ee997df575`). Measured results:
+Campaign `gs-official-20261218` ran on December 18, 2026 against our fork `Farhan7-tech/commons-validator` at `75d197070fe8e640b02518065ca4d2ee997df575`.
 
-- **Time:** the crew ran 7 h 05 min 38 s. With the Gatekeeper phase the whole campaign took 8 h 07 min 30 s. The crew stopped because the remaining budget could not cover one more item plus the finishing reserve.
-- **Kills:** 72 distinct mutations newly killed by accepted tests: 57 are covered by final certificates and 15 only by provisional ones.
-- **Changes:** 31 accepted changes in 19 test files.
-- **Draft PRs:** 16 tests-only draft PRs on our fork (#2 to #17). All 16 have SonarQube gate OK at their exact heads. No PR was opened against upstream Apache.
-- **Blocked classes:** 3 classes were blocked at the Gatekeeper's certificate reissue: `GenericTypeValidator`, `ValidatorResources` and `routines.DomainValidator`. The recheck verified only killed mutations, so an unchanged survivor of an item's original cluster had no outcome, and the certificate check refused. This is fixed in the code after the campaign. Their 15 kills stay provisional. After the post-run revalidation (not part of the campaign), five certificates covering 9 kills were reissued at the final class heads and three certificates covering 6 kills were retained. All 15 remain provisional pending external publication and exact-head SonarQube approval.
-- **Cost:** campaign ledger cost $48.01 of a $51.50 limit (Writer amounts are Tirion's local estimates, the others are provider-reported; not an invoice).
-- **Replay:** 23 of 23 final certificates were replayed independently after the campaign: INTEGRITY, REPRODUCED and EXTERNAL all PASS.
-
-Details, the original and the corrected results, the per-certificate table and the limits of these claims are in `docs/official-campaign.md`. The campaign's sanitized run log, the certificate manifest and the corrected Gazette are in `runs/gs-official-20261218/`.
+- **Budget.** The crew stopped when it could no longer fund another item plus its finishing reserve. The ledger shows $48.01 against a $51.50 cap. The Writer costs are Tirion estimates. The other amounts came from providers.
+- **Publication.** Fork drafts #2 through #17 passed SonarQube at their exact commits. No pull request went to upstream Apache.
+- **Blocked classes.** Gatekeeper omitted unchanged surviving mutations from a recheck. It could not reissue certificates for `GenericTypeValidator`, `ValidatorResources` and `routines.DomainValidator`. After the fix, local revalidation reissued five certificates covering nine kills and retained three covering six. All 15 kills remain provisional pending publication and SonarQube approval at the final commits.
+- **Replay.** All 23 final certificates passed INTEGRITY, REPRODUCED and EXTERNAL in the independent post-run replay. The [campaign report](docs/official-campaign.md) includes the original figures, corrections and individual results.
 
 ### Official ISIN example
 
@@ -55,10 +71,11 @@ Fork PR #8, certificate `b79094ba...`, class `routines.ISINValidator`: 13 mutati
 
 ### Reproducibility boundary
 
-One complete official certificate is public ([`certificates/official-20261218/wi_8a63dc648dc3f429/`](certificates/official-20261218/wi_8a63dc648dc3f429/)). The other certificates are identified in the [certificate manifest](runs/gs-official-20261218/certificates.manifest.json) (id, class, method, hash) and are held privately. Prerequisites: Git, Node.js 22.18 or newer, `npm ci`, Docker, and network access for the clone and the image build. Three results must be kept apart:
+One complete official certificate is public ([`certificates/official-20261218/wi_8a63dc648dc3f429/`](certificates/official-20261218/wi_8a63dc648dc3f429/)). The [certificate manifest](runs/gs-official-20261218/certificates.manifest.json) lists 39 records. Eight were superseded, leaving 23 final and 8 provisional certificates. The remaining official certificates are held privately. Prerequisites: Git, Node.js 22.18 or newer, `npm ci`, Docker, and network access for the clone and the image build. The measurements below used different cache states.
 
 - **Cached replay:** 67 s from a fresh public clone, with the recorded verifier image already present. Measured.
 - **Uncached rebuild on an existing daemon:** `docker build --no-cache` of the verifier build context took 98 s on a host that already had Docker and the pinned base image layer. The rebuilt image has the same 3,801 files as the recorded one; 936 differ, all Maven resolver bookkeeping with download timestamps. The certificate replay was not run against the rebuilt image.
+- **Fresh Windows checkout, 20 December 2026.** The full [ISIN replay](docs/windows-verification.md) passed in **6m 57.86s**, including a **4m 19s** rebuild from the archived files. The recorded image and matching verifier tag were missing. The pinned Maven base was present and two build steps used cached layers.
 - **Fresh-machine build:** a build from nothing on a new machine is unverified.
 
 ### Commit dates
@@ -79,15 +96,21 @@ The owner confirmed these on 2026-12-19:
 
 ## Requirements
 
-- Node.js 22.18 or newer and npm.
-- Docker. JDK 21 and Maven are used only inside the verifier image.
-- The Tirion CLI (the Writer) and the Claude CLI (the Triager and the Auditor, unless `GRAVEYARD_MODEL_PROVIDER=anthropic-api` is set).
-- An Anthropic API key and a spending limit for real campaigns. Replaying a certificate needs neither a model nor a key.
+Start with Git, Node.js 22.18 or newer and npm. Run `npm ci` in a writable checkout.
+
+| Task | Additional requirements |
+| --- | --- |
+| [Free recovery drill](#recovery-drills) | Local child processes and temporary files |
+| [Public certificate replay](#verify-a-certificate) | Docker and network access. JDK 21 and Maven run inside the image. No model or API key is needed. |
+| Full test suite | Claude CLI available to the provider test |
+| Paid campaign | Docker, Tirion CLI, an Anthropic API key and a spending limit. The Triager and Auditor use Claude CLI unless `GRAVEYARD_MODEL_PROVIDER=anthropic-api` is set. |
+
+The complete `npm test` suite and `npm run check` need a discoverable **Claude CLI**. A provider test resolves the executable even with a simulated runner. Install it in a [supported location](src/agents/claude-cli-provider.ts) or set `GRAVEYARD_CLAUDE` to its absolute executable path. The coordinator drill and certificate replay work without it.
 
 ## Setup and commands
 
 ```
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run check          # typecheck and tests
@@ -115,10 +138,25 @@ npm run gazette -- --state <name> [--feature <certificate id>] [--baseline <name
 
 `crew run` spends real money. Its worst-case cost per item is reserved before each paid call and the campaign stops taking new items when the remaining budget cannot cover one. `npm run gazette` writes `gazette.html` and `gazette.md` into the state folder (or `--out`), from the state's ledgers, `run.jsonl`, certificates and optional Gatekeeper summary only, atomically and from scratch each time.
 
-Recovery drills (SIGKILL at fixed points, then restart and measure):
+### Recovery drills
+
+For the **free coordinator drill**, use Node.js 22.18+, npm and Git. Run `npm ci` in a writable checkout. Allow temporary files and local child process creation and termination. If Git is outside the fixed install locations, set `GRAVEYARD_GIT` to its absolute executable path. The drill uses local fixtures and needs no Docker, model CLI, key or paid call.
+
+On 20 December 2026, `npm run drill` passed **3 scenarios and 56/56 assertions** on [native Windows](docs/windows-verification.md). If the `tsx` launcher cannot open its IPC pipe, run the same script through Node instead. Choose one command.
+
+```sh
+npm run drill
+```
+
+Fallback for an IPC error
+
+```sh
+node --import tsx scripts/pull-the-plug.ts
+```
+
+The separate **paid crew drill** uses the real agents.
 
 ```
-npm run drill                                  # coordinator drill, no paid work (also scripts/pull-the-plug.sh)
 npm run drill:crew -- --state <name> --target <name> --limit-usd <n>   # real crew, spends money
 ```
 
@@ -131,11 +169,11 @@ The foundation CLI runs a plain item file through the durable coordinator withou
 The official example is the certificate for `routines.ISINValidator#checkCode` (fork PR #8; 3 claimed and 4 additional kills). From a fresh clone:
 
 ```
-npm install
-npx tsx scripts/verify-certificate.ts official-20261218/wi_8a63dc648dc3f429 --expect-id b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4
+npm ci
+node --import tsx scripts/verify-certificate.ts official-20261218/wi_8a63dc648dc3f429 --expect-id b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4
 ```
 
-Prerequisites: Git, Node.js 22.18 or newer, `npm ci` (or `npm install`), Docker, and network access for the clone and the image build. No credentials and no model are needed. The verifier image is built once from the archived Dockerfile. For reference, building the campaign's verifier image took 111 s on a 4 vCPU host, and an uncached rebuild on an existing daemon took 98 s (see "Reproducibility boundary"). A build on a fresh machine is unverified. The replay itself takes about 1 to 2 minutes (67 s measured from a fresh public clone, with the image already present).
+Prerequisites: Git, Node.js 22.18 or newer, `npm ci` (or `npm install`), Docker, and network access for the clone and the image build. No credentials and no model are needed. The verifier image is built once from the archived Dockerfile. For reference, building the campaign's verifier image took 111 s on a 4 vCPU host, and an uncached rebuild on an existing daemon took 98 s (see "Reproducibility boundary"). A build on a fresh machine is unverified. The 67 s replay used a cached image. See [Reproducibility boundary](#reproducibility-boundary) for the separate Windows measurement. On Windows, keep `GRAVEYARD_WORK_ROOT` outside AppData and avoid commas in its path.
 
 The command prints INTEGRITY (hashes and archived evidence), REPRODUCED (rebuild and rerun in Docker) and EXTERNAL (the SonarQube result recorded at publication), each separately; a hash match alone never counts as reproduced. `--expect-id` fails the check if the certificate has another id. The measured result from the fresh clone was PASS for all three. See `certificates/README.md`.
 
@@ -163,13 +201,17 @@ npx tsx scripts/verify-certificate.ts wi_fa0fea1429ca1d78 --integrity-only
 - [`docs/official-campaign.md`](docs/official-campaign.md), [`docs/demo-shot-list.md`](docs/demo-shot-list.md)
 - [`CHECKLIST.md`](CHECKLIST.md), [`DECISIONS.md`](DECISIONS.md), [`EXPERIMENTS.md`](EXPERIMENTS.md), [`BLOCKERS.md`](BLOCKERS.md)
 
+The [campaign report](docs/official-campaign.md) predates integration. PR #3 subsequently merged into main at `818fa695`, which passed the [SonarQube Cloud main gate](https://sonarcloud.io/summary/overall?id=Farhan7-tech_graveyard-shift&branch=main) as captured on 19 December 2026.
+
 ## AI tools disclosure
 
-- **Tirion** wrote the code, tests, configuration, scripts and documentation of this repository; its sessions are recorded in `evidence/tirion-sessions.jsonl`. Tirion is also the Writer agent at run time.
-- **Omega** (`@future-agi` packages) is the agent runtime: the crew's agents and durable workflow run on it.
-- **Claude Code** coordinated the work: architecture, planning, delegating to Tirion, review, independent verification and infrastructure operations. One exception: the final release documentation corrections of 2026-12-19 (owner attestations, SonarQube status, replay chronology, cost and recording snapshots in `README.md`, `docs/official-campaign.md`, `docs/demo-shot-list.md`, `CHECKLIST.md`, `DECISIONS.md` and `BLOCKERS.md`) were edited directly by Claude Code at the owner's direction, during a development and budget freeze, without a Tirion session.
-- **Codex** (OpenAI) acted as a read-only independent supervisor and auditor during and after the official campaign. It changed no code, state or services.
-- The **Triager** and the **Auditor** use Claude models, and the Auditor must be a different model from the Writer. The Auditor's judgement is a model's opinion and is labelled so in every certificate.
+**Development.** Tirion was the primary author of the code, tests, configuration, scripts and documentation. See the [session record](evidence/tirion-sessions.jsonl). Claude Code coordinated architecture, planning, delegation, review, independent verification and infrastructure operations. On 19 December 2026, Claude Code directly edited the final release documentation (owner attestations, SonarQube status, replay chronology, cost and recording snapshots in `README.md`, `docs/official-campaign.md`, `docs/demo-shot-list.md`, `CHECKLIST.md`, `DECISIONS.md` and `BLOCKERS.md`) at the owner's direction, during a development and budget freeze, without a Tirion session.
+
+**Campaign runtime.** Omega ran the durable workflow, Triager and Auditor and supervised the Tirion Writer, which generated JUnit tests. The Triager and Auditor used Claude models. The Auditor used a different model from the Writer and supplied a labelled model judgement.
+
+**Supervision and independent checks.** OpenAI Codex observed the official campaign read-only and reported status. Claude Code captured status and streamed the log for recording. Neither directed the crew during the run. Afterward, ChatGPT assisted with independent cloud verification. Codex ran the separate Windows replay and recovery drill, reviewed the public repository and prepared the documentation proposal, including the README design and animated illustration. With the owner’s approval, Codex applied the seven-file release update directly, including the documentation, SVG and `.gitignore`. No Tirion session was used for this update.
+
+**Demonstration.** Codex assisted with evidence selection and review of the demo. ElevenLabs generated narration for the review cut. These production activities took place outside the campaign.
 
 ## Credits
 
