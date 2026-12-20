@@ -1,24 +1,13 @@
 # Recording security (OBS)
 
-Facts inspected on 2026-12-17.
+Use a dedicated OBS profile for the demo. Keep workstation details, network settings and diagnostic screenshots in private notes.
 
-## Findings
+## Before recording
 
-- OBS Studio 32.1.2, obs-websocket 5.7.3.
-- Password authentication is on.
-- TCP port 4455 listens on all interfaces (`::`). OBS offers no loopback-only setting in its settings dialog.
-- The PC's Wi-Fi profile is **Public**.
-- An existing inbound allow rule for OBS applies to Public networks.
-
-**Risk:** other devices on the same network can reach the WebSocket password prompt. They cannot control OBS without the password, but the prompt is exposed.
-
-## Recommended (owner only, as administrator)
-
-- Add an inbound **block** rule for TCP 4455, or disable the WebSocket server whenever not recording.
-- Keep password authentication on.
-- Never share the OBS config folder (it holds the WebSocket password).
-
-**No firewall change was made.** Nothing in this repository changes firewall rules.
+- Disable the OBS WebSocket server when automation is unnecessary.
+- If the recorder needs it, keep authentication enabled and restrict inbound connections to the intended client. A local browser source alone does not restrict WebSocket access.
+- Check the active network and firewall rules on the recording host. Stop if access is broader than intended.
+- Keep credentials and OBS configuration files outside the repository.
 
 ## What the recorder captures
 
@@ -27,3 +16,7 @@ Facts inspected on 2026-12-17.
 - Page content passes through a sanitizer before display.
 - A separate OBS profile is used for recording.
 - The WebSocket password is read at run time and is never stored or printed.
+
+## Before sharing
+
+Review the exported video at full resolution, including transitions and terminal output. Check for credentials, account details, personal paths and private hostnames. Share only the reviewed export. Keep raw captures and the OBS profile private.
