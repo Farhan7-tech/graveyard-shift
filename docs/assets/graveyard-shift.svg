@@ -4,7 +4,12 @@
 <style>
 @keyframes flicker{0%,100%{opacity:.45}48%{opacity:1}}
 @keyframes fall{0%,64%{opacity:0;transform:translate(0,0)}66%{opacity:1}72%,100%{opacity:0;transform:translate(-152px,60px)}}
+@keyframes ripple{0%,100%{transform:translateX(-3px) scaleX(.86);opacity:.52}50%{transform:translateX(4px) scaleX(1.08);opacity:1}}
 @media (prefers-reduced-motion:no-preference){
+.reflection{transform-box:fill-box;transform-origin:center;animation:ripple 6.4s ease-in-out infinite}
+.reflection:nth-of-type(2n){animation-delay:-2.1s;animation-duration:5.2s}
+.reflection:nth-of-type(3n){animation-delay:-4.4s;animation-duration:7.3s}
+.twinkle:nth-of-type(even){animation-delay:-.7s;animation-duration:5s}
 .glow{animation:flicker 6s ease-in-out infinite}
 .twinkle{animation:flicker 4s ease-in-out -2s infinite}
 .streak{animation:fall 12s ease-in-out -4s infinite}
@@ -190,29 +195,29 @@
 <path d="M932 329h20" stroke="#a6cecf" opacity="0.23"/>
 <path d="M1056 311h41" stroke="#a6cecf" opacity="0.13"/>
 <path d="M996 320h26" stroke="#a6cecf" opacity="0.4"/>
-<path d="M1017 331h50" stroke="#ffe8aa" opacity="0.13"/>
-<path d="M1016 322h14" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M959 329h42" stroke="#ffe8aa" opacity="0.13"/>
-<path d="M994 345h22" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M992 283h48" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M1009 322h25" stroke="#ffe8aa" opacity="0.4"/>
-<path d="M968 306h44" stroke="#ffe8aa" opacity="0.4"/>
-<path d="M991 369h24" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M999 370h10" stroke="#ffe8aa" opacity="0.13"/>
-<path d="M1004 363h38" stroke="#ffe8aa" opacity="0.4"/>
-<path d="M1018 292h29" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M1019 363h57" stroke="#ffe8aa" opacity="0.4"/>
-<path d="M957 305h32" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M977 282h42" stroke="#ffe8aa" opacity="0.13"/>
-<path d="M968 352h44" stroke="#ffe8aa" opacity="0.13"/>
-<path d="M1004 322h11" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M973 311h46" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M1013 356h26" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M965 350h44" stroke="#ffe8aa" opacity="0.13"/>
-<path d="M996 312h41" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M957 368h52" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M1007 304h27" stroke="#ffe8aa" opacity="0.23"/>
-<path d="M987 289h38" stroke="#ffe8aa" opacity="0.13"/>
+<g class="reflection"><path d="M1017 331h50" stroke="#ffe8aa" opacity="0.13"/></g>
+<g class="reflection"><path d="M1016 322h14" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M959 329h42" stroke="#ffe8aa" opacity="0.13"/></g>
+<g class="reflection"><path d="M994 345h22" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M992 283h48" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M1009 322h25" stroke="#ffe8aa" opacity="0.4"/></g>
+<g class="reflection"><path d="M968 306h44" stroke="#ffe8aa" opacity="0.4"/></g>
+<g class="reflection"><path d="M991 369h24" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M999 370h10" stroke="#ffe8aa" opacity="0.13"/></g>
+<g class="reflection"><path d="M1004 363h38" stroke="#ffe8aa" opacity="0.4"/></g>
+<g class="reflection"><path d="M1018 292h29" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M1019 363h57" stroke="#ffe8aa" opacity="0.4"/></g>
+<g class="reflection"><path d="M957 305h32" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M977 282h42" stroke="#ffe8aa" opacity="0.13"/></g>
+<g class="reflection"><path d="M968 352h44" stroke="#ffe8aa" opacity="0.13"/></g>
+<g class="reflection"><path d="M1004 322h11" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M973 311h46" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M1013 356h26" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M965 350h44" stroke="#ffe8aa" opacity="0.13"/></g>
+<g class="reflection"><path d="M996 312h41" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M957 368h52" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M1007 304h27" stroke="#ffe8aa" opacity="0.23"/></g>
+<g class="reflection"><path d="M987 289h38" stroke="#ffe8aa" opacity="0.13"/></g>
 <path d="M0 155L489 199 687 219 803 264 883 272 927 283 760 291 892 315 731 354 722 374H0Z" fill="#0d283b"/>
 <use xlink:href="#pine" transform="translate(580 169) scale(0.44)" fill="#0d283b"/>
 <use xlink:href="#pine" transform="translate(590 161) scale(0.54)" fill="#0d283b"/>

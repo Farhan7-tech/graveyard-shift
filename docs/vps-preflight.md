@@ -1,6 +1,6 @@
 # VPS preflight (AWS), read-only
 
-**The host is NOT confirmed and may run another project. Run nothing from this list until the owner confirms the host.** Every command below only reads state. Do not read other workloads' files or environment.
+**Confirm the intended host and obtain owner approval before running these checks.** A shared host may run other projects. Every command below only reads state. Do not read other workloads' files or environment.
 
 ## Checks
 
