@@ -1,6 +1,6 @@
 # Checklist
 
-Checks reflect evidence available by 20 December 2026. Milestone dates are targets.
+Updated 21 December 2026. Milestones below record the original campaign. See [open issues](BLOCKERS.md) for remaining engineering work.
 
 ## P0 milestones
 - [x] G1 (17 Dec): target builds; stable mutation keys over two baseline runs; restricted Tirion edit; Omega resumes across three interruption points; gate results or blocker recorded. All parts are evidenced (the gate on this repo's main was OK at 0a7e78b). The fork's first SonarQube analysis ran on 2026-12-18; the initial gate on the fork was NONE before new code arrived (see EXPERIMENTS.md, Day 2).
@@ -37,13 +37,14 @@ Checks reflect evidence available by 20 December 2026. Milestone dates are targe
 - [x] Public repository with [license](LICENSE), [setup](README.md#setup-and-commands) and [AI disclosures](README.md#ai-tools-disclosure)
 - [x] [Sanitized log](runs/gs-official-20261218/run.sanitized.jsonl) spans the six-hour requirement. Read-only monitoring is disclosed in the owner attestation.
 - [x] Recovery demonstrated in the [coordinator drill](docs/windows-verification.md) and included in the private review cut.
-- [x] [SonarQube Cloud main gate](https://sonarcloud.io/summary/overall?id=Farhan7-tech_graveyard-shift&branch=main) passed at `818fa695` (19 Dec capture).
+- [x] [SonarQube Cloud main gate](https://sonarcloud.io/summary/overall?id=Farhan7-tech_graveyard-shift&branch=main) passed on [the PR #4 merge at `6a41856`](https://github.com/Farhan7-tech/graveyard-shift/runs/156307828494) on 20 December.
 - [x] Narrated review cut prepared, 175 seconds.
-- [ ] Final video privacy approval and submission link
+- [x] Owner completed the video privacy review.
+- [ ] Supply the hosted demo link and check signed-out playback.
 - [ ] Sponsor feedback form
 - [ ] Submission confirmation recorded
 
-## Post-campaign (updated 2026-12-20)
+## Post-campaign
 See [official results](docs/official-campaign.md) for campaign figures and [Windows verification](docs/windows-verification.md) for the later replay.
 - [x] Official campaign `gs-official-20261218` ran: crew 7 h 05 min 38 s, 8 h 07 min 30 s with the Gatekeeper phase; 72 distinct kills (57 final-certified + 15 provisional); 31 changes in 19 files
 - [x] 16 tests-only draft PRs on our fork (#2 to #17), SonarQube gate OK at each exact head; 0 PRs on upstream Apache
@@ -56,7 +57,7 @@ See [official results](docs/official-campaign.md) for campaign figures and [Wind
 - [x] Statement of human non-intervention during the official campaign: confirmed by the owner on 2026-12-19, with read-only monitoring disclosed (README, "Attestations")
 - [x] No employer materials used: confirmed by the owner on 2026-12-19
 - [x] SonarQube gate on graveyard-shift PR #3 (integration PR, contains PR #2): OK at `94b88cb` on 2026-12-19
-- [x] PR #3 integrated at `818fa695`. See the main gate above.
+- [x] PR #3 integrated at `818fa695`. [PR #4](https://github.com/Farhan7-tech/graveyard-shift/pull/4) added the [morning summary](docs/morning-report.md) and Windows verification at `6a41856`.
 - [x] Review cut includes recovery. The Gatekeeper phase has no live footage.
 - [ ] Writer policy guidance matches the enforcement (42 of 86 rejections on the license-header rule, 34 on reflection)
 - [ ] Items failing on class names containing `$` (7 items)
