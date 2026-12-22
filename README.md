@@ -9,6 +9,14 @@
 
 Graveyard Shift finds gaps in passing Java tests. Overnight, **Omega** coordinates the work, **Tirion** writes JUnit tests and **SonarQube** checks the changes. Maintainers wake up to draft pull requests on a fork, with evidence for each result. Production code stays untouched.
 
+## Judge’s guide
+
+1. **Build.** [Tirion’s Gatekeeper session](evidence/tirion-sessions.jsonl#L38) and the [publisher tests](tests/gatekeeper/publisher.test.ts) show the development work.
+2. **Overnight.** Follow Scout → Triager → Writer → Verifier → Auditor in the [Omega timeline](runs/gs-official-20261218/gazette-corrected/gazette.md#agent-timeline). Open the [sanitized log](runs/gs-official-20261218/run.sanitized.jsonl) with **Raw** for timestamps.
+3. **Recovery.** The official run had zero crashes. A [separate crew drill](evidence/recovery/2026-12-17T19-43-18-038Z-crew.json) killed the coordinator three times and resumed saved work. [Try the free drill](#pull-the-plug).
+4. **Review.** See [the SonarQube finding and fix](docs/official-campaign.md#sonarqube-correction-example-issnvalidator-fork-pr-9) on [ISSN draft #9](https://github.com/Farhan7-tech/commons-validator/pull/9). The [corrected Gazette](runs/gs-official-20261218/gazette-corrected/gazette.md#full-action-list) lists 16 drafts and three blocked classes. **57 mutations have final certificates. Another 15 remain provisional.**
+5. **Verify.** [Inspect the public ISIN certificate](certificates/official-20261218/wi_8a63dc648dc3f429/certificate.md) and [replay it locally](#verify-a-certificate). The [midnight schedule and optional Discord delivery](docs/operations.md#midnight-start-and-morning-delivery) are post-run additions.
+
 ## Two tests raised fault detection from 5/13 to 12/13
 
 [PIT](https://pitest.org/) introduced 13 small changes to `ISINValidator` in Apache Commons Validator. The existing tests caught five. Two new tests caught seven more. **One change still slips through.**
@@ -51,7 +59,7 @@ node --import tsx scripts/pull-the-plug.ts
 
 ## Verify a certificate
 
-After `npm ci`, replay the ISIN example without model credentials. Docker and network access are required. The image supplies Java 21 and Maven. On Windows, keep `GRAVEYARD_WORK_ROOT` outside AppData and avoid commas in the path.
+Use the clone and install steps above. Full replay needs Git access to the public Commons Validator fork, a running Linux Docker engine and, on cache misses, access to the base image registry and Maven repositories. The archived build uses Java 21, Maven 3.9.10, PIT 1.31.0 and the PIT JUnit 5 plugin 1.2.3. No model credentials, Tirion or local Java installation are needed. On Windows, keep `GRAVEYARD_WORK_ROOT` outside AppData and avoid commas in the path.
 
 ```sh
 node --import tsx scripts/verify-certificate.ts official-20261218/wi_8a63dc648dc3f429 --expect-id b79094ba6ceb19a3dfe7107ac2964ff13d2367733536bdf3d65a3b1af87c4ac4
@@ -126,6 +134,6 @@ The owner [confirmed](docs/official-campaign.md#owner-attestations) read-only mo
 
 [Tirion](evidence/tirion-sessions.jsonl) was the primary development tool and wrote the generated tests. Omega ran the crew. Claude models handled triage and audit.
 
-Claude Code coordinated development, captured status and [directly edited release documentation](https://github.com/Farhan7-tech/graveyard-shift/blob/6a41856a96a325ae6fb5ed9f659aa2c2f759d4d9/README.md#ai-tools-disclosure) on December 19. OpenAI Codex monitored the run read-only, verified the Windows replay and drill, designed the README and applied the seven-file release update. Codex also prepared this documentation cleanup. These documentation edits used no Tirion session. ChatGPT assisted with independent checks and ElevenLabs narrated the review video.
+Claude Code coordinated development, captured status and [directly edited release documentation](https://github.com/Farhan7-tech/graveyard-shift/blob/6a41856a96a325ae6fb5ed9f659aa2c2f759d4d9/README.md#ai-tools-disclosure) on December 19. OpenAI Codex monitored the run read-only, verified the Windows replay and drill, designed the README and applied the seven-file release update. Codex also prepared the documentation cleanup and implemented the post-run Gazette summary, optional Discord delivery, tests and setup guide. Those follow-ups used no Tirion session. ChatGPT assisted with independent checks and ElevenLabs narrated the review video.
 
 [Release checklist](CHECKLIST.md) · [Design decisions](DECISIONS.md) · [Experiments](EXPERIMENTS.md) · [Inspiration · Meta ACH](https://engineering.fb.com/2025/02/05/security/revolutionizing-software-testing-llm-powered-bug-catchers-meta-ach/) · [Apache-2.0](LICENSE) · [Notice](NOTICE)

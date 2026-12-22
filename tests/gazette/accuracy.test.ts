@@ -210,7 +210,7 @@ describe("classes that share a simple name", () => {
 });
 
 describe("the front page", () => {
-  it("opens with an At a glance box, before the review decision, with no table, in HTML and Markdown", () => {
+  it("keeps an At a glance box, before the review decision, with no table, in HTML and Markdown", () => {
     build((b) => {
       const made = populate(b);
       b.writeLog(twoRuns(made.parkedItem));
@@ -269,7 +269,7 @@ describe("the front page", () => {
     expect(decision).toContain("Human review needed: 9 actions.");
     expect(decision).toContain("Blocker** for Stuck");
     expect(decision.match(/- Review /g)).toHaveLength(5);
-    expect(decision).toContain("3 more actions in the [full action list](#action-list)");
+    expect(decision).toContain("3 more actions in the [full action list](#full-action-list)");
     const full = markdown.slice(markdown.indexOf("## Full action list"), markdown.indexOf("## Incident report"));
     expect(full.match(/^- /gm)).toHaveLength(9);
     expect(markdown.indexOf("## Full action list")).toBeGreaterThan(markdown.indexOf("## Gate and pull requests"));

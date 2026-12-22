@@ -73,6 +73,11 @@ esac
 # 3. The Gazette, from the genuine ledgers and logs. A failure here is reported but never changes the run's result.
 gazette_args=(--state "$STATE")
 if [[ "$BASELINE" != "fresh" ]]; then gazette_args+=(--baseline "$BASELINE"); fi
+# Only a completed pass may notify. Configuration/lease errors can refer to stale or active state.
+if [[ "$crew_status" == 0 || "$crew_status" == 1 ]]; then
+  gazette_args+=(--crew-exit "$crew_status" --gate-exit "$gate_status")
+  if [[ "${GAZETTE_NOTIFY:-}" == discord ]]; then gazette_args+=(--notify); fi
+fi
 gazette_status=0
 npm run --silent gazette -- "${gazette_args[@]}" || gazette_status=$?
 log "run-campaign: gazette exited with $gazette_status"

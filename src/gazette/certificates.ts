@@ -94,9 +94,13 @@ export function findCertificate(certificates: readonly StateCertificate[], index
   return only;
 }
 
-/** The featured certificate: the named one, else the current certificate of the first accepted test (campaign order), else none. */
+/** The featured certificate: the named one, else the public ISIN example if final, else the current certificate of the first accepted test (campaign order), else none. */
 export function chooseFeatured(certificates: readonly StateCertificate[], index: CertificateIndex, acceptedItemIds: readonly string[], wanted: string | undefined): StateCertificate | null {
   if (wanted !== undefined) return findCertificate(certificates, index, wanted);
+  for (const itemId of acceptedItemIds) {
+    const entry = index.currentByItem.get(itemId);
+    if (entry?.state === "final" && entry.cert.file.body.cluster.className === "org.apache.commons.validator.routines.ISINValidator") return entry.cert;
+  }
   for (const itemId of acceptedItemIds) {
     const found = index.currentByItem.get(itemId)?.cert;
     if (found !== undefined) return found;
