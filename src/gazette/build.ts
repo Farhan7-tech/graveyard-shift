@@ -5,6 +5,7 @@ import { featuredSection } from "./featured.js";
 import { actionListSection, atAGlanceSection, gateSection, reviewDecisionSection, summarySection, type BuildContext } from "./front.js";
 import { incidentSection } from "./incident.js";
 import { certificatesSection, ledgerSection, notesSection, timelineSection } from "./ledger.js";
+import { morningSection } from "./morning.js";
 import { makeLookup } from "./lookup.js";
 import type { PublishContext } from "./publish.js";
 import { coronerSection, heldSection, mostWantedSection, obituariesSection } from "./themed.js";
@@ -17,6 +18,7 @@ export function buildSections(ctx: BuildContext): Section[] {
   const optional = [featuredSection, obituariesSection, coronerSection, heldSection, mostWantedSection];
   const [featured, obituaries, coroner, held, wanted] = optional.map((make) => make(ctx));
   const sections: (Section | null)[] = [
+    morningSection(ctx),
     atAGlanceSection(ctx),
     reviewDecisionSection(ctx),
     summarySection(ctx),

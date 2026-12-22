@@ -9,6 +9,7 @@ import { writeFileAtomic } from "../fs/atomic.js";
 import { buildDocument } from "./build.js";
 import { collectGazetteData, type GazetteOptions } from "./collect.js";
 import type { GazetteDocument } from "./doc.js";
+import { morningBrief } from "./morning.js";
 import { readPublishContext, type PublishOptions } from "./publish.js";
 import { renderHtml } from "./render-html.js";
 import { renderMarkdown } from "./render-markdown.js";
@@ -26,6 +27,7 @@ export interface GenerateOptions extends GazetteOptions {
 export interface GazetteFiles {
   readonly html: string;
   readonly markdown: string;
+  readonly brief: string;
 }
 
 /** Path from the output directory to the state directory, URL-encoded, with a trailing "/" ("" when the same). */
@@ -44,16 +46,16 @@ export function renderGazette(options: GenerateOptions): GazetteFiles {
   const publish = options.publish === undefined ? undefined : readPublishContext(options.publish, outDir, options.stateName, data.certificates.certificates);
   const doc = redactDeep(buildDocument(data, hrefBaseOf(outDir, options.stateDir), publish)) as GazetteDocument;
   // The second check: the rendered output is scanned again for anything the walk could not see.
-  return { html: redactSecrets(renderHtml(doc)), markdown: redactSecrets(renderMarkdown(doc)) };
+  return { brief: morningBrief(data), html: redactSecrets(renderHtml(doc)), markdown: redactSecrets(renderMarkdown(doc)) };
 }
 
 /** Renders and writes both files; returns their paths. */
-export function generateGazette(options: GenerateOptions): { readonly html: string; readonly markdown: string } {
+export function generateGazette(options: GenerateOptions): GazetteFiles {
   const outDir = options.outDir ?? options.stateDir;
   const files = renderGazette(options);
   const html = join(outDir, GAZETTE_HTML);
   const markdown = join(outDir, GAZETTE_MARKDOWN);
   writeFileAtomic(html, files.html);
   writeFileAtomic(markdown, files.markdown);
-  return { html, markdown };
+  return { html, markdown, brief: files.brief };
 }

@@ -21,6 +21,9 @@ function codeSpan(text: string): string {
 }
 
 function hrefMarkdown(href: string): string {
+  // Unlike HTML IDs, GitHub fragments are generated from visible headings.
+  if (href === "#action-list") return "#full-action-list";
+  if (href === "#gate") return "#gate-and-pull-requests";
   return href.replaceAll("(", "%28").replaceAll(")", "%29").replaceAll("<", "%3C").replaceAll(">", "%3E");
 }
 

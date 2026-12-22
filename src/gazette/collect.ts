@@ -26,6 +26,7 @@ export interface GazetteOptions {
   readonly stateDir: string;
   /** The state's name inside the work root; used to print the replay command of a certificate. */
   readonly stateName: string;
+  readonly completion?: { readonly crew: number; readonly gate: number };
   /** Text of a baseline mutations.xml, when the campaign used a baseline file instead of a fresh baseline phase. */
   readonly baselineXml?: string;
   /** Certificate id, id prefix or item id of the featured case. */
@@ -60,6 +61,7 @@ export interface LedgerItem {
 
 export interface GazetteData {
   readonly stateName: string;
+  readonly completion?: { readonly crew: number; readonly gate: number };
   readonly generatedAt: string;
   readonly config: CrewConfigFacts;
   readonly report: Report;
@@ -216,11 +218,15 @@ export function collectGazetteData(options: GazetteOptions): GazetteData {
   const stores = readStores(options.stateDir, config);
   const runLog = readRunLogFacts(join(options.stateDir, LOG_FILE));
   const gatekeeper = readGatekeeper(options.stateDir, options.gatekeeperSummary);
+  if (gatekeeper.state === "present" && gatekeeper.summary.campaign !== null && gatekeeper.summary.campaign !== config.campaign) {
+    throw new GazetteError("Gatekeeper summary belongs to a different campaign.");
+  }
   const certificates = readStateCertificates(options.stateDir);
   const certificateIndex = buildCertificateIndex(certificates.certificates, gatekeeper);
   const chosen = chooseFeatured(certificates.certificates, certificateIndex, stores.acceptedItemIds, options.feature);
   return {
     stateName: options.stateName,
+    ...(options.completion ? { completion: options.completion } : {}),
     generatedAt: (options.now?.() ?? new Date()).toISOString(),
     config,
     report: stores.report,

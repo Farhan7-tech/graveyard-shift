@@ -85,6 +85,49 @@ Only one coordinator may hold a campaign's lease. A second start while one is ru
 
 A normal run is: `crew run`, then the Gatekeeper (`npx tsx scripts/gatekeeper.ts --state "$STATE" --target "$TARGET" --target-config "$TARGET_CONFIG"`; its failure never fails the run), then the Gazette. A crew exit of 0, or of 1 (some items failed or were parked: a normal end of the pass), is completion: the Gatekeeper and the Gazette still run and the unit ends cleanly without a restart. Exit 2 (usage or configuration) and 3 (the campaign is held by another process) skip the Gatekeeper and leave the unit failed for a person to look at.
 
+### Midnight start and morning delivery
+
+This workflow is for future runs. The archived December campaign predates the notification feature. Complete steps 1–3, including the user service installation and lingering. Choose a fresh `CAMPAIGN` and `STATE` for each new campaign and check the approved spend limit. Keep the same values for a recovery. Starting the service can spend money.
+
+**Local reports are automatic.** The service runs Gatekeeper after crew exit 0 or 1, then writes both `/home/graveyard/gs-work/<STATE>/gazette.html` and `gazette.md`. Open them locally or copy them over SSH. No web server or public upload is included. Configuration and lease failures skip delivery. A Gatekeeper failure still allows a morning report with the exit code and available evidence.
+
+**Optional Discord message.** Choose a private channel with the intended reviewers. Create a channel webhook and copy its URL. As the service user in Bash, with tracing off, run the following outside any recording. Paste the URL at the hidden prompt.
+
+```bash
+set +x
+(
+  umask 077
+  cd "$HOME/.config/graveyard-shift" || exit 1
+  read -rsp 'Discord webhook URL: ' hook || exit 1
+  printf '\n'
+  printf '%s\n' "$hook" > discord.key
+  chmod 600 discord.key
+)
+```
+
+Use a regular owner-only file with a single `https://discord.com/api/webhooks/…` URL without parameters. Keep it out of the checkout, environment files and command line. Set `GAZETTE_NOTIFY=discord` in `~/.config/graveyard-shift/campaign.env`. Omit it to disable delivery. The message includes status, review counts, sample draft numbers, problems and certified versus provisional totals. Leave `GAZETTE_REPORT_URL` unset for summary only. Set it only if an existing host serves this run's report and you have checked access as the recipient. Use a nonsecret HTTPS URL without credentials, query or fragment. The sender never probes or publishes it.
+
+**One start at the next midnight in India.** Schedule this only after approval. Keep the VPS running. The transient timer is lost on reboot. Check the displayed trigger before logging out.
+
+```bash
+day=$(TZ=Asia/Kolkata date -d tomorrow +%F)
+systemd-run --user --unit=graveyard-midnight --collect \
+  --on-calendar="$day 00:00:00 Asia/Kolkata" --timer-property=AccuracySec=1s \
+  /usr/bin/systemctl --user start graveyard-campaign.service
+systemctl --user list-timers --all graveyard-midnight.timer
+```
+
+At **07:00 IST**, checks may still be running. There is no fixed alarm. Expect the message only after both reports are saved. Check `systemctl --user status graveyard-campaign` and `journalctl --user -u graveyard-campaign -n 40`. Let an active run finish. Do not restart it just to get a report.
+
+**Delivery recovery.** Each request times out after five seconds. Only HTTP 429 gets one retry, with at most five seconds of waiting. Check the journal for `Gazette delivery`. A missing key disables sending. Rejection or unsafe configuration leaves both files and the crew result intact. A successful send reserves this state permanently in `.gazette-delivery`. A crash or ambiguous response leaves a pending marker. Check the channel first. Only if absence is confirmed and no sender is active, remove the pending marker from that state. Never remove a sent marker on an ordinary rerun.
+
+To retry a confirmed failure, regenerate from the completed state only. Replace the example name and add the original `--baseline NAME` for a non-fresh baseline. Set the same optional report URL in the shell if needed. Include `--crew-exit N --gate-exit N` from the journal to retain wrapper exit details. Omit `--notify` for a local refresh.
+
+```bash
+export GRAVEYARD_WORK_ROOT="$HOME/gs-work"
+npm run --silent gazette -- --state qualifying-1 --notify
+```
+
 ## 5. Watch it
 
 Service status and resource use:
